@@ -41,18 +41,18 @@ def cut(row, rng=None):
     if rng is None:
         return img
     H, W = img.shape[:2]
-    if rng.random() < 0.35 and H > 12:                     # shrunk and enlarged again
+    if rng.random() < 0.45 and H > 12:                     # shrunk and enlarged again
         s = rng.uniform(max(0.5, 9 / H), 0.95)
         img = cv2.resize(img, (max(4, int(W * s)), max(8, int(H * s))),
                          interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_LINEAR]))
         img = cv2.resize(img, (W, H), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
     if rng.random() < 0.15:
         img = cv2.GaussianBlur(img, (0, 0), rng.uniform(0.3, 0.05 * H if H > 12 else 0.6))
-    if rng.random() < 0.30:                                # read from an enlarged copy
-        img = cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-    if rng.random() < 0.35:
+    if rng.random() < 0.40:
         ok, data = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, rng.randint(35, 92)])
         img = cv2.imdecode(data, 1)
+    if rng.random() < 0.30:                                # read from an enlarged copy
+        img = cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     if rng.random() < 0.10:
         noise = np.random.default_rng(rng.randrange(2 ** 32)).normal(0, rng.uniform(2, 10), img.shape)
         img = np.clip(img + noise, 0, 255).astype(np.uint8)

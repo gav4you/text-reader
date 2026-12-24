@@ -21,6 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import emoji as emoji_art
 from .charset import EMOJI, LATIN
 from .fonts import face_css, load, package
 from .words import Text, dictionary
@@ -48,6 +49,25 @@ def css(c):
     return "rgb({},{},{})".format(*c)
 
 
+REAL = ("astronaut.png", "hubble_deep_field.jpg", "gravel.png", "grass.png", "moon.png", "camera.png", "coins.png")
+
+
+def snapshot(rng, w=640, h=360):
+    """A random piece of a real sample photo from scikit-image. None of these is in the benchmark."""
+    import skimage
+    img = cv2.imread(str(Path(skimage.__file__).parent / "data" / rng.choice(REAL)))
+    H, W = img.shape[:2]
+    cw = rng.uniform(0.35, 1.0) * min(W, H * w / h)
+    ch = cw * h / w
+    x, y = int(rng.uniform(0, W - cw)), int(rng.uniform(0, H - ch))
+    img = cv2.resize(img[y:y + int(ch), x:x + int(cw)], (w, h), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    if rng.random() < 0.5:
+        img = img[:, ::-1]
+    img = img * [[[rng.uniform(0.5, 1.15) for _ in range(3)]]]
+    data = cv2.imencode(".jpg", np.clip(img, 0, 255).astype(np.uint8))[1]
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode()
+
+
 def texture(rng, w=640, h=360):
     """A made-up photo: soft blobs, hard shapes and grain, as a data URL."""
     r = np.random.default_rng(rng.randrange(2 ** 32))
@@ -68,9 +88,9 @@ def texture(rng, w=640, h=360):
     return "data:image/jpeg;base64," + base64.b64encode(data).decode()
 
 
-def page(rng, text, fonts, icons, count=130):
+def page(rng, text, fonts, icons, art, count=130):
     rows, truth, y = [], [], 4
-    photos = [texture(rng) for _ in range(4)]
+    photos = [texture(rng), texture(rng), snapshot(rng), snapshot(rng), snapshot(rng)]
     cols = 3
     ys = [4] * cols
     for _ in range(count):
@@ -80,15 +100,18 @@ def page(rng, text, fonts, icons, count=130):
         paint = css(bg)
         if rng.random() < 0.15:
             paint = f"linear-gradient({rng.randrange(360)}deg,{css(bg)},{css([max(0, min(255, v + rng.randint(-40, 40))) for v in bg])})"
-        elif rng.random() < 0.18:
+        elif rng.random() < 0.38:
             i, light = rng.randrange(len(photos)), rng.random() < 0.7
             ink = [255 - rng.randrange(30)] * 3 if light else [rng.randrange(40)] * 3
             veil = "rgba(0,0,0,{:.2f})" if light else "rgba(255,255,255,{:.2f})"
-            veil = veil.format(rng.uniform(0.15, 0.6))
+            veil = veil.format(rng.uniform(0.05, 0.55))
             paint = (f"linear-gradient({veil},{veil}),var(--p{i}) "
                      f"-{rng.randrange(20)}px -{rng.randrange(300)}px")
         height = int(size * 2.1) + 6
-        if rng.random() < 0.10:
+        if rng.random() < 0.03:                           # a bare piece of the background
+            body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * rng.randint(1, 8)}px;height:{size}px"></span>'
+            truth.append("")
+        elif rng.random() < 0.10:
             icon = rng.choice(icons)
             body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * 1.3:.0f}px;height:{size * 1.3:.0f}px;color:{css(ink)}">{icon}</span>'
             truth.append("")
@@ -98,6 +121,10 @@ def page(rng, text, fonts, icons, count=130):
             spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
             label = line
             shown = html.escape(line)
+            style = rng.choice([None, *art])
+            if style:
+                shown = "".join(f'<img src="{art[style][c]}" style="height:1.15em;vertical-align:-0.2em;margin:0 .04em">' if c in art[style] else c
+                                for c in shown)
             if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
                 head, tail = shown.split(" ", 1)
                 shown = f"<b>{head}</b> {tail}"
@@ -119,7 +146,7 @@ def page(rng, text, fonts, icons, count=130):
 
 
 def draw(job):
-    seed, pages, group, folder, icons = job
+    seed, pages, group, folder, icons, art = job
     from playwright.sync_api import sync_playwright
     rng = random.Random(seed)
     fonts = load(folder, group)
@@ -132,10 +159,10 @@ def draw(job):
             view = browser.new_page(viewport={"width": 1920, "height": 1000}, device_scale_factor=scale)
             for _ in range(part):
                 some = rng.sample(fonts, min(8, len(fonts)))
-                body, truth, height = page(rng, text, some, icons)
+                body, truth, height = page(rng, text, some, icons, art)
                 view.set_viewport_size({"width": 1920, "height": height + 10})
                 view.set_content(f"<style>{face_css(folder, some)}body{{margin:0;background:#fff}}svg{{width:100%;height:100%}}</style>{body}")
-                view.evaluate("document.fonts.ready.then(() => true)")
+                view.evaluate("Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]).then(() => true)")
                 shot = cv2.imdecode(np.frombuffer(view.screenshot(), np.uint8), 1)[:, :, ::-1]
                 for label, b in zip(truth, view.evaluate(BOXES)):
                     x0, y0, x1, y1, px0, py0, px1, py1 = (v * scale for v in b)
@@ -181,9 +208,10 @@ def main():
     a = p.parse_args()
     t0 = time.time()
     icons = icon_set("lucide-static", "icons/")        # ISC licence; the benchmark uses another set
+    art = emoji_art.load()
     a.out.mkdir(parents=True, exist_ok=True)
     share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
-    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons) for i, n in enumerate(share)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art) for i, n in enumerate(share)]
     total = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, rows in enumerate(pool.map(draw, jobs)):

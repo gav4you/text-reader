@@ -34,7 +34,7 @@ class Text:
     def word(self):
         r = self.rng
         w = r.choice(self.common if r.random() < 0.8 else self.words)
-        if r.random() < 0.03:
+        if r.random() < 0.008:
             i = r.randrange(len(w))
             w = w[:i] + r.choice(self.accented) + w[i + 1:]
         return w
@@ -70,7 +70,7 @@ class Text:
     def line(self):
         r = self.rng
         kind = r.random()
-        if self.emoji and kind > 0.95:
+        if self.emoji and kind > 0.85:
             return " ".join(r.choice(self.emoji) for _ in range(r.randint(1, 5)))
         if kind < 0.12:
             return self.number()
@@ -92,7 +92,7 @@ class Text:
                 parts[i - 1] += r.choice([":", ",", ";", "."])
             else:
                 parts.insert(i, r.choice(["·", "•", "|", "–", "—", "-", "&", "/", "→", "›", "+", "="]))
-        if self.emoji and r.random() < 0.16:
+        if self.emoji and r.random() < 0.35:
             some = "".join(r.choice(self.emoji) for _ in range(r.choice([1, 1, 1, 2, 3])))
             parts.insert(r.choice([0, 0, len(parts), r.randrange(len(parts) + 1)]), some)
         text = " ".join(parts)
