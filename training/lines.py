@@ -169,6 +169,8 @@ def draw(job):
                     if x1 > px1 - 2 or x1 - x0 < 2:
                         continue                      # cut off or empty
                     h = y1 - y0
+                    if y0 < py0 - 0.15 * h or y1 > py1 + 0.15 * h:
+                        continue                      # part of the letters is cut away
                     m = 0.60 * h                      # room for the crop to move in training
                     X0, Y0 = int(max(px0, x0 - m)), int(max(py0, y0 - m))
                     X1, Y1 = int(min(px1, x1 + m)), int(min(py1, y1 + m))

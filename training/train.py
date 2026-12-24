@@ -35,6 +35,8 @@ def cut(row, rng=None):
         rng.uniform(-0.08, 0.30), rng.uniform(-0.12, 0.25), rng.uniform(-0.08, 0.30), rng.uniform(-0.12, 0.25)]
     if not label and rng is not None:
         grow = [rng.uniform(0, 0.5) for _ in range(4)]
+    if x1 - x0 < h:                                        # never trim away a lone comma
+        grow = [max(0, g) for g in grow]
     a, b = max(0, int(x0 - grow[0] * h)), max(0, int(y0 - grow[1] * h))
     c, d = int(math.ceil(x1 + grow[2] * h)), int(math.ceil(y1 + grow[3] * h))
     img = np.ascontiguousarray(img[b:d, a:c])
