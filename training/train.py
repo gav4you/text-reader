@@ -88,7 +88,9 @@ class Lines(torch.utils.data.Dataset):
             strips.append(s)
             labels.append(label)
         lengths = [-(-s.shape[1] // STEP) for s in strips]
-        return (torch.from_numpy(batch(strips)), torch.tensor([v for x in labels for v in x], dtype=torch.long),
+        images = batch(strips)                             # few different widths, or PyTorch's memory keeps growing
+        images = np.pad(images, ((0, 0), (0, 0), (0, 0), (0, -images.shape[3] % 64)))
+        return (torch.from_numpy(images), torch.tensor([v for x in labels for v in x], dtype=torch.long),
                 torch.tensor(lengths), torch.tensor([len(x) for x in labels]))
 
 
