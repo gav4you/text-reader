@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "text-reader"
+version = "0.1.0"
+description = "A trainable text reader (OCR) for screenshots and page designs"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2",
+  "opencv-python-headless>=4.10",
+  "onnxruntime>=1.20",
+  "Pillow>=11",
+  "pytesseract>=0.3.13",
+  "rapidocr==3.10.1",
+]
+
+[project.optional-dependencies]
+train = ["torch>=2.6", "transformers>=5.27", "onnx>=1.17", "playwright>=1.55", "scikit-image", "scikit-learn"]
+
+[tool.setuptools]
+packages = ["textreader"]
+
+[tool.setuptools.package-data]
+textreader = ["models/*.onnx"]
+
+[tool.ruff]
+line-length = 160
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B"]
+ignore = ["B008", "B905"]
