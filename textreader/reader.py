@@ -13,6 +13,8 @@ import numpy as np
 from .image import crop_quad
 from .recognizer import MODEL, Recognizer
 
+FINDER = MODEL.with_name("finder.onnx")
+
 
 @dataclass(frozen=True)
 class Word:
@@ -85,12 +87,13 @@ def split_words(chars):
 
 
 class TextReader:
-    def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0):
+    def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0, finder=FINDER):
         """`tesseract`: True, False, or None to use it when it is installed."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
         self.finder = RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
                                        "Global.use_cls": False, "Global.use_rec": False,
+                                       "Det.model_path": str(finder) if finder else None,
                                        "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1})
         self.scales = scales
         self.rules = rules
