@@ -18,11 +18,15 @@ Used only to draw training and test pictures, never included here:
 |---|---|---|
 | 59 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and Ubuntu (UFL-1.0) |
 | Noto Color Emoji | Training | OFL-1.1 |
+| [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), flat and 3D | Training | MIT |
+| Noto Emoji v1 | Training | Apache-2.0 |
+| [FxEmoji](https://github.com/mozilla/fxemoji) | Training | Apache-2.0 |
+| [EmojiOne 2](https://github.com/joypixels/emojione) | Training | CC-BY-4.0 |
 | [Twemoji font](https://www.npmjs.com/package/twemoji-colr-font) | Testing | OFL-1.1 as published; the drawings are CC-BY-4.0 |
 | [Lucide icons](https://lucide.dev) | Training | ISC |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
-| Sample photos in scikit-image and scikit-learn | Testing | Each has its own open licence, listed in those packages |
+| Sample photos in scikit-image and scikit-learn | Both, no photo shared | Each has its own open licence, listed in those packages |
 
 ## A limit to know about
 

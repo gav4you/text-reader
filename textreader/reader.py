@@ -1,7 +1,8 @@
 """Finds the lines in a picture, reads them, and combines several readings.
 
 The recogniser is ours to train. The line finder is PP-OCRv6's detector, run
-through RapidOCR. Tesseract is an optional helper.
+through RapidOCR. Tesseract is an optional helper, off unless asked for: it
+corrected nothing on the development pages and added wrong words.
 """
 import shutil
 from dataclasses import dataclass, replace
@@ -27,6 +28,7 @@ class Rules:
     unsure: float = 0.90      # the leader's word may be replaced below this
     sure: float = 0.95        # the helper must reach this to replace a word
     fill: float = 0.90        # and this to add a word where the leader has none
+    emoji: float = 0.50       # the same for an emoji, which the line finder often misses at one size
     keep: float = 0.50        # words below this are dropped
 
 
@@ -48,6 +50,10 @@ def touches(a, b):
     return _centre_in(a, b) or _centre_in(b, a) or iou(a, b) > 0.2
 
 
+def _has_emoji(text):
+    return any(ord(c) > 0x2300 for c in text)
+
+
 def merge(lead, helper, rules):
     """The leading words, with unsure ones replaced and empty places filled by the helper."""
     out = []
@@ -58,8 +64,9 @@ def merge(lead, helper, rules):
                 w = max(same, key=lambda h: iou(h.box, w.box))
         out.append(w)
     for h in helper:
-        letters = sum(c.isalnum() for c in h.text)
-        if h.confidence >= rules.fill and letters >= 2 and not any(touches(h.box, w.box) for w in out):
+        wanted = h.confidence >= rules.fill and sum(c.isalnum() for c in h.text) >= 2
+        wanted = wanted or h.confidence >= rules.emoji and _has_emoji(h.text)
+        if wanted and not any(touches(h.box, w.box) for w in out):
             out.append(h)
     return out
 
@@ -78,7 +85,7 @@ def split_words(chars):
 
 
 class TextReader:
-    def __init__(self, model=MODEL, scales=(1, 2), tesseract=None, rules=Rules(), threads=0):
+    def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0):
         """`tesseract`: True, False, or None to use it when it is installed."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)

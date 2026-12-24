@@ -10,9 +10,9 @@ from . import TextReader
 p = argparse.ArgumentParser(prog="textreader")
 p.add_argument("picture")
 p.add_argument("--json", action="store_true", help="words with boxes and confidence")
-p.add_argument("--no-tesseract", action="store_true")
+p.add_argument("--tesseract", action="store_true", help="also ask Tesseract, when it is installed")
 a = p.parse_args()
-words = TextReader(tesseract=False if a.no_tesseract else None).read(Image.open(a.picture))
+words = TextReader(tesseract=a.tesseract).read(Image.open(a.picture))
 if a.json:
     print(json.dumps([asdict(w) for w in words], ensure_ascii=False, indent=1))
 else:

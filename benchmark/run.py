@@ -2,8 +2,8 @@
 
     python -m benchmark.run work/bench/dev.pkl --readers ours tesseract ppocr
 
-Readers: `ours` (the full reader), `ours-1x`, `ours-2x` (one reading each, no
-helper), `ours-no-tess`, `tesseract`, `ppocr` (PP-OCRv6 as RapidOCR ships it),
+Readers: `ours` (the reader as it comes), `ours-1x`, `ours-2x` (one reading
+each), `ours+tess` (with Tesseract as a helper), `tesseract`, `ppocr` (PP-OCRv6 as RapidOCR ships it),
 `ppocr-2x`, and `merged` (PP-OCRv6 at both sizes plus Tesseract, joined by the
 same rules as ours). `--model` picks another trained file for `ours`.
 """
@@ -72,10 +72,10 @@ def read_all(job):
     def tess():
         return get("t", lambda: _ours.read_tesseract(image))
 
-    recipe = {"ours": lambda: [a[2](), a[1](), tess()], "ours-no-tess": lambda: [a[2](), a[1]()], "ours-1x": lambda: [a[1]()],
+    recipe = {"ours": lambda: [a[2](), a[1]()], "ours+tess": lambda: [a[2](), a[1](), tess()], "ours-1x": lambda: [a[1]()],
               "ours-2x": lambda: [a[2]()], "tesseract": lambda: [tess()], "ppocr": lambda: [b[1]()], "ppocr-2x": lambda: [b[2]()],
               "merged": lambda: [b[2](), b[1](), tess()]}
-    uses = {"ours": ("o2", "o1", "t"), "ours-no-tess": ("o2", "o1"), "ours-1x": ("o1",), "ours-2x": ("o2",), "tesseract": ("t",),
+    uses = {"ours": ("o2", "o1"), "ours+tess": ("o2", "o1", "t"), "ours-1x": ("o1",), "ours-2x": ("o2",), "tesseract": ("t",),
             "ppocr": ("p1",), "ppocr-2x": ("p2",), "merged": ("p2", "p1", "t")}
     out = {}
     for n in names:

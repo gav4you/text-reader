@@ -57,3 +57,9 @@ def test_reads_a_picture(ink, paper):
 
 def test_an_empty_picture_has_no_words():
     assert TextReader(tesseract=False).read(Image.new("RGB", (300, 200), "white")) == []
+
+
+def test_a_helper_can_add_an_emoji_but_not_a_stray_letter():
+    lead = [Word("Home", (0, 0, 50, 20), 0.99)]
+    helper = [Word("🚀", (60, 0, 80, 20), 0.6), Word("l", (90, 0, 95, 20), 0.99)]
+    assert [w.text for w in merge(lead, helper, Rules())] == ["Home", "🚀"]
