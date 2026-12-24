@@ -273,8 +273,10 @@ def export(a):
     torch.onnx.export(full, (torch.rand(2, 3, SIDE, SIDE),), str(a.out), input_names=["image"], output_names=["probs"],
                       dynamic_axes={"image": {0: "n"}, "probs": {0: "n"}}, opset_version=17, dynamo=False)
     graph = onnx.load(a.out)
-    entry = graph.metadata_props.add()
-    entry.key, entry.value = "emojis", json.dumps(EMOJI, ensure_ascii=False)
+    drawn = set(pickle.loads(a.data.read_bytes())["label"].tolist())
+    for key, value in (("emojis", EMOJI), ("known", [e for k, e in enumerate(EMOJI, 1) if k in drawn])):
+        entry = graph.metadata_props.add()
+        entry.key, entry.value = key, json.dumps(value, ensure_ascii=False)
     onnx.save(graph, a.out)
     x = torch.rand(5, 3, SIDE, SIDE)
     with torch.no_grad():

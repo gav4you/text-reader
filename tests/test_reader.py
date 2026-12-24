@@ -4,8 +4,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from benchmark.score import score
 from textreader import TextReader, Word
+from textreader.namer import Namer, combine, window
 from textreader.reader import Rules, merge, split_words
-from textreader.recognizer import decode
+from textreader.recognizer import Recognizer, decode
 from training.fonts import GROUPS
 from training.words import DICTIONARY, dictionary
 
@@ -63,3 +64,30 @@ def test_a_helper_can_add_an_emoji_but_not_a_stray_letter():
     lead = [Word("Home", (0, 0, 50, 20), 0.99)]
     helper = [Word("🚀", (60, 0, 80, 20), 0.6), Word("l", (90, 0, 95, 20), 0.99)]
     assert [w.text for w in merge(lead, helper, Rules())] == ["Home", "🚀"]
+
+
+def test_the_surer_name_for_an_emoji_wins():
+    lead, helper = [Word("🚕", (0, 0, 20, 20), 0.55)], [Word("🚗", (1, 0, 21, 20), 0.8)]
+    assert [w.text for w in merge(lead, helper, Rules())] == ["🚗"]
+
+
+def test_two_opinions_on_an_emoji():
+    # "Not an emoji" is the namer's call alone; between emojis both count.
+    icon = combine(np.array([[.98, .01, .01]]), np.array([[.99, .01]]))
+    emoji = combine(np.array([[.02, .50, .48]]), np.array([[.05, .90]]))
+    assert icon.argmax() == 0 and emoji.argmax() == 2
+
+
+def test_a_window_is_square_even_at_the_edge():
+    crop = np.zeros((30, 100, 3), np.uint8)
+    assert {window(crop, x).shape for x in (0, 50, 100)} == {(40, 40, 3)}
+    assert window(np.zeros((30, 10, 3), np.uint8), 5).shape == (40, 40, 3)
+
+
+def test_the_namer_knows_the_recognisers_emojis_and_drops_a_plain_shape():
+    recognize = Recognizer()
+    name = Namer(recognize.charset)
+    crop = np.full((40, 120, 3), 255, np.uint8)
+    probs = np.full(len(recognize.charset) + 1, 1e-4, np.float32)
+    chars = [("a", .9, 0, .2, probs), ("🚗", .9, .4, .6, probs)]
+    assert [c[0] for c in name(crop, chars)] == ["a", " "]

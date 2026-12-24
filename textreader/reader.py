@@ -1,7 +1,9 @@
 """Finds the lines in a picture, reads them, and combines several readings.
 
-The recogniser is ours to train. The line finder is PP-OCRv6's detector, run
-through RapidOCR. Tesseract is an optional helper, off unless asked for: it
+Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
+detector: it is best at ordinary text. At the smaller one by the copy we trained
+to notice emojis too. The recogniser reads each line, and a small network of its
+own has a second look at every emoji. Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
 import shutil
@@ -11,9 +13,11 @@ import cv2
 import numpy as np
 
 from .image import crop_quad
+from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
 
 FINDER = MODEL.with_name("finder.onnx")
+FINDERS = {1: FINDER, 2: None}
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,9 @@ def merge(lead, helper, rules):
             same = [h for h in helper if h.confidence >= rules.sure and iou(h.box, w.box) > 0.5]
             if same:
                 w = max(same, key=lambda h: iou(h.box, w.box))
+        if _has_emoji(w.text):
+            same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
+            w = max([w, *same], key=lambda h: h.confidence)
         out.append(w)
     for h in helper:
         wanted = h.confidence >= rules.fill and sum(c.isalnum() for c in h.text) >= 2
@@ -87,14 +94,19 @@ def split_words(chars):
 
 
 class TextReader:
-    def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0, finder=FINDER):
-        """`tesseract`: True, False, or None to use it when it is installed."""
+    def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
+                 finders=FINDERS, namer=NAMER):
+        """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
+        size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
-        self.finder = RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
-                                       "Global.use_cls": False, "Global.use_rec": False,
-                                       "Det.model_path": str(finder) if finder else None,
-                                       "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1})
+        self.name = Namer(self.recognize.charset, namer, threads) if namer else None
+        made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
+                                    "Global.use_cls": False, "Global.use_rec": False,
+                                    "Det.model_path": str(f) if f else None,
+                                    "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1})
+                for f in {finders.get(s) for s in scales}}
+        self.finders = {s: made[finders.get(s)] for s in scales}
         self.scales = scales
         self.rules = rules
         found = shutil.which("tesseract") is not None
@@ -102,9 +114,9 @@ class TextReader:
             raise RuntimeError("tesseract is not installed")
         self.tesseract = found if tesseract is None else tesseract
 
-    def find_lines(self, image):
-        """Corner points of each line, in reading order. `image` is RGB."""
-        found = self.finder(image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
+    def find_lines(self, image, scale=1):
+        """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
+        found = self.finders[scale](image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
@@ -113,7 +125,7 @@ class TextReader:
         big = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale,
                                                   interpolation=cv2.INTER_CUBIC)
         crops, backs = [], []
-        for quad in self.find_lines(big):
+        for quad in self.find_lines(big, scale):
             crop, back = crop_quad(big, quad)
             if crop.shape[0] >= 4 and crop.shape[1] >= 4:
                 crops.append(crop)
@@ -121,6 +133,8 @@ class TextReader:
         words = []
         for crop, back, chars in zip(crops, backs, self.recognize(crops)):
             h, w = crop.shape[:2]
+            if self.name:
+                chars = self.name(crop, chars)
             for text, conf, x0, x1 in split_words(chars):
                 corners = np.float32([[[x0 * w, 0], [x1 * w, 0], [x1 * w, h], [x0 * w, h]]])
                 p = cv2.perspectiveTransform(corners, back)[0] / scale
