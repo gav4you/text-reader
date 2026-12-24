@@ -1,0 +1,37 @@
+"""Shared picture handling, so training and reading see lines the same way."""
+import cv2
+import numpy as np
+
+HEIGHT = 48        # the recogniser reads strips of this height
+STEP = 8           # input pixels per output step
+MIN_WIDTH = 48
+
+
+def strip(crop):
+    """A crop (H, W, 3, uint8 RGB) resized to the recogniser's height."""
+    h, w = crop.shape[:2]
+    width = max(MIN_WIDTH, int(np.ceil(HEIGHT * w / h)))
+    return cv2.resize(crop, (width, HEIGHT), interpolation=cv2.INTER_LINEAR)
+
+
+def batch(strips):
+    """Strips padded to one width. The donor model was trained on BGR in [-1, 1]."""
+    width = max(s.shape[1] for s in strips)
+    width = -(-width // STEP) * STEP
+    out = np.zeros((len(strips), 3, HEIGHT, width), np.float32)
+    for i, s in enumerate(strips):
+        out[i, :, :, : s.shape[1]] = s[:, :, ::-1].transpose(2, 0, 1) / 127.5 - 1
+    return out
+
+
+def crop_quad(image, quad):
+    """The upright crop of a four-cornered box, and the box's matrix back to the page."""
+    quad = np.asarray(quad, np.float32)
+    w = int(round(max(np.linalg.norm(quad[0] - quad[1]), np.linalg.norm(quad[2] - quad[3]))))
+    h = int(round(max(np.linalg.norm(quad[0] - quad[3]), np.linalg.norm(quad[1] - quad[2]))))
+    w, h = max(w, 1), max(h, 1)
+    flat = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    there = cv2.getPerspectiveTransform(quad, flat)
+    crop = cv2.warpPerspective(image, there, (w, h), flags=cv2.INTER_CUBIC,
+                               borderMode=cv2.BORDER_REPLICATE)
+    return crop, np.linalg.inv(there)

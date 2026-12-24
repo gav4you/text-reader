@@ -1,0 +1,196 @@
+"""Draws training lines in Chromium and saves them with their true text.
+
+    python -m training.lines --pages 300 --out work/train --group train
+
+Each page holds many lines in random fonts, sizes and colours. The true text
+comes from the page itself, so no hand labels are needed. Some crops hold an
+icon or a shape instead of text and are labelled empty: that teaches the
+reader to stay silent on icons.
+"""
+import argparse
+import base64
+import html
+import os
+import pickle
+import random
+import re
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .charset import EMOJI, LATIN
+from .fonts import face_css, load, package
+from .words import Text, dictionary
+
+BOXES = """() => [...document.querySelectorAll('.t')].map(e => {
+  const g = document.createRange(); g.selectNodeContents(e);
+  const b = (e.dataset.icon ? e : g).getBoundingClientRect(), p = e.parentElement.getBoundingClientRect();
+  return [b.left, b.top, b.right, b.bottom, p.left, p.top, p.right, p.bottom];
+})"""
+
+
+def colours(rng):
+    """A background and an ink that differ enough to be read."""
+    while True:
+        a, b = ([rng.randrange(256) for _ in range(3)] for _ in range(2))
+        if rng.random() < 0.55:
+            a = [rng.choice([255, 255, 250, 245, 30, 20])] * 3
+        if rng.random() < 0.45:
+            b = [rng.randrange(150) if a[0] > 128 else 255 - rng.randrange(110)] * 3
+        if abs(sum(x * w for x, w in zip(a, (0.3, 0.59, 0.11))) - sum(x * w for x, w in zip(b, (0.3, 0.59, 0.11)))) > 55:
+            return a, b
+
+
+def css(c):
+    return "rgb({},{},{})".format(*c)
+
+
+def texture(rng, w=640, h=360):
+    """A made-up photo: soft blobs, hard shapes and grain, as a data URL."""
+    r = np.random.default_rng(rng.randrange(2 ** 32))
+    img = np.zeros((h, w, 3), np.float32)
+    for cells, amount in ((3, 1.0), (8, 0.6), (30, 0.3), (110, 0.15)):
+        small = r.random((max(2, cells * h // w), cells, 3), np.float32)
+        img += amount * cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC)
+    img = (img - img.min()) / (img.max() - img.min()) * 255
+    for _ in range(r.integers(0, 12)):
+        at = (int(r.integers(w)), int(r.integers(h)))
+        colour = tuple(int(v) for v in r.integers(0, 256, 3))
+        if r.random() < 0.5:
+            cv2.circle(img, at, int(r.integers(4, 60)), colour, int(r.choice([-1, 2, 5])), cv2.LINE_AA)
+        else:
+            cv2.line(img, at, (int(r.integers(w)), int(r.integers(h))), colour, int(r.integers(1, 9)), cv2.LINE_AA)
+    img = img * r.uniform(0.35, 1) + r.uniform(0, 90) + r.normal(0, r.uniform(0, 9), img.shape)
+    data = cv2.imencode(".jpg", np.clip(img, 0, 255).astype(np.uint8))[1]
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode()
+
+
+def page(rng, text, fonts, icons, count=130):
+    rows, truth, y = [], [], 4
+    photos = [texture(rng) for _ in range(4)]
+    cols = 3
+    ys = [4] * cols
+    for _ in range(count):
+        col = min(range(cols), key=ys.__getitem__)
+        size = rng.choice([10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 30, 38])
+        bg, ink = colours(rng)
+        paint = css(bg)
+        if rng.random() < 0.15:
+            paint = f"linear-gradient({rng.randrange(360)}deg,{css(bg)},{css([max(0, min(255, v + rng.randint(-40, 40))) for v in bg])})"
+        elif rng.random() < 0.18:
+            i, light = rng.randrange(len(photos)), rng.random() < 0.7
+            ink = [255 - rng.randrange(30)] * 3 if light else [rng.randrange(40)] * 3
+            veil = "rgba(0,0,0,{:.2f})" if light else "rgba(255,255,255,{:.2f})"
+            veil = veil.format(rng.uniform(0.15, 0.6))
+            paint = (f"linear-gradient({veil},{veil}),var(--p{i}) "
+                     f"-{rng.randrange(20)}px -{rng.randrange(300)}px")
+        height = int(size * 2.1) + 6
+        if rng.random() < 0.10:
+            icon = rng.choice(icons)
+            body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * 1.3:.0f}px;height:{size * 1.3:.0f}px;color:{css(ink)}">{icon}</span>'
+            truth.append("")
+        else:
+            line = text.line()[:60]
+            face = rng.choice(fonts)
+            spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
+            label = line
+            shown = html.escape(line)
+            if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
+                head, tail = shown.split(" ", 1)
+                shown = f"<b>{head}</b> {tail}"
+            body = (f'<span class="t" style="font:{rng.choice(["", "", "", "italic "])}{rng.choice(face["weights"])} '
+                    f'{size}px \'{face["family"]}\',\'Noto Color Emoji\',sans-serif;letter-spacing:{spacing:.2f}px;color:{css(ink)}">{shown}</span>')
+            if rng.random() < 0.12:                       # an icon beside the words is not a letter
+                icon = (f'<span style="flex:none;width:{size}px;height:{size}px;color:{css(ink)};'
+                        f'margin:0 {rng.uniform(0.2, 0.6) * size:.0f}px">{rng.choice(icons)}</span>')
+                body = icon + body if rng.random() < 0.7 else body + icon
+            truth.append(label)
+        rows.append(f'<div style="position:absolute;left:{col * 640}px;top:{ys[col]}px;width:620px;height:{height}px;'
+                    f'background:{paint};padding-left:14px;box-sizing:border-box;white-space:nowrap;overflow:hidden;'
+                    f'display:flex;align-items:center">{body}</div>')
+        ys[col] += height + 4
+        y = max(ys)
+    names = "".join(f"--p{i}:url({u});" for i, u in enumerate(photos))
+    used = f"<style>:root{{{names}}}</style>" + "".join(rows)
+    return used, truth, y
+
+
+def draw(job):
+    seed, pages, group, folder, icons = job
+    from playwright.sync_api import sync_playwright
+    rng = random.Random(seed)
+    fonts = load(folder, group)
+    text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJI)
+    out = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
+        for scale in (1, 2):
+            part = pages * 3 // 4 if scale == 1 else pages - pages * 3 // 4
+            view = browser.new_page(viewport={"width": 1920, "height": 1000}, device_scale_factor=scale)
+            for _ in range(part):
+                some = rng.sample(fonts, min(8, len(fonts)))
+                body, truth, height = page(rng, text, some, icons)
+                view.set_viewport_size({"width": 1920, "height": height + 10})
+                view.set_content(f"<style>{face_css(folder, some)}body{{margin:0;background:#fff}}svg{{width:100%;height:100%}}</style>{body}")
+                view.evaluate("document.fonts.ready.then(() => true)")
+                shot = cv2.imdecode(np.frombuffer(view.screenshot(), np.uint8), 1)[:, :, ::-1]
+                for label, b in zip(truth, view.evaluate(BOXES)):
+                    x0, y0, x1, y1, px0, py0, px1, py1 = (v * scale for v in b)
+                    if x1 > px1 - 2 or x1 - x0 < 2:
+                        continue                      # cut off or empty
+                    h = y1 - y0
+                    m = 0.60 * h                      # room for the crop to move in training
+                    X0, Y0 = int(max(px0, x0 - m)), int(max(py0, y0 - m))
+                    X1, Y1 = int(min(px1, x1 + m)), int(min(py1, y1 + m))
+                    crop = shot[Y0:Y1, X0:X1]
+                    ok, data = cv2.imencode(".png", crop[:, :, ::-1])
+                    out.append((data.tobytes(), (x0 - X0, y0 - Y0, x1 - X0, y1 - Y0), label))
+            view.close()
+        browser.close()
+    return out
+
+
+# Icons that show letters, digits or a mark we do want read are left out.
+LETTERED = re.compile(r"letter|number|brand|type|abc|123|sql|png|svg|gif|ico\b|css|html|http|json|xml|pdf|txt|doc|csv|zip|jpg|"
+                      r"bmp|hours|alpha|math|currency|3d|2fa|badge|copyright|registered|trademark|time-duration|rewind|forward|"
+                      r"multiplier|wash|binary|rating|case|dollar|euro|pound|yen|bitcoin|coin|cent|text|heading|\b[a-z]\b|\d|"
+                      r"arrow|chevron|caret|triangle|plus|minus|check|cross|equal|percent|hash|asterisk|star|circle-|square-|"
+                      r"hexagon|octagon|pentagon|parking|help|question|info|alert|exclamation|quote|dots|bold|italic|underline|"
+                      r"parentheses|braces|brackets|code|regex|slash|copyleft|creative|omega|sigma|pi\b|function|variable|infinity|"
+                      r"command|option|space|ampersand|at-sign|radical|divide|vip|ad\b|api|sign|registry|crop|hd\b|cc\b|gps|sim|"
+                      r"tex|ruble|rupee|lira|franc|ligature|spell|languages|whole|superscript|subscript|pilcrow|section|key")
+
+
+def icon_set(name, keep):
+    files, _, _ = package(name)
+    found = sorted(k for k in files if k.endswith(".svg") and keep in k and not LETTERED.search(Path(k).stem))
+    return [files[k].decode() for k in found]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--pages", type=int, default=300)
+    p.add_argument("--group", default="train")
+    p.add_argument("--fonts", default="work/fonts")
+    p.add_argument("--out", type=Path, default=Path("work/train"))
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--workers", type=int, default=4)
+    a = p.parse_args()
+    t0 = time.time()
+    icons = icon_set("lucide-static", "icons/")        # ISC licence; the benchmark uses another set
+    a.out.mkdir(parents=True, exist_ok=True)
+    share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons) for i, n in enumerate(share)]
+    total = 0
+    with ProcessPoolExecutor(a.workers) as pool:
+        for i, rows in enumerate(pool.map(draw, jobs)):
+            (a.out / f"{a.seed}-{i}.pkl").write_bytes(pickle.dumps(rows))
+            total += len(rows)
+    print(f"{total} lines in {time.time() - t0:.0f}s")
+
+
+if __name__ == "__main__":
+    main()
