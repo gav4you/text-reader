@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 
-from .image import STEP, batch, strip
+from .image import STEP, batch, padded, strip
 
 MODEL = Path(__file__).parent / "models" / "latin.onnx"
 
@@ -42,10 +42,11 @@ class Recognizer:
         A character is (text, confidence, x0, x1, probs, first step, last step), x as a share of the
         width. `probs` holds the highest chance each class reached while the character was read."""
         strips = [strip(c) for c in crops]
-        order = sorted(range(len(strips)), key=lambda i: strips[i].shape[1])
+        alike = {}                                            # only strips padded to one width go together, so
+        for i, s in enumerate(strips):                        # that a line reads the same whatever else is read
+            alike.setdefault(padded(s.shape[1]), []).append(i)
         out = [None] * len(strips)
-        for i in range(0, len(order), self.batch_size):
-            part = order[i:i + self.batch_size]
+        for part in (some[i:i + self.batch_size] for some in alike.values() for i in range(0, len(some), self.batch_size)):
             probs = self.session.run(None, {"image": batch([strips[j] for j in part])})[0]
             for j, p in zip(part, probs):
                 width = strips[j].shape[1]

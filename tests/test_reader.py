@@ -266,3 +266,24 @@ def test_a_lone_digit_is_not_reported_twice():
 
 def test_the_first_recogniser_settles_o_and_zero():
     assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"
+
+
+def test_a_line_reads_the_same_whatever_is_read_with_it():
+    read = Recognizer()
+    crops = [np.random.default_rng(i).integers(0, 255, (30, w, 3), np.uint8) for i, w in enumerate((90, 95, 300, 700))]
+    together = read(crops)
+    for crop, (_, probs) in zip(crops, together):
+        assert np.allclose(read([crop])[0][1], probs, atol=1e-3)
+
+
+def test_typeset_marks_send_a_line_to_the_second_recogniser():
+    sure = lambda text: [(c, 1.0, 0, 1) for c in text]  # noqa: E731
+    assert look_again(sure("it's")) and look_again(sure("9-17")) and not look_again(sure("sign-up"))
+
+
+@pytest.mark.parametrize("read, at, chance, meant", [("1990-2022", 4, .1, "1990–2022"), ("1990-2022", 4, .01, "1990-2022"),
+                                                     ("2026-12-25", 4, .1, "2026-12-25"), ("sign-up", 4, .1, "sign-up")])
+def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance, meant):
+    charset = "@I–"
+    chars = [(c, 1.0, 0, 1, [0, 0, 0, chance if k == at else 0]) for k, c in enumerate(read)]
+    assert "".join(c[0] for c in second_guess(chars, charset)) == meant

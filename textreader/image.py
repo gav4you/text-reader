@@ -4,6 +4,7 @@ import numpy as np
 
 HEIGHT = 48        # the recogniser reads strips of this height
 STEP = 8           # input pixels per output step
+PAD = 64
 MIN_WIDTH = 48
 
 
@@ -14,10 +15,14 @@ def strip(crop):
     return cv2.resize(crop, (width, HEIGHT), interpolation=cv2.INTER_LINEAR)
 
 
+def padded(width):
+    """The width a strip is padded to, as in training. A network sees the padding too, so this must not depend on other strips."""
+    return -(-width // PAD) * PAD
+
+
 def batch(strips):
     """Strips padded to one width. The donor model was trained on BGR in [-1, 1]."""
-    width = max(s.shape[1] for s in strips)
-    width = -(-width // STEP) * STEP
+    width = padded(max(s.shape[1] for s in strips))
     out = np.zeros((len(strips), 3, HEIGHT, width), np.float32)
     for i, s in enumerate(strips):
         out[i, :, :, : s.shape[1]] = s[:, :, ::-1].transpose(2, 0, 1) / 127.5 - 1

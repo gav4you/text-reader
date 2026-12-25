@@ -29,12 +29,14 @@ LISTED = 0.5                # where two readings differ, one that is a listed wo
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
 CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
+PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
+RANGE = re.compile(r"(?<![\w-])[(\[]?\d+(-)\d+(?![\w-])")       # but not 2026-12-25
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.04}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
@@ -234,6 +236,10 @@ def second_guess(chars, charset):
         k = max((k for k in range(m.start() + 1, m.end(1)) if text[k] == "a"), key=lambda k: chars[k][4][at], default=None)
         if k and chars[k][4][at] >= RUNNER_UP["@"]:
             out[k] = ("@", *chars[k][1:])
+    for m in RANGE.finditer(text):
+        k = m.start(1)
+        if chars[k][4][charset.index("–") + 1] >= RUNNER_UP["–"] * chars[k][1]:
+            out[k] = ("–", *chars[k][1:])
     for m in AI.finditer(text):
         k = m.start(1)
         if chars[k][4][i] >= RUNNER_UP["AI"]:
@@ -279,7 +285,7 @@ def part_numbers(chars, crop):
 def look_again(chars):
     """Whether the larger recogniser should read this line too."""
     text = "".join(c[0] for c in chars)
-    return text != text.translate(ALIKE) or min((c[1] for c in chars if not c[0].isspace()), default=1) < UNSURE
+    return text != text.translate(ALIKE) or PLAIN.search(text) is not None or min((c[1] for c in chars if not c[0].isspace()), default=1) < UNSURE
 
 
 def settle(first, second, listed=lambda text: None):
