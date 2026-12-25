@@ -1,13 +1,27 @@
-"""Trains the small network that names an emoji once the reader has found one.
+"""Trains the network that names an emoji once the reader has found one.
 
-    python -m training.namer draw                      # pictures of emojis, icons and words, about 3 minutes
-    python -m training.namer train --minutes 60
-    python -m training.namer export
+    python -m training.namer draw                                   # pictures of emojis, icons and words, about 5 minutes
+    python -m training.namer head                                   # fits only the last layer to the donor, about 5 minutes
+    cp work/namer.pt work/head.pt
+    python -m training.namer train --start work/head.pt --minutes 100
+    python -m training.namer blend --start work/head.pt             # back towards the donor by three tenths
+    cp work/namer.pt work/first.pt
+    python -m training.namer train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96
+    python -m training.namer blend --start work/first.pt
+    python -m training.namer export --side 96
+
+The model here was made this way, except that half of what the first blend took from the donor came from an
+earlier, shorter training, and that the second round had more drawings and icons than the first.
 
 The recogniser reads whole lines and has few numbers to spare for 1,306 coloured
 pictures. This network sees one emoji at a time, in colour, and may also answer
-"not an emoji", which is what keeps icons quiet. It starts from nothing: no
-donor weights. Twemoji is never shown to it, so the benchmark can use it.
+"not an emoji", which is what keeps icons quiet.
+
+It starts from OpenCLIP's ConvNeXt, which learned from two billion web pictures
+with their captions. Everyone draws a "tiger" emoji differently, and a network
+that already knows tigers copes far better with a style it was never taught.
+We never show it Twemoji, so the benchmark can use that; but nobody can say
+which emojis were among those web pictures.
 """
 import argparse
 import base64
@@ -25,20 +39,29 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from textreader.namer import NAMER, SIDE
+from textreader.namer import NAMER
 
 from . import emoji as emoji_art
 from .charset import EMOJI as ALL
 from .charset import LATIN
-from .fonts import face_css
+from .fonts import face_css, package
 from .fonts import load as load_fonts
-from .lines import icon_sets, snapshot
+from .lines import LETTERED, icon_sets, snapshot
 from .words import Text, dictionary
 
 EMOJI = list(ALL)
+DONOR = "convnext_base.clip_laion2b_augreg"
 
-ART = 64           # emojis and icons are kept at this size
-WORD = 192         # words at this width
+ICONS = ("ri", "solar", "carbon", "heroicons", "iconoir", "mingcute", "ion", "fluent", "hugeicons", "game-icons", "streamline", "fa7-solid", "tdesign")
+ART = 96           # drawings are kept at this size, and views are put together at it
+VIEW = 64          # and handed over at this one: what a page holds is smaller still
+WORD = 288         # words at this width
+
+# An emoji may be mirrored unless its name says that a side, a letter or a number matters.
+SIDED = """left right clock thirty moon arrow button sign pointing speech quarter crescent musical note symbol mark input aries taurus
+gemini cancer leo virgo libra scorpi sagittarius capricorn aquarius pisces ophiuchus keycap number calendar hundred abc om wheel yin
+play rewind forward reverse squared japanese link letter currency dollar euro pound yen atm wc chart question new free soon top end
+back on- bubble trade copyright register fleur peace fist menorah star-and cross hammer-and-sickle pencil magnifying""".split()
 
 
 def sheet(page, items, w, h, css=""):
@@ -55,6 +78,19 @@ def sheet(page, items, w, h, css=""):
     return np.stack(out)
 
 
+def more_icons(rng, most=1000):
+    """The namer needs more icons to know them by than the recogniser: up to 1,000 from each of these sets."""
+    out = []
+    for name in ICONS:
+        d = json.loads(package(f"@iconify-json/{name}")[0]["icons.json"])
+        keep = [k for k, v in sorted(d["icons"].items()) if not LETTERED.search(k.replace("-24-", "-")) and not v.get("hidden")
+                and (name != "fluent" or "-24-" in k)]                        # Fluent has each icon in many sizes
+        for v in (d["icons"][k] for k in rng.sample(keep, min(most, len(keep)))):
+            w, h = v.get("width", d.get("width", 16)), v.get("height", d.get("height", 16))
+            out.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">{v["body"]}</svg>')
+    return out
+
+
 def draw(a):
     from playwright.sync_api import sync_playwright
     rng = random.Random(7)
@@ -63,19 +99,19 @@ def draw(a):
         browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
         page = browser.new_page(viewport={"width": 1536, "height": 12 * ART})
         art, label = [], []
-        for style, pictures in emoji_art.load(emoji_art.STYLES + ("noto",)).items():
+        for style, pictures in emoji_art.load(emoji_art.STYLES + emoji_art.MORE).items():
             keep = [e for e in EMOJI if e in pictures]
             tiles = sheet(page, [f'<img src="{pictures[e]}" style="width:{ART}px;height:{ART}px;object-fit:contain">' for e in keep], ART, ART)
             seen = tiles[..., 3].reshape(len(tiles), -1).max(1) > 60
             print(style, int(seen.sum()), "of", len(EMOJI), flush=True)
             art.append(tiles[seen])
             label += [EMOJI.index(e) + 1 for e, ok in zip(keep, seen) if ok]
-        size = f"svg{{width:{ART - 8}px;height:{ART - 8}px}}"
-        icons = sheet(page, icon_sets(), ART, ART, size)[..., 3]
+        size = f"svg{{width:{ART - 12}px;height:{ART - 12}px}}"
+        icons = sheet(page, icon_sets() + more_icons(rng), ART, ART, size)[..., 3]
         text = []
         for _ in range(60):
             some = rng.sample(faces, 3)
-            rows = [f'<span style="font:{rng.choice(f["weights"])} {rng.randint(38, 50)}px \'{f["family"]}\';white-space:nowrap">'
+            rows = [f'<span style="font:{rng.choice(f["weights"])} {rng.randint(57, 75)}px \'{f["family"]}\';white-space:nowrap">'
                     f'{words.line().replace("&", "+").replace("<", "")[:12]}</span>' for f in some for _ in range(12)]
             text.append(sheet(page, rows, WORD, ART, face_css(a.fonts, some))[..., 3])
         browser.close()
@@ -85,132 +121,187 @@ def draw(a):
                                          text=np.concatenate(text), photos=np.stack(photos))))
 
 
+def mirrors():
+    names = json.loads(package("@iconify-json/noto")[0]["chars.json"])
+    names = [names.get(f"{ord(e):x}", "") for e in EMOJI]
+    return [False] + [bool(n) and not any(part in n for part in SIDED) for n in names]
+
+
 class Views(torch.utils.data.IterableDataset):
-    """Batches of (picture, label): one emoji, icon, word or nothing in the middle, often with neighbours."""
+    """Batches of (picture, label): one emoji, icon, word or nothing in the middle, often with neighbours.
+
+    Each picture is worn at the size it would have on a page, which is what the reader cuts out."""
 
     def __init__(self, data, batch, seed=0):
-        self.d, self.n, self.seed = data, batch, seed
-
-    def ink(self, r, n, back):
-        """Plain colours that stand out from the background."""
-        c = r.random((n, 3)).astype(np.float32)
-        grey = r.random(n) < 0.5
-        c[grey] = c[grey][:, :1]
-        far = np.abs(c.mean(1) - back) < 0.25
-        c[far] = ((back[far] + 0.5) % 1)[:, None]
-        return c
+        self.path, self.batch, self.seed = data, batch, seed
 
     def __iter__(self):
         info = torch.utils.data.get_worker_info()
+        torch.set_num_threads(1)
+        cv2.setNumThreads(1)
         r = np.random.default_rng([self.seed, info.id if info else 0])
-        torch.manual_seed(int(r.integers(2 ** 31)))
-        d, n = self.d, self.n
-        of = [np.flatnonzero(d["label"] == k) for k in range(len(EMOJI) + 1)]
-        have = np.array([k for k in range(1, len(of)) if len(of[k])])
+        self.d, self.mirror = pickle.loads(Path(self.path).read_bytes()), mirrors()
+        self.of = {}
+        for i, k in enumerate(self.d["label"]):
+            self.of.setdefault(int(k), []).append(i)
+        self.have = sorted(self.of)
         while True:
-            # The backgrounds: plain, shaded or a piece of a photo.
-            back = r.random((n, 3)).astype(np.float32)
-            plain = r.random(n)
-            back[plain < 0.35] = r.uniform(0.92, 1, (int((plain < 0.35).sum()), 1))
-            back[plain > 0.75] = r.uniform(0.03, 0.2, (int((plain > 0.75).sum()), 1)) + r.uniform(0, 0.05, (int((plain > 0.75).sum()), 3))
-            view = np.repeat(back[:, :, None, None], ART, 2).repeat(ART, 3)
-            for i in np.flatnonzero(r.random(n) < 0.25):
-                p = d["photos"][r.integers(len(d["photos"]))]
-                y, x = r.integers(p.shape[0] - ART), r.integers(p.shape[1] - ART)
-                view[i] = p[y:y + ART, x:x + ART].transpose(2, 0, 1) / 255
-            light = view.mean((1, 2, 3))
-            view = torch.from_numpy(view.copy())
+            views = [self.one(r) for _ in range(self.batch)]
+            yield torch.from_numpy(np.stack([v for v, _ in views]).transpose(0, 3, 1, 2).copy()), torch.tensor([k for _, k in views])
 
-            kind = r.random(n)                           # emoji, icon, word, nothing
-            label = np.where(kind < 0.72, r.choice(have, n), 0)
-            scale = r.uniform(0.62, 1.05, n)
-            at = np.stack([r.uniform(-0.2, 0.2, n), r.uniform(-0.12, 0.12, n)], 1)
+    def back(self, r):
+        """A background: a piece of a photo, light, dark or any colour, sometimes shaded."""
+        kind = r.random()
+        if kind < 0.25:
+            p = self.d["photos"][r.integers(len(self.d["photos"]))]
+            y, x = r.integers(p.shape[0] - ART), r.integers(p.shape[1] - ART)
+            view = p[y:y + ART, x:x + ART].astype(np.float32) / 255
+            if r.random() < 0.5:
+                k = r.uniform(0.05, 0.55)
+                view = view * (1 - k) + (r.random() < 0.3) * k
+            return view
+        if kind < 0.5:
+            colour = np.full(3, r.uniform(0.92, 1))
+        elif kind < 0.7:
+            colour = r.uniform(0.04, 0.2) + r.uniform(0, 0.06, 3)
+        else:
+            colour = r.random(3)
+        view = np.empty((ART, ART, 3), np.float32)
+        view[:] = colour
+        if r.random() < 0.15:
+            view = np.clip(view + np.linspace(-0.12, 0.12, ART, dtype=np.float32)[:, None, None] * r.choice([-1, 1]), 0, 1)
+        return view
 
-            def tiles(what, light=light):
-                """RGBA pictures in [0, 1] for each entry of `what`: an emoji number, -1 icon, -2 word, -3 nothing."""
-                out = np.zeros((n, 4, ART, ART), np.float32)
-                colour = self.ink(r, n, light)
-                for i, k in enumerate(what):
-                    if k > 0:
-                        out[i] = d["art"][r.choice(of[k])].transpose(2, 0, 1) / 255
-                    elif k > -3:
-                        if k == -1:
-                            mask = d["icons"][r.integers(len(d["icons"]))]
-                        else:
-                            t = d["text"][r.integers(len(d["text"]))]
-                            x = r.integers(WORD - ART)
-                            mask = t[:, x:x + ART]
-                        out[i, :3], out[i, 3] = colour[i][:, None, None], mask / 255
-                return torch.from_numpy(out)
+    def tile(self, r, what, ink):
+        """An emoji's number, -1 for an icon or -2 for a word, as a square of RGBA with the colours already multiplied by A."""
+        if what > 0:
+            t = self.d["art"][r.choice(self.of[what])].astype(np.float32) / 255
+            colour, a = t[..., :3], t[..., 3:]
+            if self.mirror[what] and r.random() < 0.35:
+                colour, a = colour[:, ::-1], a[:, ::-1]
+            if r.random() < 0.6:
+                grey, much = colour @ np.float32([0.3, 0.59, 0.11]), r.uniform(0.6, 1.4)
+                colour = grey[..., None] * (1 - much) + colour * much
+                colour = (colour - 0.5) * r.uniform(0.8, 1.25) + 0.5 + r.normal(0, 0.05) + r.normal(0, 0.035, 3)
+                colour = np.clip(colour, 0, 1)
+                if r.random() < 0.5:
+                    colour = colour ** r.uniform(0.75, 1.3)
+            if r.random() < 0.12:                       # a line around it
+                n = 2 * int(r.integers(2, 5)) + 1
+                wider = cv2.dilate(a, np.ones((n, n), np.uint8))[..., None]
+                line = float(r.random() < 1 / 3)
+                colour, a = (colour * a + line * (wider - a).clip(0)) / np.maximum(wider, 1e-4), wider
+            if r.random() < 0.1:
+                a = a * r.uniform(0.55, 1)
+            return np.concatenate([colour * a, a], 2).astype(np.float32)
+        if what == -1:
+            mask = self.d["icons"][r.integers(len(self.d["icons"]))]
+        else:
+            x = r.integers(WORD - ART)
+            mask = self.d["text"][r.integers(len(self.d["text"]))][:, x:x + ART]
+        mask = mask.astype(np.float32)[..., None] / 255
+        return np.concatenate([mask * ink, mask], 2).astype(np.float32)
 
-            def lay(view, rgba, scale, at, turn, stretch):
-                c, s = np.cos(turn), np.sin(turn)
-                m = np.stack([np.stack([c / scale, s / scale, -(at[:, 0] * c + at[:, 1] * s) * 2 / scale], 1),
-                              np.stack([-s / scale / stretch, c / scale / stretch, (at[:, 0] * s - at[:, 1] * c) * 2 / scale / stretch], 1)], 1)
-                rgba = torch.cat([rgba[:, :3] * rgba[:, 3:], rgba[:, 3:]], 1)
-                g = F.affine_grid(torch.from_numpy(m.astype(np.float32)), (n, 4, ART, ART), align_corners=False)
-                p = F.grid_sample(rgba, g, align_corners=False)
-                return view * (1 - p[:, 3:]) + p[:, :3]
+    def lay(self, view, tile, x, y, w, h, turn=0.0, corners=0.0):
+        """`tile` on `view`, its middle at (x, y)."""
+        shrink = tile.shape[0] / max(w, 1)
+        if shrink > 1.5:
+            tile = cv2.resize(tile, None, fx=1 / shrink, fy=1 / shrink, interpolation=cv2.INTER_AREA)
+        n, c, s = tile.shape[0], np.cos(turn), np.sin(turn)
+        to = (np.float32([[-w, -h], [w, -h], [w, h], [-w, h]]) / 2 + corners) @ np.float32([[c, s], [-s, c]]) + [x, y]
+        m = cv2.getPerspectiveTransform(np.float32([[0, 0], [n, 0], [n, n], [0, n]]), to.astype(np.float32))
+        p = cv2.warpPerspective(tile, m, (ART, ART), flags=cv2.INTER_LINEAR)
+        return view * (1 - p[..., 3:]) + p[..., :3]
 
-            zero, one = np.zeros(n), np.ones(n)
-            for side in (-1, 1):
-                what = np.where(r.random(n) < 0.45, np.where(r.random(n) < 0.5, r.choice(have, n), -2), -3)
-                far = np.stack([at[:, 0] + side * scale * r.uniform(1.0, 1.35, n), at[:, 1]], 1)
-                view = lay(view, tiles(what), scale, far, zero, one)
-            what = np.where(kind < 0.72, label, np.where(kind < 0.90, -1, np.where(kind < 0.97, -2, -3)))
-            pic = tiles(what)
-            shift = torch.from_numpy(r.normal(0, 0.05, (n, 3, 1, 1)).astype(np.float32))
-            gain = torch.from_numpy(r.uniform(0.75, 1.2, (n, 1, 1, 1)).astype(np.float32))
-            pic[:, :3] = (pic[:, :3] * gain + shift).clamp(0, 1)
-            pic[:, 3] *= torch.from_numpy(np.where(r.random(n) < 0.15, r.uniform(0.55, 1, n), 1).astype(np.float32))[:, None, None]
-            view = lay(view, pic, scale, at, r.normal(0, 0.08, n), r.uniform(0.9, 1.1, n))
-
-            # Wear: smaller sizes, blur, noise and JPEG.
-            small = torch.empty(n, 3, SIDE, SIDE)
-            for part in np.array_split(r.permutation(n), 8):
-                size = int(r.integers(13, 49))
-                v = F.interpolate(view[part], size=(size, size), mode="area")
-                if r.random() < 0.35:
-                    v = F.avg_pool2d(F.pad(v, (1, 1, 1, 1), mode="replicate"), 3, 1)
-                small[part] = F.interpolate(v, size=(SIDE, SIDE), mode="bicubic" if r.random() < 0.6 else "bilinear", align_corners=False)
-            small = small + torch.randn(n, 3, 1, 1) * 0.02 + torch.randn_like(small) * torch.rand(n, 1, 1, 1) * 0.03
-            small = (small.clamp(0, 1) * 255).byte().numpy()
-            for i in np.flatnonzero(r.random(n) < 0.25):
-                ok, jpg = cv2.imencode(".jpg", small[i].transpose(1, 2, 0), [1, int(r.integers(35, 95))])
-                small[i] = cv2.imdecode(jpg, 1).transpose(2, 0, 1)
-            yield torch.from_numpy(small), torch.from_numpy(label.astype(np.int64))
-
-
-class Block(nn.Module):
-    def __init__(self, a, b, step):
-        super().__init__()
-        self.body = nn.Sequential(nn.Conv2d(a, b, 3, step, 1, bias=False), nn.BatchNorm2d(b), nn.ReLU(True),
-                                  nn.Conv2d(b, b, 3, 1, 1, bias=False), nn.BatchNorm2d(b))
-        self.skip = nn.Identity() if a == b and step == 1 else nn.Sequential(
-            nn.AvgPool2d(step) if step > 1 else nn.Identity(), nn.Conv2d(a, b, 1, bias=False), nn.BatchNorm2d(b))
-
-    def forward(self, x):
-        return F.relu(self.body(x) + self.skip(x))
+    def one(self, r):
+        view, kind = self.back(r), r.random()
+        light = view.mean()
+        what = int(r.choice(self.have)) if kind < 0.71 else -1 if kind < 0.86 else -2 if kind < 0.96 else -3
+        ink = np.full(3, r.random()) if r.random() < 0.5 else r.random(3)
+        if abs(ink.mean() - light) < 0.3:
+            ink = np.full(3, (light + 0.5) % 1)
+        size, x, y = r.uniform(0.55, 1.05) * ART, (0.5 + r.uniform(-0.1, 0.1)) * ART, (0.5 + r.uniform(-0.09, 0.09)) * ART
+        for side in (-1, 1):
+            if r.random() < 0.45:
+                other = int(r.choice(self.have)) if r.random() < 0.5 else -2
+                view = self.lay(view, self.tile(r, other, ink), x + side * size * r.uniform(1, 1.35), y, size, size)
+        if what > -3:
+            wide = size * r.uniform(0.88, 1.12)
+            corners = r.normal(0, 0.03 * wide, (4, 2)) if r.random() < 0.5 else 0
+            view = self.lay(view, self.tile(r, what, ink), x, y, wide, size, r.normal(0, 0.09), corners)
+        n = int(round(np.exp(r.uniform(np.log(16), np.log(48)))))          # its height on the page
+        view = cv2.resize(np.clip(view, 0, 1), (n, n), interpolation=cv2.INTER_AREA)
+        if r.random() < 0.4:
+            less = max(8, int(n * r.uniform(0.5, 0.85)))
+            view = cv2.resize(cv2.resize(view, (less, less), interpolation=cv2.INTER_AREA), (n, n),
+                              interpolation=cv2.INTER_LINEAR if r.random() < 0.5 else cv2.INTER_CUBIC)
+        if r.random() < 0.2:
+            view = view + r.normal(0, r.uniform(0, 0.03), view.shape)
+        view = (np.clip(view, 0, 1) * 255).astype(np.uint8)
+        if r.random() < 0.35:
+            view = cv2.imdecode(cv2.imencode(".jpg", view[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, int(r.integers(35, 95))])[1], 1)[..., ::-1]
+        if n < 40 and r.random() < 0.5:                                    # the reader also looks at twice the size
+            view = cv2.resize(view, (2 * n, 2 * n), interpolation=cv2.INTER_CUBIC)
+        return cv2.resize(view, (VIEW, VIEW), interpolation=cv2.INTER_AREA if len(view) > VIEW else cv2.INTER_CUBIC), max(what, 0)
 
 
 class Namer(nn.Module):
-    """RGB bytes scaled to [0, 1] in, a score for "not an emoji" and each emoji out."""
+    """RGB in [0, 1] in, a score for "not an emoji" and each emoji out."""
 
-    def __init__(self, classes=len(EMOJI) + 1, w=32):
+    def __init__(self, side=VIEW, donor=False):
         super().__init__()
-        self.body = nn.Sequential(nn.Conv2d(3, w, 3, 1, 1, bias=False), nn.BatchNorm2d(w), nn.ReLU(True),
-                                  Block(w, 2 * w, 2), Block(2 * w, 2 * w, 1), Block(2 * w, 4 * w, 2), Block(4 * w, 4 * w, 1),
-                                  Block(4 * w, 8 * w, 2), Block(8 * w, 8 * w, 1))
-        self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.2), nn.Linear(8 * w * 25, 256, bias=False), nn.BatchNorm1d(256),
-                                  nn.ReLU(True), nn.Linear(256, classes))
+        import timm
+        self.side = side
+        self.net = timm.create_model(DONOR, pretrained=donor, num_classes=len(EMOJI) + 1, drop_path_rate=0.1)
+        self.register_buffer("mean", torch.tensor(self.net.pretrained_cfg["mean"]).view(1, 3, 1, 1), False)
+        self.register_buffer("std", torch.tensor(self.net.pretrained_cfg["std"]).view(1, 3, 1, 1), False)
 
     def forward(self, x):
-        return self.head(self.body(x * 2 - 1))
+        if x.shape[-1] != self.side:
+            x = F.interpolate(x, size=(self.side, self.side), mode="bilinear", align_corners=False, antialias=x.shape[-1] > self.side)
+        return self.net((x - self.mean) / self.std)
+
+
+def loader(a):
+    return torch.utils.data.DataLoader(Views(a.data, a.batch, a.seed), batch_size=None, num_workers=1, prefetch_factor=8)
+
+
+def head(a, views=20000):
+    """The donor's weights as they are, with a last layer for our emojis. Without it, training from its small numbers stalls."""
+    torch.set_num_threads(a.threads)
+    torch.manual_seed(a.seed)
+    model = Namer(a.side, donor=True).eval()
+    last, seen, label = model.net.get_classifier(), [], []
+    hook = last.register_forward_pre_hook(lambda _, x: seen.append(x[0].float().detach()))
+    with torch.no_grad(), torch.autocast("cpu", torch.bfloat16):
+        for x, y in loader(a):
+            model(x.float() / 255)
+            label.append(y)
+            if len(label) * a.batch >= views:
+                break
+    hook.remove()
+    x, y = torch.cat(seen), torch.cat(label)
+    mean, std = x.mean(0), x.std(0) + 1e-5
+    x, layer = (x - mean) / std, nn.Linear(x.shape[1], len(EMOJI) + 1)
+    opt = torch.optim.AdamW(layer.parameters(), lr=2e-3, weight_decay=0.1)
+    steps = 60 * len(x) // 512
+    for step in range(steps):
+        opt.param_groups[0]["lr"] = 2e-3 * (1 - step / steps)
+        part = torch.randint(len(x), (512,))
+        loss = F.cross_entropy(layer(F.dropout(x[part], 0.3)), y[part], label_smoothing=0.05)
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    with torch.no_grad():
+        last.weight.copy_(layer.weight / std)
+        last.bias.copy_(layer.bias - (layer.weight / std) @ mean)
+    print(f"last layer fitted on {len(x)} views, loss {loss.item():.2f}", flush=True)
+    torch.save(model.state_dict(), a.model)
 
 
 def check(model, dev):
     model.eval()
-    with torch.no_grad():
+    with torch.no_grad(), torch.autocast("cpu", torch.bfloat16):
         right = {}
         for name, (x, y) in dev.items():
             p = torch.cat([model(part.float() / 255) for part in x.split(256)]).argmax(1)
@@ -222,32 +313,30 @@ def check(model, dev):
 def train(a):
     torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)
-    data = pickle.loads(a.data.read_bytes())
-    dev = {"drawn": next(iter(Views(data, 1024, 999)))}
+    dev = {}
     if a.dev:
         dev |= {k: (torch.from_numpy(x), torch.from_numpy(y)) for k, (x, y) in pickle.loads(a.dev.read_bytes()).items()}
-    model = Namer()
+    model = Namer(a.side)
     if a.start:
         model.load_state_dict(torch.load(a.start, weights_only=True))
     model = model.to(memory_format=torch.channels_last)
-    print(f"{sum(q.numel() for q in model.parameters()) / 1e6:.1f}M numbers to learn, {len(data['label'])} emoji drawings", flush=True)
+    print(f"{sum(q.numel() for q in model.parameters()) / 1e6:.1f}M numbers to learn", flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.rate, weight_decay=0.05)
     slow = {k: v.clone().float() for k, v in model.state_dict().items()}         # a running average is steadier
-    loader = torch.utils.data.DataLoader(Views(data, a.batch, a.seed), batch_size=None, num_workers=2, prefetch_factor=4)
     start, told, total, seen = time.time(), 0.0, 0.0, 0
-    steady = Namer()
-    for step, (x, y) in enumerate(loader):
+    steady = Namer(a.side)
+    for step, (x, y) in enumerate(loader(a)):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
             break
         for g in opt.param_groups:
-            g["lr"] = a.rate * min(1, (step + 1) / 200) * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * done)))
+            g["lr"] = a.rate * min(1, (step + 1) / 100) * (0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * done)))
         with torch.autocast("cpu", torch.bfloat16):
             out = model((x.float() / 255).to(memory_format=torch.channels_last))
         loss = F.cross_entropy(out.float(), y, label_smoothing=0.05)
         opt.zero_grad()
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 3.0)
         opt.step()
         keep = min(0.998, step / (step + 10))
         for k, v in model.state_dict().items():
@@ -264,44 +353,95 @@ def train(a):
     torch.save(steady.state_dict(), a.model)
 
 
+def blend(a):
+    """Moves the trained model part of the way back to the one it started from. It then forgets less of what the donor
+    knew, and does better on styles it was never shown (as in arxiv.org/abs/2109.01903)."""
+    new, old = (torch.load(f, weights_only=True) for f in (a.model, a.start))
+    torch.save({k: (a.share * new[k].float() + (1 - a.share) * old[k].float()).to(new[k].dtype) for k in new}, a.model)
+
+
+def smaller(graph):
+    """Keeps each big set of numbers as whole bytes with one scale per row or column, a quarter of the size.
+    The last layer has a few far-off numbers and suffers from that, so it gets 16 bits.
+
+    They are turned back into 32-bit fractions when the model is loaded, so it runs as before."""
+    from onnx import TensorProto, helper, numpy_helper
+    nodes = []
+    for old in list(graph.initializer):
+        x = numpy_helper.to_array(old)
+        if x.ndim < 2 or x.size < 4096:
+            continue
+        graph.initializer.remove(old)
+        if len(EMOJI) + 1 in x.shape:
+            graph.initializer.append(numpy_helper.from_array(x.astype(np.float16), old.name + "_half"))
+            nodes.append(helper.make_node("Cast", [old.name + "_half"], [old.name], to=TensorProto.FLOAT))
+            continue
+        tries = []
+        for axis in range(2 if x.ndim == 2 else 1):
+            flat = np.moveaxis(x, axis, 0).reshape(x.shape[axis], -1)
+            # Of a few limits for each row, the one that loses least: a single far-off number may be cut.
+            best, scale = np.full(len(flat), np.inf), np.ones(len(flat), np.float32)
+            for cut in np.linspace(0.5, 1, 11):
+                s = np.maximum(np.abs(flat).max(1) * cut, 1e-8) / 127
+                lost = ((np.clip(np.round(flat / s[:, None]), -127, 127) * s[:, None] - flat) ** 2).sum(1)
+                scale[lost < best] = s[lost < best]
+                best = np.minimum(best, lost)
+            tries.append((best.sum(), axis, scale))
+        _, axis, scale = min(tries, key=lambda t: t[0])
+        whole = np.clip(np.round(x / scale.reshape([-1 if k == axis else 1 for k in range(x.ndim)])), -127, 127).astype(np.int8)
+        graph.initializer.extend([numpy_helper.from_array(whole, old.name + "_bytes"), numpy_helper.from_array(scale, old.name + "_scale"),
+                                  numpy_helper.from_array(np.zeros(len(scale), np.int8), old.name + "_zero")])
+        nodes.append(helper.make_node("DequantizeLinear", [old.name + end for end in ("_bytes", "_scale", "_zero")], [old.name], axis=axis))
+    rest = list(graph.node)
+    del graph.node[:]
+    graph.node.extend(nodes + rest)
+
+
 def export(a):
     import onnx
     import onnxruntime as ort
-    model = Namer()
+    model = Namer(a.side)
     model.load_state_dict(torch.load(a.model, weights_only=True))
     full = nn.Sequential(model, nn.Softmax(-1)).eval()
-    torch.onnx.export(full, (torch.rand(2, 3, SIDE, SIDE),), str(a.out), input_names=["image"], output_names=["probs"],
+    torch.onnx.export(full, (torch.rand(2, 3, VIEW, VIEW),), str(a.out), input_names=["image"], output_names=["probs"],
                       dynamic_axes={"image": {0: "n"}, "probs": {0: "n"}}, opset_version=17, dynamo=False)
-    graph = onnx.load(a.out)
+    made = onnx.load(a.out)
+    smaller(made.graph)
     drawn = set(pickle.loads(a.data.read_bytes())["label"].tolist())
     for key, value in (("emojis", EMOJI), ("known", [e for k, e in enumerate(EMOJI, 1) if k in drawn])):
-        entry = graph.metadata_props.add()
+        entry = made.metadata_props.add()
         entry.key, entry.value = key, json.dumps(value, ensure_ascii=False)
-    onnx.save(graph, a.out)
-    x = torch.rand(5, 3, SIDE, SIDE)
+    onnx.save(made, a.out)
+    x, y = next(iter(Views(a.data, 1024, 999)))
+    x = x.float() / 255
     with torch.no_grad():
-        gap = float(np.abs(full(x).numpy() - ort.InferenceSession(str(a.out)).run(None, {"image": x.numpy()})[0]).max())
-    print(f"saved {a.out}; largest difference from the trained model {gap:.1e}")
-    if gap > 1e-3:
+        ours = full(x).numpy()
+    saved = ort.InferenceSession(str(a.out)).run(None, {"image": x.numpy()})[0]
+    same = float((ours.argmax(1) == saved.argmax(1)).mean())
+    print(f"saved {a.out}, {a.out.stat().st_size / 1e6:.0f} MB; right {(ours.argmax(1) == y.numpy()).mean():.1%} before, "
+          f"{(saved.argmax(1) == y.numpy()).mean():.1%} after; same answer {same:.1%}")
+    if same < 0.98:
         raise SystemExit("the saved model does not match the trained one")
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("do", choices=["draw", "train", "export"])
+    p.add_argument("do", choices=["draw", "head", "train", "blend", "export"])
     p.add_argument("--data", type=Path, default=Path("work/namer.pkl"))
     p.add_argument("--dev", type=Path, help="extra pictures to report on: {name: (bytes, labels)}")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--model", default="work/namer.pt")
     p.add_argument("--start", help="a saved model to go on from")
+    p.add_argument("--share", type=float, default=0.7, help="blend: how much of the trained model to keep, the rest from --start")
     p.add_argument("--out", type=Path, default=NAMER)
     p.add_argument("--minutes", type=float, default=60)
-    p.add_argument("--batch", type=int, default=256)
-    p.add_argument("--rate", type=float, default=2e-3)
+    p.add_argument("--batch", type=int, default=128)
+    p.add_argument("--rate", type=float, default=2e-4)
+    p.add_argument("--side", type=int, default=VIEW, help="the network sees views at this size")
     p.add_argument("--threads", type=int, default=3)
     p.add_argument("--seed", type=int, default=0)
     a = p.parse_args()
-    dict(draw=draw, train=train, export=export)[a.do](a)
+    dict(draw=draw, head=head, train=train, blend=blend, export=export)[a.do](a)
 
 
 if __name__ == "__main__":
