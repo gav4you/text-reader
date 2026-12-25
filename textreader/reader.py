@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
-from .image import crop_quad
+from .image import crop_quad, strip
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import Speller
@@ -23,6 +23,7 @@ SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
+GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
@@ -137,6 +138,25 @@ def split_words(chars):
     return words
 
 
+def part_numbers(chars, crop):
+    """Puts a space between a letter and a digit that stand clearly apart, as in table cells that almost touch."""
+    pairs = [i for i in range(1, len(chars)) if chars[i - 1][0].isalpha() and chars[i][0].isdigit()]
+    if not pairs:
+        return chars
+    line = strip(crop).astype(np.float32).mean(2)
+    ink = np.ptp(line[8:40], 0) > max(25, np.ptp(line) / 4)
+    out = list(chars)
+    for i in reversed(pairs):
+        a, b = (int((c[2] + c[3]) / 2 * len(ink)) for c in chars[i - 1:i + 1])
+        blank = run = 0
+        for dark in ink[a:b + 1]:
+            run = 0 if dark else run + 1
+            blank = max(blank, run)
+        if blank >= GAP:
+            out.insert(i, (" ", 1.0, chars[i - 1][3], chars[i][2]))
+    return out
+
+
 def look_again(chars):
     """Whether the larger recogniser should read this line too."""
     text = "".join(c[0] for c in chars)
@@ -206,9 +226,9 @@ class TextReader:
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
-    def correct(self, chars, grid):
+    def correct(self, chars, grid, crop):
         chars = tidy(chars)
-        return self.spell(chars, grid) if self.spell else chars
+        return part_numbers(self.spell(chars, grid) if self.spell else chars, crop)
 
     def read_once(self, image, scale=1):
         """One reading of the whole picture at one size."""
@@ -226,12 +246,12 @@ class TextReader:
         words = []
         for i, (crop, back, (chars, grid)) in enumerate(zip(crops, backs, lines)):
             h, w = crop.shape[:2]
-            chars = self.correct(chars, grid)
+            chars = self.correct(chars, grid, crop)
             if self.name:
                 chars = self.name(crop, chars)
             line = split_words(chars)
             if i in seconds:
-                line = settle(line, split_words(self.correct(*seconds[i])), *([self.spell.lists] if self.spell else []))
+                line = settle(line, split_words(self.correct(*seconds[i], crop)), *([self.spell.lists] if self.spell else []))
             for text, conf, x0, x1 in line:
                 corners = np.float32([[[x0 * w, 0], [x1 * w, 0], [x1 * w, h], [x0 * w, h]]])
                 p = cv2.perspectiveTransform(corners, back)[0] / scale

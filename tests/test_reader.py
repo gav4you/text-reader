@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, look_again, merge, settle, split_words, tidy
+from textreader.reader import Rules, look_again, merge, part_numbers, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -200,3 +200,13 @@ def test_a_listed_word_is_preferred_where_two_readings_differ():
                                          ("a #1,234,567.89 b", "a $1,234,567.89 b")])
 def test_amounts_of_money(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+@pytest.mark.parametrize("gap, meant", [(10, "ab 66"), (3, "ab66")])
+def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, meant):
+    crop = np.full((48, 100, 3), 255, np.uint8)
+    ends = [(0, 16), (20, 40), (40 + gap, 60), (64, 80)]
+    for a, b in ends:
+        crop[10:38, a:b] = 0
+    chars = [(c, 1.0, a / 100, b / 100) for c, (a, b) in zip("ab66", ends)]
+    assert "".join(c[0] for c in part_numbers(chars, crop)) == meant
