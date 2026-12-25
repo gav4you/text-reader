@@ -1,6 +1,7 @@
 """Made-up text. Every tenth dictionary word (by hash) is kept for the benchmark."""
 import hashlib
 import random
+import re
 import unicodedata
 from pathlib import Path
 
@@ -25,7 +26,8 @@ ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 BARE = {"ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "ħ": "h", "ı": "i", "æ": "a", "Æ": "A", "œ": "o", "Œ": "O", "ß": "s"}
 ROMAN = "II III IV VI VII VIII IX XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI III. IV. II. MCMXC".split()
 TAILS = "com com com org net io co app dev".split()
-SHORT = "I'll we'll you'll he'd they're don't isn't can't won't it's that's I'm I've we've o'clock y'all".split()
+SHORT = ("I'll we'll you'll he'd they're don't isn't can't won't it's that's I'm I've we've o'clock y'all let's what's who's you're "
+         "didn't doesn't aren't wasn't couldn't").split()
 STARTS = "b bl br c ch cl cr d dr f fl fr g gl gr h j k kl kr l m n p pl pr qu r s sh sk sl sm sn sp st str t th tr v w wh y z".split()
 MIDDLES = "a e i o u ai au ea ee ia ie io oa oo ou y".split()
 ENDS = ["", "", "", *"b ck d ff g k l ll lt m mp n nd ng nk nt p r rd rl rn rt s sk ss st t th tt x z".split()]
@@ -34,9 +36,10 @@ ENDS = ["", "", "", *"b ck d ff g k l ll lt m mp n nd ng nk nt p r rd rl rn rt s
 class Text:
     """Random lines in the styles found on screens."""
 
-    def __init__(self, words, charset, seed=0, emoji="", share=0.35):
-        """`share`: how many lines hold an emoji among words. Nearly half as many again hold only emojis."""
-        self.emoji, self.share = emoji, share
+    def __init__(self, words, charset, seed=0, emoji="", share=0.35, marks=0.02):
+        """`share`: how many lines hold an emoji among words. Nearly half as many again hold only emojis.
+        `marks`: how many words have an apostrophe or are a range of numbers."""
+        self.emoji, self.share, self.marks = emoji, share, marks
         self.words = words
         self.common = [w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 <= len(w) <= 9]
         self.accented = [c for c in charset if c.isalpha() and not c.isascii()]
@@ -85,6 +88,16 @@ class Text:
             lambda: f"{w()}{r.choice(APOSTROPHES)}s", lambda: f"{r.choice(APOSTROPHES)}{r.randrange(100):02}", lambda: f"({a}{w()}{b})",
         ])()
 
+    def marked(self):
+        """Words with an apostrophe, and ranges, whose dash is as often short as long."""
+        r = self.rng
+        low, dash = r.choice([r.randint(1, 99), r.randint(1, 12), r.randint(1500, 2035)]), r.choice("-–")
+        return r.choice([
+            lambda: r.choice(SHORT), lambda: r.choice(SHORT), lambda: f"{r.choice(self.common)}'s", lambda: f"{r.choice(self.common).capitalize()}'s",
+            lambda: f"{r.choice(self.common)}s{r.choice(APOSTROPHES)}", lambda: f"{low}{dash}{low + r.randint(1, 60)}", lambda: f"({low}{dash}{low + r.randint(1, 60)})",
+            lambda: f"{r.choice(MONTHS)} {r.randint(1, 15)}{dash}{r.randint(16, 31)}",
+        ])()
+
     def page_mark(self):
         """What encyclopedias, articles and code add to words."""
         r, w, year = self.rng, self.word, lambda: self.rng.randint(1500, 2035)
@@ -99,6 +112,8 @@ class Text:
 
     def word(self):
         r = self.rng
+        if r.random() < self.marks:
+            return self.marked()
         if r.random() < 0.15:
             return self.name()
         if r.random() < 0.05:
@@ -174,4 +189,6 @@ class Text:
             some = "".join(r.choice(self.emoji) for _ in range(r.choice([1, 1, 1, 2, 3])))
             parts.insert(r.choice([0, 0, len(parts), r.randrange(len(parts) + 1)]), some)
         text = " ".join(parts)
+        if r.random() < 0.5:                                   # one page writes "don't", another "don’t"
+            text = re.sub(r"(?<=\w)'(?=\w)", "’", text)
         return text + r.choice(["", "", "", "", ".", "!", "?", "...", ":", ";", ";", ",", " →", " ›"])

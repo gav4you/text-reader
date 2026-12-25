@@ -72,9 +72,9 @@ What the table does not show:
   checks names, so for those the reader's first guess stands.
 - **The pages are made up,** and real ones are harder. On 18 practice pictures
   of real web pages (4,039 words) this version reads 99.7% when clean, against
-  PP-OCRv6's 98.9%, and 99.0% against 97.8% when blurred. These pictures were
+  PP-OCRv6's 98.9%, and 99.2% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (344 against 294
+  your own. It also reports more wrong or extra words there (337 against 294
   when clean), though more than half of those that only it reports are arrows
   and dots between links, which are there but not in the answers, or round
   buttons read as an emoji. `python -m benchmark.real` draws such pages.
@@ -92,7 +92,8 @@ Four networks and a word list, all run on the processor:
    notice emojis does it at the picture's own size and fills in.
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
-   letter, or saw curly quotes or a dash. That is about a quarter of the lines.
+   letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
+   numbers. That is a quarter to a third of the lines on real pages.
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
 4. **The namer** has a second look at each emoji, in colour. It says which one
@@ -114,6 +115,15 @@ Some look-alikes are settled by their neighbours:
   some chance.
 - A minus between two years becomes a dash, "#" before an amount of money "$",
   and the last mark of 59°54'48"N a double quote.
+- A hyphen between two numbers ("9-17") becomes a dash if the recogniser gave the
+  dash some chance, but not in "555-1234" or "90210-1234". In typewriter fonts with
+  long hyphens other numbers can get a dash by mistake.
+- In "they'11" the two ones become letters, and in "Ox1ABE" the O a zero.
+- An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
+  look much alike. When a page has five or more, they decide together. On 16 practice
+  pages full of them the reader gets 961 of 993 typeset words and 978 of 994
+  plain ones right, and 760 and 932 when blurred. A page that mixes both kinds comes
+  out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it.
@@ -154,7 +164,9 @@ rounds. Watch the memory: on Linux, running the training with jemalloc
 
 The larger recogniser is trained the same way from a larger donor, on the same
 lines, in rounds of one to two hours. Its numbers are saved with 16 bits, which
-halves the file:
+halves the file. The last round was on lines drawn with
+`training.lines --marks 0.2`, which have more typeset apostrophes and dashes,
+because it read nearly all of those as plain ones:
 
 ```
 python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 105 --out work/large.pt

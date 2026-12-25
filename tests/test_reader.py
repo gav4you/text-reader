@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
+from textreader.reader import Rules, curl, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -253,6 +253,20 @@ def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
     assert settle([("I", 0.6, 0, 1)], [("|", 0.9, 0, 1)])[0][0] == "I"
 
 
+@pytest.mark.parametrize("read, meant", [("they'11 go", "they'll go"), ("l'1l", "I'll"), ("She’I1", "She’ll"), ("we'11.", "we'll."),
+                                         ("WE'LL", "WE'LL"), ("WE'1L", "WE'1L"), ("WE'I1", "WE'LL"), ("I'11", "I'll"),
+                                         ("l'11 maggio", "l'11 maggio"), ("I'll", "I'll"), ("i'll", "i'll"), ("L'11 settembre", "L'11 settembre"),
+                                         ("class of '11", "class of '11"), ("rock'11", "rock'11"), ("it'112", "it'112")])
+def test_a_contraction_ends_in_letters(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+@pytest.mark.parametrize("read, meant", [("Ox1ABE", "0x1ABE"), ("at Oxff00", "at 0xff00"), ("OxFACE", "0xFACE"), ("Oxbed", "Oxbed"), ("Oxford", "Oxford"),
+                                         ("Ox 11", "Ox 11")])
+def test_a_hexadecimal_number_starts_with_a_zero(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
 @pytest.mark.parametrize("read, meant", [("59°54'48°N", "59°54'48\"N"), ("10°44'20“ E", "10°44'20\" E"), ("20° and 30°", "20° and 30°"),
                                          ("59°54'48\"N", "59°54'48\"N")])
 def test_the_seconds_of_a_place_on_the_map(read, meant):
@@ -266,3 +280,34 @@ def test_a_lone_digit_is_not_reported_twice():
 
 def test_the_first_recogniser_settles_o_and_zero():
     assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"
+
+
+def test_a_line_reads_the_same_whatever_is_read_with_it():
+    read = Recognizer()
+    crops = [np.random.default_rng(i).integers(0, 255, (30, w, 3), np.uint8) for i, w in enumerate((90, 95, 300, 700))]
+    together = read(crops)
+    for crop, (_, probs) in zip(crops, together):
+        assert np.allclose(read([crop])[0][1], probs, atol=1e-3)
+
+
+def test_typeset_marks_send_a_line_to_the_second_recogniser():
+    sure = lambda text: [(c, 1.0, 0, 1) for c in text]  # noqa: E731
+    assert look_again(sure("it's")) and look_again(sure("9-17")) and not look_again(sure("sign-up"))
+
+
+@pytest.mark.parametrize("read, at, chance, meant", [("1990-2022", 4, .1, "1990–2022"), ("1990-2022", 4, .01, "1990-2022"),
+                                                     ("555-1234", 3, .9, "555-1234"), ("90210-1234", 5, .9, "90210-1234"),
+                                                     ("2026-12-25", 4, .1, "2026-12-25"), ("sign-up", 4, .1, "sign-up")])
+def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance, meant):
+    charset = "@I–"
+    chars = [(c, 1.0, 0, 1, [0, 0, 0, chance if k == at else 0]) for k, c in enumerate(read)]
+    assert "".join(c[0] for c in second_guess(chars, charset)) == meant
+
+
+@pytest.mark.parametrize("read, chances, meant", [
+    ("it's", (.3, .3, .2, .05, .05), "it’s"), ("it’s", (.3, .1, .1, .05, .05), "it's"), ("it’s", (.14,) * 5, "it’s"),
+    ("it's", (.9,) * 4, "it's"), ("f'it'", (.9,) * 5, "f'it'")])
+def test_the_apostrophes_of_a_page_decide_together_which_kind_they_are(read, chances, meant):
+    lines = [[(c, 1.0, 0, 1, [0, 0, chance if c in "'’" else 0]) for c in read] for chance in chances]
+    curl(lines, "'’")
+    assert ["".join(c[0] for c in line) for line in lines] == [meant] * len(lines)
