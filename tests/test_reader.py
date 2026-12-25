@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, merge, split_words, tidy
+from textreader.reader import Rules, look_again, merge, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -163,3 +163,24 @@ def test_a_settled_word_is_no_surer_than_the_picture():
     charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ "
     chars = Speller(charset)(*seen("canvoys", charset, {1: ("o", 0.2)}))
     assert "".join(c[0] for c in chars) == "convoys" and max(c[1] for c in chars) < 0.9
+
+
+def test_a_line_is_read_again_when_unsure_or_with_quotes_and_dashes():
+    assert not look_again([("a", 0.99, 0, 1), (" ", 0.2, 0, 1)])
+    assert look_again([("a", 0.9, 0, 1)])
+    assert look_again([("“", 1.0, 0, 1)])
+    assert not look_again([])
+
+
+def test_the_surer_of_two_readings_of_a_line_wins():
+    first = [("hcllo", 0.6, 0.0, 0.3), ("wor1d", 0.9, 0.4, 0.7), ("😀", 0.4, 0.8, 0.9)]
+    second = [("hello", 0.9, 0.0, 0.3), ("wold", 0.7, 0.4, 0.7), ("O", 0.99, 0.8, 0.9), ("x", 0.99, 0.95, 1.0)]
+    assert [w[0] for w in settle(first, second)] == ["hello", "wor1d", "😀"]
+    assert [w[0] for w in settle([("tobe", 0.7, 0.0, 0.4)], [("to", 0.9, 0.0, 0.18), ("be", 0.9, 0.22, 0.4)])] == ["to", "be"]
+    assert settle(first, []) == first
+    assert settle([], second) == []
+
+
+def test_the_second_reading_settles_quotes_and_dashes():
+    assert settle([("“Take", 1.0, 0, 1)], [('"Take', 0.8, 0, 1)]) == [('"Take', 1.0, 0, 1)]
+    assert settle([("a–b", 0.9, 0, 1)], [("a-b", 0.3, 0, 1)])[0][0] == "a–b"

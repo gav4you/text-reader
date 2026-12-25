@@ -2,8 +2,9 @@
 
 Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
 detector: it is best at ordinary text. At the smaller one by the copy we trained
-to notice emojis too. The recogniser reads each line, and a small network of its
-own has a second look at every emoji. Tesseract is an optional helper, off unless asked for: it
+to notice emojis too. A small, quick recogniser reads every line. A larger one
+reads the lines it is unsure of again, and a small network of its own has a
+second look at every emoji. Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
 import shutil
@@ -17,8 +18,11 @@ from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import Speller
 
+SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
+UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
+ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
 
 @dataclass(frozen=True)
@@ -119,14 +123,48 @@ def split_words(chars):
     return words
 
 
+def look_again(chars):
+    """Whether the larger recogniser should read this line too."""
+    text = "".join(c[0] for c in chars)
+    return text != text.translate(ALIKE) or min((c[1] for c in chars if not c[0].isspace()), default=1) < UNSURE
+
+
+def settle(first, second):
+    """The words of one line from two readings of it, as `split_words` gives them.
+
+    Words are compared where they overlap. The surer reading wins, except that the second always
+    settles kinds of quotes and dashes, and that emojis are left to the first."""
+    every = sorted([(w[2], w[3], 0, w) for w in first] + [(w[2], w[3], 1, w) for w in second], key=lambda w: w[0])
+    out, i = [], 0
+    while i < len(every):
+        end, j = every[i][1], i + 1
+        while j < len(every) and every[j][0] < end - 0.3 * min(every[j][1] - every[j][0], end - every[j][0]):
+            end = max(end, every[j][1])
+            j += 1
+        a, b = ([w[3] for w in every[i:j] if w[2] == k] for k in (0, 1))
+        i = j
+        if not a:
+            continue                      # words only the second sees are more often wrong than right
+        if not b or any(_has_emoji(w[0]) for w in a + b):
+            out += a
+        elif [w[0].translate(ALIKE) for w in a] == [w[0].translate(ALIKE) for w in b]:
+            out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
+        else:
+            out += max(b, a, key=lambda words: min(w[1] for w in words) + (words is a) * 1e-9)
+    return out
+
+
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER, language="en"):
+                 finders=FINDERS, namer=NAMER, language="en", second=SECOND):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
-        that settles unsure letters, None for no list."""
+        that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
+        self.second = Recognizer(second, threads) if second else None
+        if self.second and self.second.charset != self.recognize.charset:
+            raise ValueError("the two recognisers must know the same characters")
         self.name = Namer(self.recognize.charset, namer, threads) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
@@ -148,6 +186,10 @@ class TextReader:
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
+    def correct(self, chars, grid):
+        chars = tidy(chars)
+        return self.spell(chars, grid) if self.spell else chars
+
     def read_once(self, image, scale=1):
         """One reading of the whole picture at one size."""
         big = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale,
@@ -158,15 +200,19 @@ class TextReader:
             if crop.shape[0] >= 4 and crop.shape[1] >= 4:
                 crops.append(crop)
                 backs.append(back)
+        lines = self.recognize(crops)
+        again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
+        seconds = dict(zip(again, self.second([crops[i] for i in again]) if again else []))
         words = []
-        for crop, back, (chars, grid) in zip(crops, backs, self.recognize(crops)):
+        for i, (crop, back, (chars, grid)) in enumerate(zip(crops, backs, lines)):
             h, w = crop.shape[:2]
-            chars = tidy(chars)
-            if self.spell:
-                chars = self.spell(chars, grid)
+            chars = self.correct(chars, grid)
             if self.name:
                 chars = self.name(crop, chars)
-            for text, conf, x0, x1 in split_words(chars):
+            line = split_words(chars)
+            if i in seconds:
+                line = settle(line, split_words(self.correct(*seconds[i])))
+            for text, conf, x0, x1 in line:
                 corners = np.float32([[[x0 * w, 0], [x1 * w, 0], [x1 * w, h], [x0 * w, h]]])
                 p = cv2.perspectiveTransform(corners, back)[0] / scale
                 box = (*map(float, p.min(0)), *map(float, p.max(0)))
