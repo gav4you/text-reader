@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, merge, split_words, tidy
+from textreader.reader import Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -29,6 +29,26 @@ def test_a_helper_only_replaces_unsure_words_and_fills_gaps():
     lead = [Word("hel1o", box, .5), Word("sure", (50, 0, 90, 10), .99)]
     helper = [Word("hello", box, .98), Word("wrong", (50, 0, 90, 10), .99), Word("extra", away, .97), Word("|", (200, 0, 204, 10), .99)]
     assert [w.text for w in merge(lead, helper, Rules())] == ["hello", "sure", "extra"]
+
+
+def test_two_sizes_mend_each_other_with_the_word_list():
+    lists = Speller(Recognizer().charset).lists
+
+    def one(lead, helper):
+        def row(words):
+            return [Word(t, (x, 0, x + w, 10), c) for t, x, w, c in words]
+
+        return [w.text for w in merge(row(lead), row(helper), Rules(), lists)]
+
+    assert one([("Erand", 0, 50, .99)], [("Errand", 0, 50, .98)]) == ["Errand"]
+    assert one([("Daryl", 0, 50, .98)], [("Dairy", 0, 50, .56)]) == ["Daryl"]                     # a name, and much less sure
+    assert one([("Hms", 0, 30, .97)], [("Hes", 0, 30, .9)]) == ["Hms"]                              # too short to tell
+    assert one([("PayBridge", 0, 80, .99)], [("Bridge", 0, 80, .98)]) == ["PayBridge"]
+    assert one([("unkind", 0, 50, .99)], [("un-kind", 0, 50, .9)]) == ["un-kind"]
+    assert one([("Willpo", 0, 60, .99), ("er", 66, 20, .99)], [("Willpower", 0, 86, .97)]) == ["Willpower"]
+    assert one([("Log", 0, 30, .99), ("in", 34, 12, .99)], [("Login", 0, 46, .97)]) == ["Log", "in"]
+    assert one([("dittosseppy", 0, 110, .8)], [("dittos", 0, 50, .7), ("soppy", 56, 54, .6)]) == ["dittos", "soppy"]
+    assert one([], [("lasting", 0, 50, .7), ("lastlng", 60, 50, .7), ("(7)", 120, 20, .98), ("(l)", 150, 20, .98)]) == ["lasting", "(7)"]
 
 
 def test_score_counts_misread_icons_and_joined_words():
@@ -89,9 +109,12 @@ def test_look_alikes_are_settled_by_their_neighbours():
     def read(text):
         return "".join(c[0] for c in tidy([(c, .9, 0, 1) for c in text]))
 
+    assert read("give | l already, l'eau") == "give | I already, l'eau"
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
-    for text in ("the opera Il Trovatore", "Al is Ill, all well −5", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs"):
+    assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
+    assert read("so it goes.…") == "so it goes…"
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l"):
         assert read(text) == text
 
 
@@ -163,3 +186,83 @@ def test_a_settled_word_is_no_surer_than_the_picture():
     charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ "
     chars = Speller(charset)(*seen("canvoys", charset, {1: ("o", 0.2)}))
     assert "".join(c[0] for c in chars) == "convoys" and max(c[1] for c in chars) < 0.9
+
+
+def test_a_line_is_read_again_when_unsure_or_with_quotes_and_dashes():
+    assert not look_again([("a", 0.99, 0, 1), (" ", 0.2, 0, 1)])
+    assert look_again([("a", 0.9, 0, 1)])
+    assert look_again([("“", 1.0, 0, 1)])
+    assert not look_again([])
+
+
+def test_the_surer_of_two_readings_of_a_line_wins():
+    first = [("hcllo", 0.6, 0.0, 0.3), ("wor1d", 0.9, 0.4, 0.7), ("😀", 0.4, 0.8, 0.9)]
+    second = [("hello", 0.9, 0.0, 0.3), ("wold", 0.7, 0.4, 0.7), ("O", 0.99, 0.8, 0.9), ("x", 0.99, 0.95, 1.0)]
+    assert [w[0] for w in settle(first, second)] == ["hello", "wor1d", "😀"]
+    assert [w[0] for w in settle([("tobe", 0.7, 0.0, 0.4)], [("to", 0.9, 0.0, 0.18), ("be", 0.9, 0.22, 0.4)])] == ["to", "be"]
+    assert settle(first, []) == first
+    assert settle([], second) == []
+
+
+def test_the_second_reading_settles_quotes_and_dashes():
+    assert settle([("“Take", 1.0, 0, 1)], [('"Take', 0.8, 0, 1)]) == [('"Take', 1.0, 0, 1)]
+    assert settle([("a–b", 0.9, 0, 1)], [("a-b", 0.3, 0, 1)])[0][0] == "a–b"
+
+
+def test_a_listed_word_is_preferred_where_two_readings_differ():
+    listed = Speller(Recognizer().charset).lists
+    assert listed("gratified,") and listed("gratihed") is False and listed("$5") is None
+    assert settle([("gratihed", 0.96, 0, 1)], [("gratified", 0.6, 0, 1)], listed)[0][0] == "gratified"
+    assert settle([("gratified", 0.6, 0, 1)], [("gratihed", 0.9, 0, 1)], listed)[0][0] == "gratified"
+    assert settle([("gratihed", 0.96, 0, 1)], [("gratified", 0.3, 0, 1)], listed)[0][0] == "gratihed"
+
+
+@pytest.mark.parametrize("read, meant", [("#2,390.16", "$2,390.16"), ("$4.883.11", "$4,883.11"), ("$8,855,69", "$8,855.69"),
+                                         ("$1.234,56", "$1.234,56"), ("#1579", "#1579"), ("#12.50", "#12.50"), ("1.234.56", "1.234.56"),
+                                         ("a #1,234,567.89 b", "a $1,234,567.89 b")])
+def test_amounts_of_money(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+@pytest.mark.parametrize("gap, apart, ink, meant", [(12, 4, 0, "ab 66"), (3, 4, 0, "ab66"), (12, 10, 0, "ab66"), (12, 4, 232, "ab66")])
+def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, apart, ink, meant):
+    """`apart` is how far its letters are spaced, `ink` how dark they are."""
+    crop = np.full((48, 120, 3), 255, np.uint8)
+    chars, x = [], 0
+    for c, space in zip("ab66", (apart, gap, apart, 0)):
+        crop[10:38, x:x + 16] = ink
+        chars.append((c, 1.0, x / 120, (x + 16) / 120))
+        x += 16 + space
+    assert "".join(c[0] for c in part_numbers(chars, crop)) == meant
+
+
+@pytest.mark.parametrize("read, at, other, chance, meant", [
+    ("dunkedadrugs.org", 6, "@", .02, "dunked@drugs.org"), ("dunkedadrugs.org", 6, "@", .001, "dunkedadrugs.org"),
+    ("dunkedadrugs", 6, "@", .02, "dunkedadrugs"), ("give | already", 5, "I", .02, "give I already"),
+    ("give | already", 5, "I", .001, "give | already"), ("give |already", 5, "I", .02, "give I already"), ("Home | About", 5, "I", .02, "Home | About"),
+    ("news |sport | travel", 5, "I", .02, "news |sport | travel"), ("Al tools", 1, "I", .02, "AI tools"), ("Al tools", 1, "I", .001, "Al tools"),
+    ("Al-made", 1, "I", .02, "AI-made"), ("Al Green", 1, "I", .02, "Al Green"), ("et Al.", 4, "I", .02, "et Al.")])
+def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, chance, meant):
+    charset = "@I"
+    chars = [(c, 1.0, 0, 1, [0, *(chance if (k, o) == (at, other) else 0 for o in charset)]) for k, c in enumerate(read)]
+    assert "".join(c[0] for c in second_guess(chars, charset)) == meant
+
+
+def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
+    assert settle([("dunkedadrugs.org", 0.99, 0, 1)], [("dunked@drugs.org", 0.6, 0, 1)])[0][0] == "dunked@drugs.org"
+    assert settle([("I", 0.6, 0, 1)], [("|", 0.9, 0, 1)])[0][0] == "I"
+
+
+@pytest.mark.parametrize("read, meant", [("59°54'48°N", "59°54'48\"N"), ("10°44'20“ E", "10°44'20\" E"), ("20° and 30°", "20° and 30°"),
+                                         ("59°54'48\"N", "59°54'48\"N")])
+def test_the_seconds_of_a_place_on_the_map(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_a_lone_digit_is_not_reported_twice():
+    lead, helper = [Word("7", (124, 39, 127, 56), .9)], [Word("7", (129, 41, 132, 55), .99), Word("7", (160, 41, 163, 55), .99)]
+    assert len(merge(lead, helper, Rules())) == 2
+
+
+def test_the_first_recogniser_settles_o_and_zero():
+    assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"

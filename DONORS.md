@@ -7,6 +7,7 @@ Checked 24 and 25 December 2026.
 | Donor | What it gives | Licence | In this repository? |
 |---|---|---|---|
 | [PP-OCRv6 small, recogniser](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_safetensors) | The starting network and weights for our model | Apache-2.0 (code and weights) | Yes, changed: `textreader/models/latin.onnx` |
+| [PP-OCRv6 medium, recogniser](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_safetensors) | The starting network and weights for the larger recogniser, which reads unsure lines again | Apache-2.0 (code and weights) | Yes, changed: `textreader/models/latin-large.onnx` |
 | [PP-OCRv6 small, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det) | Finds the lines of text. We use it as it comes, and a copy trained further to notice emojis | Apache-2.0 (code and weights) | The trained copy, yes: `textreader/models/finder.onnx`. The original comes with RapidOCR |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) | Runs the line finder | Apache-2.0 | No, a dependency |
 | [Letterpress word list](https://github.com/lorenbrichter/Words) | English words, to settle unsure letters | CC0-1.0 (public domain) | Yes, its words of 3 to 24 letters, taken from the npm copy `an-array-of-english-words` (MIT): `textreader/words/en.txt.xz` |
@@ -20,7 +21,8 @@ Used only to draw training and test pictures, never included here:
 
 | Material | Used for | Licence |
 |---|---|---|
-| 59 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and Ubuntu (UFL-1.0) |
+| 252 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and the three Ubuntu families (UFL-1.0) |
+| 471 photos from [Lorem Picsum](https://picsum.photos) | Training | [Unsplash licence](https://unsplash.com/license) |
 | Noto Color Emoji | Training | OFL-1.1 |
 | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), flat and 3D | Training | MIT |
 | Noto Emoji, first and current drawings (the current ones from [Iconify](https://www.npmjs.com/package/@iconify-json/noto)) | Training | Apache-2.0 |

@@ -33,7 +33,8 @@ A picture is read at its own size and at double size, and the two are joined.
 
 Scored once, on 40 made-up pages whose fonts, words, icons, photos and emoji
 drawings were kept out of training and out of every choice made along the way.
-It was scored before the word list (below) was added, so it is without it.
+It was scored with version 0.2, before the word list and the larger recogniser
+(both below) were added, so it is without them.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor
 JPEG. A word counts only if every character is right.
 
@@ -69,34 +70,53 @@ What the table does not show:
   were never tried.
 - **18 of the 1,306 emojis** had no drawing to learn from in the part that
   checks names, so for those the reader's first guess stands.
-- **The pages are made up,** and on real ones it does less well. On 18 practice
-  pictures of real web pages (4,039 words) it reads 98.6% when clean, a little
-  worse than PP-OCRv6's 98.9%, and 98.0% against 97.8% when blurred. It also
-  reports more wrong or extra words there (386 against 294 when clean). Its main
-  fault there is reading straight quotes as curly ones, which its training text
-  hardly held. `python -m benchmark.real` draws such pages.
+- **The pages are made up,** and real ones are harder. On 18 practice pictures
+  of real web pages (4,039 words) this version reads 99.7% when clean, against
+  PP-OCRv6's 98.9%, and 99.0% against 97.8% when blurred. These pictures were
+  looked at while improving the reader, so expect a little less on pages of
+  your own. It also reports more wrong or extra words there (344 against 294
+  when clean), though more than half of those that only it reports are arrows
+  and dots between links, which are there but not in the answers, or round
+  buttons read as an emoji. `python -m benchmark.real` draws such pages.
+- **It is slow:** about 20 seconds on one processor core for such a page, against
+  5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
 ## How it works
 
-Three small networks and a word list, all run on the processor:
+Four networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
    notice emojis does it at the picture's own size and fills in.
 2. **The recogniser** reads each line, letters and emojis alike.
-3. **The namer** has a second look at each emoji, in colour. It says which one
+3. **The larger recogniser** reads a line again when the first one is unsure of a
+   letter, or saw curly quotes or a dash. That is about a quarter of the lines.
+   The surer reading of each word wins, and a listed word is preferred to one
+   that isn't. `TextReader(second=None)` does without it.
+4. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread.
-4. **The word list** settles letters the recogniser is unsure of: a doubtful
+5. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
 
-Two look-alike pairs are settled by their neighbours: a small l among capitals
-is read as I ("VIl", "FlFA"), except in formulae such as "HCl", and a minus
-between two years as a dash.
+Some look-alikes are settled by their neighbours:
+
+- A small l among capitals is read as I ("VIl", "FlFA"), except in formulae
+  such as "HCl", and so is one that stands alone ("l already").
+- A lone "|" before a small letter, and the l of "Al tools", become I only if the
+  recogniser gave I some chance. In many fonts the two look the same, so the
+  first name Al now and then turns into "AI".
+- An a becomes "@" in what looks like an address ("teamasite.org"), if "@" had
+  some chance.
+- A minus between two years becomes a dash, "#" before an amount of money "$",
+  and the last mark of 59°54'48"N a double quote.
+- "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
+  PM session" comes out wrong.
+- A number that stands clearly apart from the word before it is parted from it.
 
 On 60 practice pages the word list cut the missed blurred words from 177 to 126
 of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word
@@ -131,6 +151,16 @@ averages a trained model with its donor or with an earlier round, which can win
 back something the training lost; the model here is the average of the last two
 rounds. Watch the memory: on Linux, running the training with jemalloc
 (`LD_PRELOAD=libjemalloc.so.2`) keeps it near 3 GB.
+
+The larger recogniser is trained the same way from a larger donor, on the same
+lines, in rounds of one to two hours. Its numbers are saved with 16 bits, which
+halves the file:
+
+```
+python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 105 --out work/large.pt
+python -m training.blend work/large.pt --with work/earlier.pt --donor work/medium --out work/larger.pt
+python -m training.export work/larger.pt --half --donor work/medium --out textreader/models/latin-large.onnx
+```
 
 The line finder and the namer, about an hour each:
 

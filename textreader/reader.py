@@ -2,23 +2,41 @@
 
 Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
 detector: it is best at ordinary text. At the smaller one by the copy we trained
-to notice emojis too. The recogniser reads each line, and a small network of its
-own has a second look at every emoji. Tesseract is an optional helper, off unless asked for: it
+to notice emojis too. A small, quick recogniser reads every line. A larger one
+reads the lines it is unsure of again, and a small network of its own has a
+second look at every emoji. Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
+import re
 import shutil
 from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
 
-from .image import crop_quad
+from .image import crop_quad, strip
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
-from .spelling import Speller
+from .spelling import MARKS, Speller
 
+SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
+UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
+GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
+FAINT = 60                  # with less contrast than this, ink and paper are hard to tell apart
+LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
+MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
+SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
+CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
+ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
+BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
+AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
+INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
+LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
+ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
 
 @dataclass(frozen=True)
@@ -36,6 +54,9 @@ class Rules:
     sure: float = 0.95        # the helper must reach this to replace a word
     fill: float = 0.90        # and this to add a word where the leader has none
     emoji: float = 0.50       # the same for an emoji, which the line finder often misses at one size
+    listed: float = 0.60      # the same for a word that is in the word list
+    digit: float = 0.97       # and for a lone digit, as in "(7)"
+    behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
 
 
@@ -57,6 +78,13 @@ def touches(a, b):
     return _centre_in(a, b) or _centre_in(b, a) or iou(a, b) > 0.2
 
 
+def doubles(a, b):
+    """Whether two boxes hold the same word. Two readings of a lone digit can stand side by side without touching."""
+    high = min(a[3] - a[1], b[3] - b[1])
+    lone = max(a[2] - a[0], b[2] - b[0]) < high
+    return touches(a, b) or lone and abs(a[0] + a[2] - b[0] - b[2]) < high and abs(a[1] + a[3] - b[1] - b[3]) < high
+
+
 def _has_emoji(text):
     return any(ord(c) > 0x2300 for c in text)
 
@@ -65,34 +93,97 @@ def _is_emoji(char):
     return _has_emoji(char) and char not in "⌘▲▼▶★☆✓✕"
 
 
-def merge(lead, helper, rules):
-    """The leading words, with unsure ones replaced and empty places filled by the helper."""
+def _within(a, b):
+    """The share of a's width that lies in b, 0 when they aren't on one line."""
+    if min(a[3], b[3]) - max(a[1], b[1]) < 0.5 * min(a[3] - a[1], b[3] - b[1]):
+        return 0.0
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) / max(1e-6, a[2] - a[0])
+
+
+def _plain(text):
+    """Whether a word is one the word list can judge: "Errand" or "ERRAND", not "PayBridge"."""
+    word = text.strip(MARKS)
+    return word in (word.lower(), word.capitalize(), word.upper())
+
+
+def regroup(lead, helper, rules, listed):
+    """Mends the leader's words that are cut or run together, where the helper has them as listed words: "Willpo er", "dittosseppy"."""
+    lead = list(lead)
+    good = [h for h in helper if h.confidence >= rules.keep and listed(h.text)]
+    for h in good:
+        cut = [w for w in lead if _within(w.box, h.box) > 0.7]
+        if len(cut) > 1 and any(listed(w.text) is False for w in cut):
+            span = (min(w.box[0] for w in cut), h.box[1], max(w.box[2] for w in cut), h.box[3])
+            if _within(h.box, span) > 0.8:
+                lead[lead.index(cut[0])] = h
+                lead = [w for w in lead if w not in cut]
+    for w in [w for w in lead if listed(w.text) is False and _plain(w.text)]:
+        parts = [h for h in helper if _within(h.box, w.box) > 0.7]
+        if len(parts) > 1 and all(h in good for h in parts):
+            i = lead.index(w)
+            lead[i:i + 1] = parts
+    return lead
+
+
+def prefer(word, helper, rules, listed):
+    """The leader's word, or the helper's word in the same place where that is the better one."""
+    same = [h for h in helper if not _has_emoji(h.text) and iou(h.box, word.box) > 0.5]
+    if not same:
+        return word
+    h = max(same, key=lambda h: iou(h.box, word.box))
+    if len(h.text) > len(word.text) and INNER.sub("", h.text) == word.text:
+        return h if h.confidence >= rules.keep else word       # a blur hides a hyphen or dot, it doesn't add one
+    known = listed(word.text), listed(h.text)
+    if known == (False, True) and _plain(word.text) and len(h.text) >= LONG_ENOUGH and h.confidence > word.confidence - rules.behind:
+        # Letters get lost more often than added, so a shorter word needs more doubt about the longer one.
+        if len(h.text) >= len(word.text) or word.confidence < rules.unsure:
+            return h
+    if word.confidence < rules.unsure and h.confidence >= rules.sure and (known != (True, False) or h.confidence >= 0.99):
+        return h
+    return word
+
+
+def fills(word, rules, listed):
+    """Whether the helper's word may be added where the leader has none."""
+    if _has_emoji(word.text):
+        return word.confidence >= rules.emoji
+    if sum(c.isalnum() for c in word.text) >= 2 and word.confidence >= rules.fill:
+        return True
+    return word.confidence >= (rules.listed if listed(word.text) else rules.digit if any(c.isdigit() for c in word.text) else 2)
+
+
+def merge(lead, helper, rules, listed=lambda text: None):
+    """The leading words, with unsure ones replaced and empty places filled by the helper.
+
+    `listed` tells whether a text is in the word list, None when the list has no say."""
     out = []
-    for w in lead:
-        if w.confidence < rules.unsure:
-            same = [h for h in helper if h.confidence >= rules.sure and iou(h.box, w.box) > 0.5]
-            if same:
-                w = max(same, key=lambda h: iou(h.box, w.box))
+    for w in regroup(lead, helper, rules, listed):
         if _has_emoji(w.text):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
             w = max([w, *same], key=lambda h: h.confidence)
+        else:
+            w = prefer(w, helper, rules, listed)
         out.append(w)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
-        wanted = h.confidence >= rules.fill and sum(c.isalnum() for c in h.text) >= 2
-        wanted = wanted or h.confidence >= rules.emoji and _has_emoji(h.text)
-        if wanted and not any(touches(h.box, w.box) for w in out):
+        if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):
             out.append(h)
     return out
 
 
 def tidy(chars):
-    """Settles two pairs that look the same by the characters around them: l and I in "VIl", − and – in "1954−1978"."""
+    """Settles look-alikes by the characters around them: l and I in "VIl", − and – in "1954−1978", # and $ in "#1,234.50".
+    Puts back the colon that a blur took out of "9:42 PM"."""
+    chars = [c for c, after in zip(chars, [*chars[1:], (" ",)]) if (c[0], after[0]) != (".", "…")]     # the "…" already holds that dot
     out = list(chars)
     ends = [-1, *(i for i, c in enumerate(chars) if not (c[0].isascii() and c[0].isalpha())), len(chars)]
     for a, b in zip(ends, ends[1:]):
         word = "".join(c[0] for c in chars[a + 1:b])
         rest = word.replace("l", "")
+        after = "".join(c[0] for c in chars[b:b + 2])
+        litres = "".join(c[0] for c in chars[max(0, a - 1):a + 1])[:1].isdigit()               # "0.5 l"
+        if word == "l" and (a < 0 or chars[a][0] == " ") and after[:1] in (" ", "") and not litres:          # "l already"
+            out[a + 1] = ("I", *out[a + 1][1:])
         formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
         second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
@@ -101,6 +192,21 @@ def tidy(chars):
     for i in range(2, len(out) - 2):
         if out[i][0] == "−" and all(out[k][0].isdigit() for k in (i - 2, i - 1, i + 1, i + 2)):
             out[i] = ("–", *out[i][1:])
+    for m in MONEY.finditer("".join(c[0][0] for c in out)):
+        i, mark, cents = m.start(), m[2], m.end() - 3
+        out[i] = ("$", *out[i][1:])
+        if out[cents][0] == mark:                                             # "$1.234.50" or "$1,234,50"
+            for k in range(i, cents):
+                out[k] = (",", *out[k][1:]) if out[k][0] == mark else out[k]
+            out[cents] = (".", *out[cents][1:])
+    for m in SECONDS.finditer("".join(c[0][0] for c in out)):
+        out[m.start(1)] = ('"', *out[m.start(1)][1:])
+    for m in reversed(list(CLOCK.finditer("".join(c[0][0] for c in out)))):        # "942 PM" and an unsure "9.42 PM"
+        i = m.end() - 2
+        if not m[1]:
+            out.insert(i, (":", min(out[i - 1][1], out[i][1]), out[i - 1][3], out[i][2], *out[i][4:]))
+        elif out[i - 1][1] < UNSURE:
+            out[i - 1] = (":", *out[i - 1][1:])
     return out
 
 
@@ -119,14 +225,109 @@ def split_words(chars):
     return words
 
 
+def second_guess(chars, charset):
+    """Takes a letter's runner-up where the words around it ask for it: "@" for the a in "teamasite.org",
+    I for a lone "|" and for the l in "Al tools"."""
+    text, out = "".join(c[0][0] for c in chars), list(chars)
+    at, i = charset.index("@") + 1, charset.index("I") + 1
+    for m in ADDRESS.finditer(text):
+        k = max((k for k in range(m.start() + 1, m.end(1)) if text[k] == "a"), key=lambda k: chars[k][4][at], default=None)
+        if k and chars[k][4][at] >= RUNNER_UP["@"]:
+            out[k] = ("@", *chars[k][1:])
+    for m in AI.finditer(text):
+        k = m.start(1)
+        if chars[k][4][i] >= RUNNER_UP["AI"]:
+            out[k] = ("I", *chars[k][1:])
+    bars = [m.start() for m in BAR.finditer(text)]
+    if all(chars[k][4][i] >= RUNNER_UP["I"] for k in bars):              # in "news | sport |travel" none is an I
+        for k in reversed(bars):
+            glued = [] if text[k + 1] == " " else [(" ", 1.0, *chars[k][3:4] * 2, *chars[k][4:])]
+            out[k:k + 1] = [("I", *chars[k][1:]), *glued]
+    return out
+
+
+def part_numbers(chars, crop):
+    """Puts a space between a letter and a digit that stand clearly apart, as in table cells that almost touch."""
+    pairs = [i for i in range(1, len(chars)) if not chars[i - 1][0].isspace() and not chars[i][0].isspace()]
+    asked = [i for i in pairs if chars[i - 1][0].isalpha() and chars[i][0].isdigit()]
+    if not asked:
+        return chars
+    line = strip(crop).astype(np.float32).mean(2)
+    if np.ptp(line) < FAINT:
+        return chars
+    ink = np.ptp(line[8:40], 0) > max(25, np.ptp(line) / 4)
+
+    def blank(i):
+        """The widest stretch without ink between two characters."""
+        a, b = (int((c[2] + c[3]) / 2 * len(ink)) for c in chars[i - 1:i + 1])
+        most = run = 0
+        for dark in ink[a:b + 1]:
+            run = 0 if dark else run + 1
+            most = max(most, run)
+        return most
+
+    others = [blank(i) for i in pairs if i not in asked]
+    if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
+        return chars
+    out = list(chars)
+    for i in reversed(asked):
+        if blank(i) >= max(GAP, 2 * np.median(others)):
+            out.insert(i, (" ", 1.0, chars[i - 1][3], chars[i][2]))
+    return out
+
+
+def look_again(chars):
+    """Whether the larger recogniser should read this line too."""
+    text = "".join(c[0] for c in chars)
+    return text != text.translate(ALIKE) or min((c[1] for c in chars if not c[0].isspace()), default=1) < UNSURE
+
+
+def settle(first, second, listed=lambda text: None):
+    """The words of one line from two readings of it, as `split_words` gives them.
+
+    Words are compared where they overlap. The surer reading wins, but the second always settles kinds
+    of quotes and dashes, emojis are left to the first, and a listed word is preferred to one that isn't.
+    `listed` tells whether a text is in the word list, None when the list has no say."""
+    every = sorted([(w[2], w[3], 0, w) for w in first] + [(w[2], w[3], 1, w) for w in second], key=lambda w: w[0])
+    out, i = [], 0
+    while i < len(every):
+        end, j = every[i][1], i + 1
+        while j < len(every) and every[j][0] < end - 0.3 * min(every[j][1] - every[j][0], end - every[j][0]):
+            end = max(end, every[j][1])
+            j += 1
+        a, b = ([w[3] for w in every[i:j] if w[2] == k] for k in (0, 1))
+        i = j
+        if not a:
+            continue                      # words only the second sees are more often wrong than right
+        if not b or any(_has_emoji(w[0]) for w in a + b):
+            out += a
+        elif [w[0].translate(ALIKE) for w in a] == [w[0].translate(ALIKE) for w in b]:
+            out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
+        elif [w[0].replace("0", "O") for w in a] == [w[0].replace("0", "O") for w in b]:
+            out += a                      # the second takes the O of "H2O" for a zero
+        elif [w[0].translate(MISTAKEN) for w in a] == [w[0].translate(MISTAKEN) for w in b]:
+            out += b if sum(w[0].count("@") + w[0].count("I") for w in b) > sum(w[0].count("@") + w[0].count("I") for w in a) else a
+        else:
+            sure = [min(w[1] for w in words) for words in (a, b)]
+            says = [[listed(w[0]) for w in words] for words in (a, b)]
+            if None not in says[0] + says[1] and all(says[0]) != all(says[1]) and sure[all(says[1])] > LISTED:
+                out += b if all(says[1]) else a
+            else:
+                out += b if sure[1] > sure[0] else a
+    return out
+
+
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER, language="en"):
+                 finders=FINDERS, namer=NAMER, language="en", second=SECOND):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
-        that settles unsure letters, None for no list."""
+        that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
+        self.second = Recognizer(second, threads) if second else None
+        if self.second and self.second.charset != self.recognize.charset:
+            raise ValueError("the two recognisers must know the same characters")
         self.name = Namer(self.recognize.charset, namer, threads) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
@@ -148,6 +349,10 @@ class TextReader:
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
+    def correct(self, chars, grid, crop):
+        chars = tidy(second_guess(chars, self.recognize.charset))
+        return part_numbers(self.spell(chars, grid) if self.spell else chars, crop)
+
     def read_once(self, image, scale=1):
         """One reading of the whole picture at one size."""
         big = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale,
@@ -158,15 +363,19 @@ class TextReader:
             if crop.shape[0] >= 4 and crop.shape[1] >= 4:
                 crops.append(crop)
                 backs.append(back)
+        lines = self.recognize(crops)
+        again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
+        seconds = dict(zip(again, self.second([crops[i] for i in again]) if again else []))
         words = []
-        for crop, back, (chars, grid) in zip(crops, backs, self.recognize(crops)):
+        for i, (crop, back, (chars, grid)) in enumerate(zip(crops, backs, lines)):
             h, w = crop.shape[:2]
-            chars = tidy(chars)
-            if self.spell:
-                chars = self.spell(chars, grid)
+            chars = self.correct(chars, grid, crop)
             if self.name:
                 chars = self.name(crop, chars)
-            for text, conf, x0, x1 in split_words(chars):
+            line = split_words(chars)
+            if i in seconds:
+                line = settle(line, split_words(self.correct(*seconds[i], crop)), *([self.spell.lists] if self.spell else []))
+            for text, conf, x0, x1 in line:
                 corners = np.float32([[[x0 * w, 0], [x1 * w, 0], [x1 * w, h], [x0 * w, h]]])
                 p = cv2.perspectiveTransform(corners, back)[0] / scale
                 box = (*map(float, p.min(0)), *map(float, p.max(0)))
@@ -197,7 +406,7 @@ class TextReader:
     def combine(self, readings):
         lead, *helpers = readings
         for helper in helpers:
-            lead = merge(lead, helper, self.rules)
+            lead = merge(lead, helper, self.rules, *([self.spell.lists] if self.spell else []))
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead
                 if w.confidence >= self.rules.keep]
 
