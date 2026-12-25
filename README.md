@@ -87,7 +87,7 @@ Three small networks and a word list, all run on the processor:
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. A name that happens to
    look like a word can be changed by it, but this is rare: on pages made only
-   of names and invented words, it cost 8 of 2,739 words when blurred and none
+   of names and invented words, it cost 8 of 2,923 words when blurred and none
    when clean.
 
 ## Train it
