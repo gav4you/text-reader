@@ -118,7 +118,7 @@ Some look-alikes are settled by their neighbours:
 - A hyphen between two numbers ("9-17") becomes a dash if the recogniser gave the
   dash some chance, but not in "555-1234" or "90210-1234". In typewriter fonts with
   long hyphens other numbers can get a dash by mistake.
-- In "they'11" the two ones become letters.
+- In "they'11" the two ones become letters, and in "Ox1ABE" the O a zero.
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
   look much alike. When a page has five or more, they decide together. On 16 practice
   pages full of them the reader gets 961 of 993 typeset words and 978 of 994

@@ -254,8 +254,15 @@ def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
 
 
 @pytest.mark.parametrize("read, meant", [("they'11 go", "they'll go"), ("l'1l", "I'll"), ("She’I1", "She’ll"), ("we'11.", "we'll."),
-                                         ("class of '11", "class of '11"), ("rock'11", "rock'11"), ("it'112", "it'112")])
+                                         ("WE'LL", "WE'LL"), ("WE'1L", "WE'1L"), ("WE'I1", "WE'LL"), ("I'11", "I'll"),
+                                         ("l'11 maggio", "l'11 maggio"), ("I'll", "I'll"), ("class of '11", "class of '11"), ("rock'11", "rock'11"), ("it'112", "it'112")])
 def test_a_contraction_ends_in_letters(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+@pytest.mark.parametrize("read, meant", [("Ox1ABE", "0x1ABE"), ("at Oxff00", "at 0xff00"), ("OxFACE", "0xFACE"), ("Oxbed", "Oxbed"), ("Oxford", "Oxford"),
+                                         ("Ox 11", "Ox 11")])
+def test_a_hexadecimal_number_starts_with_a_zero(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
 
 
