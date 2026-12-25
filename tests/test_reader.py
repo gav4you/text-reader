@@ -91,7 +91,8 @@ def test_look_alikes_are_settled_by_their_neighbours():
 
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
-    for text in ("the opera Il Trovatore", "Al is Ill, all well −5", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs"):
+    assert read("Al-made Al tools by Al.…") == "AI-made AI tools by AI…"
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs"):
         assert read(text) == text
 
 
@@ -184,3 +185,18 @@ def test_the_surer_of_two_readings_of_a_line_wins():
 def test_the_second_reading_settles_quotes_and_dashes():
     assert settle([("“Take", 1.0, 0, 1)], [('"Take', 0.8, 0, 1)]) == [('"Take', 1.0, 0, 1)]
     assert settle([("a–b", 0.9, 0, 1)], [("a-b", 0.3, 0, 1)])[0][0] == "a–b"
+
+
+def test_a_listed_word_is_preferred_where_two_readings_differ():
+    listed = Speller(Recognizer().charset).lists
+    assert listed("gratified,") and listed("gratihed") is False and listed("$5") is None
+    assert settle([("gratihed", 0.96, 0, 1)], [("gratified", 0.6, 0, 1)], listed)[0][0] == "gratified"
+    assert settle([("gratified", 0.6, 0, 1)], [("gratihed", 0.9, 0, 1)], listed)[0][0] == "gratified"
+    assert settle([("gratihed", 0.96, 0, 1)], [("gratified", 0.3, 0, 1)], listed)[0][0] == "gratihed"
+
+
+@pytest.mark.parametrize("read, meant", [("#2,390.16", "$2,390.16"), ("$4.883.11", "$4,883.11"), ("$8,855,69", "$8,855.69"),
+                                         ("$1.234,56", "$1.234,56"), ("#1579", "#1579"), ("#12.50", "#12.50"), ("1.234.56", "1.234.56"),
+                                         ("a #1,234,567.89 b", "a $1,234,567.89 b")])
+def test_amounts_of_money(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant

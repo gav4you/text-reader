@@ -7,6 +7,7 @@ reads the lines it is unsure of again, and a small network of its own has a
 second look at every emoji. Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
+import re
 import shutil
 from dataclasses import dataclass, replace
 
@@ -22,6 +23,8 @@ SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
+LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
+MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
 
@@ -91,12 +94,16 @@ def merge(lead, helper, rules):
 
 
 def tidy(chars):
-    """Settles two pairs that look the same by the characters around them: l and I in "VIl", − and – in "1954−1978"."""
+    """Settles look-alikes by the characters around them: l and I in "VIl", − and – in "1954−1978", # and $ in "#1,234.50"."""
+    chars = [c for c, after in zip(chars, [*chars[1:], (" ",)]) if (c[0], after[0]) != (".", "…")]     # the "…" already holds that dot
     out = list(chars)
     ends = [-1, *(i for i, c in enumerate(chars) if not (c[0].isascii() and c[0].isalpha())), len(chars)]
     for a, b in zip(ends, ends[1:]):
         word = "".join(c[0] for c in chars[a + 1:b])
         rest = word.replace("l", "")
+        after = "".join(c[0] for c in chars[b:b + 2])
+        if word == "Al" and not after[-1:].isupper() and after[:1] != ".":       # "AI tools", "AI-made", but "Al Green", "et Al."
+            out[a + 2] = ("I", *out[a + 2][1:])
         formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
         second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
@@ -105,6 +112,13 @@ def tidy(chars):
     for i in range(2, len(out) - 2):
         if out[i][0] == "−" and all(out[k][0].isdigit() for k in (i - 2, i - 1, i + 1, i + 2)):
             out[i] = ("–", *out[i][1:])
+    for m in MONEY.finditer("".join(c[0][0] for c in out)):
+        i, mark, cents = m.start(), m[2], m.end() - 3
+        out[i] = ("$", *out[i][1:])
+        if out[cents][0] == mark:                                             # "$1.234.50" or "$1,234,50"
+            for k in range(i, cents):
+                out[k] = (",", *out[k][1:]) if out[k][0] == mark else out[k]
+            out[cents] = (".", *out[cents][1:])
     return out
 
 
@@ -129,11 +143,12 @@ def look_again(chars):
     return text != text.translate(ALIKE) or min((c[1] for c in chars if not c[0].isspace()), default=1) < UNSURE
 
 
-def settle(first, second):
+def settle(first, second, listed=lambda text: None):
     """The words of one line from two readings of it, as `split_words` gives them.
 
-    Words are compared where they overlap. The surer reading wins, except that the second always
-    settles kinds of quotes and dashes, and that emojis are left to the first."""
+    Words are compared where they overlap. The surer reading wins, but the second always settles kinds
+    of quotes and dashes, emojis are left to the first, and a listed word is preferred to one that isn't.
+    `listed` tells whether a text is in the word list, None when the list has no say."""
     every = sorted([(w[2], w[3], 0, w) for w in first] + [(w[2], w[3], 1, w) for w in second], key=lambda w: w[0])
     out, i = [], 0
     while i < len(every):
@@ -150,7 +165,12 @@ def settle(first, second):
         elif [w[0].translate(ALIKE) for w in a] == [w[0].translate(ALIKE) for w in b]:
             out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
         else:
-            out += max(b, a, key=lambda words: min(w[1] for w in words) + (words is a) * 1e-9)
+            sure = [min(w[1] for w in words) for words in (a, b)]
+            says = [[listed(w[0]) for w in words] for words in (a, b)]
+            if None not in says[0] + says[1] and all(says[0]) != all(says[1]) and sure[all(says[1])] > LISTED:
+                out += b if all(says[1]) else a
+            else:
+                out += b if sure[1] > sure[0] else a
     return out
 
 
@@ -211,7 +231,7 @@ class TextReader:
                 chars = self.name(crop, chars)
             line = split_words(chars)
             if i in seconds:
-                line = settle(line, split_words(self.correct(*seconds[i])))
+                line = settle(line, split_words(self.correct(*seconds[i])), *([self.spell.lists] if self.spell else []))
             for text, conf, x0, x1 in line:
                 corners = np.float32([[[x0 * w, 0], [x1 * w, 0], [x1 * w, h], [x0 * w, h]]])
                 p = cv2.perspectiveTransform(corners, back)[0] / scale

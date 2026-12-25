@@ -29,6 +29,7 @@ UNFIT = frozenset(codecs.decode(
     "cnxv cnxvf lvq lvqf fuinegmr fuinegmrf fpuinegmr fpuinegmrf fpujnegmr fpujnegmrf ulzvr ulzvrf encr "
     "encrq encre encref encrf encvfg encvfgf shpx shpxf shpxrq shpxre shpxref shpxvat fuvg fuvgf juber "
     "juberf", "rot13").split())
+MARKS = ".,;:!?()[]{}\"'“”‘’…-–—"
 AZ = "abcdefghijklmnopqrstuvwxyz"
 
 
@@ -68,6 +69,13 @@ class Speller:
         self.small = [self.index[c] for c in AZ]
         self.large = [self.index[c.upper()] for c in AZ]
         self.starts = {}
+
+    def lists(self, text):
+        """Whether a word is listed, leaving out the marks around it. None when it isn't one the list can judge."""
+        word = text.strip(MARKS)
+        if len(word) < SHORTEST or not word.isascii() or not word.isalpha():
+            return None
+        return word.lower() in self.known and word.lower() not in UNFIT
 
     def begins(self, text):
         """Whether some listed word starts with `text`."""
