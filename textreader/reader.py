@@ -29,7 +29,7 @@ LISTED = 0.5                # where two readings differ, one that is a listed wo
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
 CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
-WILL = re.compile(r"\b(?!l['’]11)(?i:([Il])|you|s?he|it|we|they|that|there|who|what)['’]([1lI|]{2})(?![\w|])")      # "they'11", but "l'11 maggio"
+WILL = re.compile(r"\b(?!l['’]11)(?:([Il])|(?i:you|s?he|it|we|they|that|there|who|what))['’]([1lI|]{2})(?![\w|])")      # "they'11", but "l'11 maggio"
 HEX = re.compile(r"\bO(?=x(?:[0-9A-F]{2,}|(?=[a-f]*\d)[0-9a-f]{2,})\b)")          # "Ox1ABE", but "Oxbed"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
 INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")

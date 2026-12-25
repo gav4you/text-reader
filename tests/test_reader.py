@@ -255,7 +255,8 @@ def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
 
 @pytest.mark.parametrize("read, meant", [("they'11 go", "they'll go"), ("l'1l", "I'll"), ("She’I1", "She’ll"), ("we'11.", "we'll."),
                                          ("WE'LL", "WE'LL"), ("WE'1L", "WE'1L"), ("WE'I1", "WE'LL"), ("I'11", "I'll"),
-                                         ("l'11 maggio", "l'11 maggio"), ("I'll", "I'll"), ("class of '11", "class of '11"), ("rock'11", "rock'11"), ("it'112", "it'112")])
+                                         ("l'11 maggio", "l'11 maggio"), ("I'll", "I'll"), ("i'll", "i'll"), ("L'11 settembre", "L'11 settembre"),
+                                         ("class of '11", "class of '11"), ("rock'11", "rock'11"), ("it'112", "it'112")])
 def test_a_contraction_ends_in_letters(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
 
