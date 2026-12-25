@@ -72,9 +72,9 @@ What the table does not show:
   checks names, so for those the reader's first guess stands.
 - **The pages are made up,** and real ones are harder. On 18 practice pictures
   of real web pages (4,039 words) this version reads 99.7% when clean, against
-  PP-OCRv6's 98.9%, and 99.0% against 97.8% when blurred. These pictures were
+  PP-OCRv6's 98.9%, and 99.2% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (344 against 294
+  your own. It also reports more wrong or extra words there (337 against 294
   when clean), though more than half of those that only it reports are arrows
   and dots between links, which are there but not in the answers, or round
   buttons read as an emoji. `python -m benchmark.real` draws such pages.
@@ -93,7 +93,8 @@ Four networks and a word list, all run on the processor:
    to be sure of only count where nothing else was read.
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
-   letter, or saw curly quotes or a dash. That is about a quarter of the lines.
+   letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
+   numbers. That is about a third of the lines.
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
    Where the up to four readings of a word (two sizes, two recognisers) still
@@ -119,6 +120,13 @@ Some look-alikes are settled by their neighbours:
   some chance.
 - A minus between two years becomes a dash, "#" before an amount of money "$",
   and the last mark of 59°54'48"N a double quote.
+- A hyphen between two numbers ("9-17") becomes a dash if the recogniser gave the
+  dash some chance.
+- An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
+  look much alike. When a page has five or more, they decide together. On 9 practice
+  pages full of typeset ones that raised the words read right from 376 to 583 of
+  598, and from 119 to 443 when blurred, and it changed none on the same pages with
+  plain ones. Pages with fewer are often read with plain ones instead.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it.
@@ -159,7 +167,9 @@ rounds. Watch the memory: on Linux, running the training with jemalloc
 
 The larger recogniser is trained the same way from a larger donor, on the same
 lines, in rounds of one to two hours. Its numbers are saved with 16 bits, which
-halves the file:
+halves the file. The last round was on lines drawn with
+`training.lines --marks 0.2`, which have more typeset apostrophes and dashes,
+because it read nearly all of those as plain ones:
 
 ```
 python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 105 --out work/large.pt
