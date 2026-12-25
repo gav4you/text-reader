@@ -17,7 +17,7 @@ import numpy as np
 from .image import crop_quad, strip
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
-from .spelling import Speller
+from .spelling import MARKS, Speller
 
 SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
@@ -28,6 +28,8 @@ LISTED = 0.5                # where two readings differ, one that is a listed wo
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
+INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
+LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005}         # letters that really are an a or a bar stay well below these
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
@@ -48,6 +50,9 @@ class Rules:
     sure: float = 0.95        # the helper must reach this to replace a word
     fill: float = 0.90        # and this to add a word where the leader has none
     emoji: float = 0.50       # the same for an emoji, which the line finder often misses at one size
+    listed: float = 0.60      # the same for a word that is in the word list
+    digit: float = 0.97       # and for a lone digit, as in "(7)"
+    behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
 
 
@@ -77,23 +82,80 @@ def _is_emoji(char):
     return _has_emoji(char) and char not in "⌘▲▼▶★☆✓✕"
 
 
-def merge(lead, helper, rules):
-    """The leading words, with unsure ones replaced and empty places filled by the helper."""
+def _within(a, b):
+    """The share of a's width that lies in b, 0 when they aren't on one line."""
+    if min(a[3], b[3]) - max(a[1], b[1]) < 0.5 * min(a[3] - a[1], b[3] - b[1]):
+        return 0.0
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) / max(1e-6, a[2] - a[0])
+
+
+def _plain(text):
+    """Whether a word is one the word list can judge: "Errand" or "ERRAND", not "PayBridge"."""
+    word = text.strip(MARKS)
+    return word in (word.lower(), word.capitalize(), word.upper())
+
+
+def regroup(lead, helper, rules, listed):
+    """Mends the leader's words that are cut or run together, where the helper has them as listed words: "Willpo er", "dittosseppy"."""
+    lead = list(lead)
+    good = [h for h in helper if h.confidence >= rules.keep and listed(h.text)]
+    for h in good:
+        cut = [w for w in lead if _within(w.box, h.box) > 0.7]
+        if len(cut) > 1 and any(listed(w.text) is False for w in cut):
+            span = (min(w.box[0] for w in cut), h.box[1], max(w.box[2] for w in cut), h.box[3])
+            if _within(h.box, span) > 0.8:
+                lead[lead.index(cut[0])] = h
+                lead = [w for w in lead if w not in cut]
+    for w in [w for w in lead if listed(w.text) is False and _plain(w.text)]:
+        parts = [h for h in helper if _within(h.box, w.box) > 0.7]
+        if len(parts) > 1 and all(h in good for h in parts):
+            i = lead.index(w)
+            lead[i:i + 1] = parts
+    return lead
+
+
+def prefer(word, helper, rules, listed):
+    """The leader's word, or the helper's word in the same place where that is the better one."""
+    same = [h for h in helper if not _has_emoji(h.text) and iou(h.box, word.box) > 0.5]
+    if not same:
+        return word
+    h = max(same, key=lambda h: iou(h.box, word.box))
+    if len(h.text) > len(word.text) and INNER.sub("", h.text) == word.text:
+        return h if h.confidence >= rules.keep else word       # a blur hides a hyphen or dot, it doesn't add one
+    known = listed(word.text), listed(h.text)
+    if known == (False, True) and _plain(word.text) and len(h.text) >= LONG_ENOUGH and h.confidence > word.confidence - rules.behind:
+        # Letters get lost more often than added, so a shorter word needs more doubt about the longer one.
+        if len(h.text) >= len(word.text) or word.confidence < rules.unsure:
+            return h
+    if word.confidence < rules.unsure and h.confidence >= rules.sure and (known != (True, False) or h.confidence >= 0.99):
+        return h
+    return word
+
+
+def fills(word, rules, listed):
+    """Whether the helper's word may be added where the leader has none."""
+    if _has_emoji(word.text):
+        return word.confidence >= rules.emoji
+    if sum(c.isalnum() for c in word.text) >= 2 and word.confidence >= rules.fill:
+        return True
+    return word.confidence >= (rules.listed if listed(word.text) else rules.digit if any(c.isdigit() for c in word.text) else 2)
+
+
+def merge(lead, helper, rules, listed=lambda text: None):
+    """The leading words, with unsure ones replaced and empty places filled by the helper.
+
+    `listed` tells whether a text is in the word list, None when the list has no say."""
     out = []
-    for w in lead:
-        if w.confidence < rules.unsure:
-            same = [h for h in helper if h.confidence >= rules.sure and iou(h.box, w.box) > 0.5]
-            if same:
-                w = max(same, key=lambda h: iou(h.box, w.box))
+    for w in regroup(lead, helper, rules, listed):
         if _has_emoji(w.text):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
             w = max([w, *same], key=lambda h: h.confidence)
+        else:
+            w = prefer(w, helper, rules, listed)
         out.append(w)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
-        wanted = h.confidence >= rules.fill and sum(c.isalnum() for c in h.text) >= 2
-        wanted = wanted or h.confidence >= rules.emoji and _has_emoji(h.text)
-        if wanted and not any(touches(h.box, w.box) for w in out):
+        if fills(h, rules, listed) and not any(touches(h.box, w.box) for w in out):
             out.append(h)
     return out
 
@@ -307,7 +369,7 @@ class TextReader:
     def combine(self, readings):
         lead, *helpers = readings
         for helper in helpers:
-            lead = merge(lead, helper, self.rules)
+            lead = merge(lead, helper, self.rules, *([self.spell.lists] if self.spell else []))
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead
                 if w.confidence >= self.rules.keep]
 
