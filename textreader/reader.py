@@ -75,6 +75,13 @@ def iou(a, b):
     return w * h / area
 
 
+def _inside(a, b):
+    """The share of `a` that lies in `b`."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    return max(w, 0) * max(h, 0) / max((a[2] - a[0]) * (a[3] - a[1]), 1e-9)
+
+
 def _centre_in(a, b):
     x, y = (a[0] + a[2]) / 2, (a[1] + a[3]) / 2
     return b[0] <= x <= b[2] and b[1] <= y <= b[3]
@@ -158,6 +165,19 @@ def fills(word, rules, listed):
     return word.confidence >= (rules.listed if listed(word.text) else rules.digit if any(c.isdigit() for c in word.text) else 2)
 
 
+def whole_emojis(lead, helper, rules):
+    """Emojis side by side that the leader's line cut short, "🐝" for "🐝🐺", as the helper has them."""
+    out = []
+    for w in lead:
+        if all(map(_is_emoji, w.text)):
+            longer = [h for h in helper if len(h.text) > len(w.text) and all(map(_is_emoji, h.text))
+                      and h.confidence >= rules.emoji and _inside(w.box, h.box) > 0.5]
+            w = max(longer, key=lambda h: h.confidence, default=w)
+        if not (w in out and _has_emoji(w.text)):         # two halves may both have become the same whole
+            out.append(w)
+    return out
+
+
 def merge(lead, helper, rules, listed=lambda text: None):
     """The leading words, with unsure ones replaced and empty places filled by the helper.
 
@@ -170,6 +190,7 @@ def merge(lead, helper, rules, listed=lambda text: None):
         else:
             w = prefer(w, helper, rules, listed)
         out.append(w)
+    out = whole_emojis(out, helper, rules)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
         if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):

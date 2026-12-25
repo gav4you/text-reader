@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, curl, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
+from textreader.reader import Rules, curl, look_again, merge, part_numbers, second_guess, settle, split_words, tidy, whole_emojis
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -93,6 +93,18 @@ def test_the_surer_name_for_an_emoji_wins():
     assert [w.text for w in merge(lead, helper, Rules())] == ["🚗"]
 
 
+def test_two_emojis_cut_apart_at_one_size_are_taken_whole_from_the_other():
+    pair = Word("🐝🐺", (100, 0, 140, 20), 0.7)
+    left, right = Word("🐝", (100, 0, 118, 20), 0.99), Word("🐺", (122, 0, 140, 20), 0.99)
+    for lead in ([left], [right], [left, right]):
+        assert whole_emojis(lead, [pair], Rules()) == [pair]
+        assert merge(lead, [pair], Rules()) == [pair]
+    unsure, elsewhere = Word("🐝🐺", pair.box, 0.3), Word("🐝🐺", (300, 0, 340, 20), 0.9)
+    assert whole_emojis([left], [unsure, elsewhere], Rules()) == [left]
+    word = Word("bee", left.box, 0.99)
+    assert whole_emojis([word], [pair], Rules()) == [word]
+
+
 def test_two_opinions_on_an_emoji():
     # "Not an emoji" is the namer's call alone; between emojis both count.
     icon = combine(np.array([[.98, .01, .01]]), np.array([[.99, .01]]))
@@ -130,8 +142,8 @@ def test_a_dropped_word_does_not_hide_a_sure_one():
 
 def test_a_window_is_square_even_at_the_edge():
     crop = np.zeros((30, 100, 3), np.uint8)
-    assert {window(crop, x).shape for x in (0, 50, 100)} == {(40, 40, 3)}
-    assert window(np.zeros((30, 10, 3), np.uint8), 5).shape == (40, 40, 3)
+    assert {window(crop, x, 64).shape for x in (0, 50, 100)} == {(64, 64, 3)}
+    assert window(np.zeros((30, 10, 3), np.uint8), 5, 64).shape == (64, 64, 3)
 
 
 def test_the_namer_knows_the_recognisers_emojis_and_drops_a_plain_shape():

@@ -62,24 +62,32 @@ What the table does not show:
   PP-OCRv6 misses share a line with an emoji, and some are short numbers it
   turns upside down. The real gains are blurred text, icons taken for words,
   and lines with emojis.
-- **One emoji in three is still missed or misnamed,** and half when blurred.
-  Nearly all are found now. The trouble is naming one in a drawing style the
-  reader never saw: the namer gets 99% right on the drawings it was trained on. The
-  test uses Twemoji, which it has not seen, so pages with Google's or
-  Microsoft's emojis should do better, though that was not measured. Apple's
-  were never tried.
-- **18 of the 1,306 emojis** had no drawing to learn from in the part that
-  checks names, so for those the reader's first guess stands.
+- **Emojis have got better since, but are far from done.** The namer (below) was
+  replaced after that test. How well it does depends on who drew the emoji:
+
+  | 60 or 20 practice pages | Clean | Blurred | Before, clean | Before, blurred |
+  |---|---|---|---|---|
+  | Google's Noto, which it learned from | 98.2% | 94.8% | 93.4% | 85.6% |
+  | Twemoji, never shown to it here (60 pages) | 84.1% | 67.8% | 61.2% | 46.7% |
+  | Toss Face, never shown to it here | 64.9% | 55.0% | 41.7% | 32.8% |
+  | OpenMoji, never shown to it here | 61.3% | 36.5% | 31.4% | 14.8% |
+
+  These are practice pages, which were looked at along the way. The network it
+  starts from learned from two billion web pictures, and **nobody can say whether
+  Twemoji was among them,** so the scores on styles "never shown to it here" may
+  flatter it. Most of what is left is naming: a face, animal or vehicle taken for
+  one that looks much like it, or an emoji it was too unsure of to report. Some
+  can't be told from the picture at all, like ➖ from a dash or a black flag on
+  a black page. Apple's emojis were never tried.
 - **The pages are made up,** and real ones are harder. On 18 practice pictures
   of real web pages (4,039 words) this version reads 99.7% when clean, against
   PP-OCRv6's 98.9%, and 99.2% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (337 against 294
-  when clean), though more than half of those that only it reports are arrows
-  and dots between links, which are there but not in the answers, or round
-  buttons read as an emoji. `python -m benchmark.real` draws such pages.
+  your own. It also reports more wrong or extra words there (320 against 294
+  when clean), though many of them are arrows,
+  flags and dots between links, which are there but not in the answers. `python -m benchmark.real` draws such pages.
 - **It is slow:** about 20 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
+  5 for PP-OCRv6, and a few more where there are many emojis. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -97,7 +105,9 @@ Four networks and a word list, all run on the processor:
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
 4. **The namer** has a second look at each emoji, in colour. It says which one
-   it is, or that it is an icon and should be left unread.
+   it is, or that it is an icon and should be left unread. It starts from the
+   picture half of OpenCLIP, which had learned from web pictures what a tiger or
+   a trumpet looks like, however it is drawn. It is the largest file here.
 5. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
@@ -174,16 +184,18 @@ python -m training.blend work/large.pt --with work/earlier.pt --donor work/mediu
 python -m training.export work/larger.pt --half --donor work/medium --out textreader/models/latin-large.onnx
 ```
 
-The line finder and the namer, about an hour each:
+The line finder, about an hour:
 
 ```
 python -m training.lines --whole --pages 200 --out work/pages
 python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pages-dev
 python -m training.finder train --minutes 60 && python -m training.finder export
-
-python -m training.namer draw
-python -m training.namer train --minutes 80 && python -m training.namer export
 ```
+
+The namer, about four hours. The commands are at the top of `training/namer.py`.
+Two things mattered most there: starting from a network that already knew
+pictures, and moving the trained one part of the way back to where it started,
+which cost nothing on known drawing styles and won some on new ones.
 
 Then compare. Make choices on the `dev` pages only, and draw new `test` pages
 with `--first` for one final score, because pages 0 to 59 have been used:
