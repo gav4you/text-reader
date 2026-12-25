@@ -27,22 +27,26 @@ from .charset import EMOJI, LATIN
 from .fonts import face_css, load, package
 from .words import Text, dictionary
 
+# Small letters are the hard ones once a picture is blurred, so there are more of them.
+SIZES = [10, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 16, 16, 17, 18, 20, 24, 30, 38]
+
 BOXES = """() => [...document.querySelectorAll('.t')].map(e => {
   const g = document.createRange(); g.selectNodeContents(e);
-  const b = (e.dataset.icon ? e : g).getBoundingClientRect(), p = e.parentElement.getBoundingClientRect();
+  const b = (e.dataset.icon ? e : g).getBoundingClientRect(), p = e.closest('div').getBoundingClientRect();
   return [b.left, b.top, b.right, b.bottom, p.left, p.top, p.right, p.bottom];
 })"""
 
 
 def colours(rng):
-    """A background and an ink that differ enough to be read."""
+    """A background and an ink that differ enough to be read. One in four may be as faint as dark red on black."""
+    least = 55 if rng.random() < 0.75 else 26
     while True:
         a, b = ([rng.randrange(256) for _ in range(3)] for _ in range(2))
         if rng.random() < 0.55:
             a = [rng.choice([255, 255, 250, 245, 30, 20])] * 3
         if rng.random() < 0.45:
-            b = [rng.randrange(150) if a[0] > 128 else 255 - rng.randrange(110)] * 3
-        if abs(sum(x * w for x, w in zip(a, (0.3, 0.59, 0.11))) - sum(x * w for x, w in zip(b, (0.3, 0.59, 0.11)))) > 55:
+            b = [rng.randrange(170) if a[0] > 128 else 255 - rng.randrange(150)] * 3
+        if abs(sum(x * w for x, w in zip(a, (0.3, 0.59, 0.11))) - sum(x * w for x, w in zip(b, (0.3, 0.59, 0.11)))) > least:
             return a, b
 
 
@@ -53,10 +57,15 @@ def css(c):
 REAL = ("astronaut.png", "hubble_deep_field.jpg", "gravel.png", "grass.png", "moon.png", "camera.png", "coins.png")
 
 
-def snapshot(rng, w=640, h=360):
-    """A random piece of a real sample photo from scikit-image. None of these is in the benchmark."""
+def samples(folder):
+    """The real photos to draw on: those fetched by training.photos and some of scikit-image's. None is in the benchmark."""
     import skimage
-    img = cv2.imread(str(Path(skimage.__file__).parent / "data" / rng.choice(REAL)))
+    return [str(Path(skimage.__file__).parent / "data" / n) for n in REAL] + sorted(map(str, Path(folder).glob("*.jpg")))
+
+
+def snapshot(rng, files=None, w=640, h=360):
+    """A random piece of a real photo."""
+    img = cv2.imread(rng.choice(files or samples("work/photos")))
     H, W = img.shape[:2]
     cw = rng.uniform(0.35, 1.0) * min(W, H * w / h)
     ch = cw * h / w
@@ -89,15 +98,15 @@ def texture(rng, w=640, h=360):
     return "data:image/jpeg;base64," + base64.b64encode(data).decode()
 
 
-def page(rng, text, fonts, icons, art, lone=0.10, count=130):
+def page(rng, text, fonts, icons, art, lone, files, count=130):
     """The page, its height and the true text of every marked place: "" for a lone icon, None for one beside words."""
     rows, truth, y = [], [], 4
-    photos = [texture(rng), texture(rng), snapshot(rng), snapshot(rng), snapshot(rng)]
+    photos = [texture(rng)] + [snapshot(rng, files) for _ in range(7)]
     cols = 3
     ys = [4] * cols
     for _ in range(count):
         col = min(range(cols), key=ys.__getitem__)
-        size = rng.choice([10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 30, 38])
+        size = rng.choice(SIZES)
         bg, ink = colours(rng)
         paint = css(bg)
         if rng.random() < 0.15:
@@ -118,9 +127,11 @@ def page(rng, text, fonts, icons, art, lone=0.10, count=130):
             body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * 1.3:.0f}px;height:{size * 1.3:.0f}px;color:{css(ink)}">{icon}</span>'
             truth.append("")
         else:
-            line = text.line()[:60]
+            pill = rng.random() < 0.05                    # small bold letters on a coloured pill
+            line = text.badge() if pill else text.line()[:60]
             face = rng.choice(fonts)
             spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
+            gap = rng.uniform(-0.06, 0.25) * size if rng.random() < 0.25 else 0   # words closer or wider apart than usual
             label = line
             shown = html.escape(line)
             if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
@@ -134,8 +145,16 @@ def page(rng, text, fonts, icons, art, lone=0.10, count=130):
                         if rng.random() < 0.6 else "")
                 shown = "".join(f'<img src="{art[style][c]}" style="height:1.15em;vertical-align:-0.2em;margin:0 .04em;{look}">' if c in art[style] else c
                                 for c in shown)
+            if pill:
+                size = rng.choice([9, 10, 10, 11, 11, 12, 13])
+                strong = [rng.randrange(150, 256), rng.randrange(90), rng.randrange(120)]
+                rng.shuffle(strong)
+                ink = [255] * 3
             body = (f'<span class="t" style="font:{rng.choice(["", "", "", "italic "])}{rng.choice(face["weights"])} '
-                    f'{size}px \'{face["family"]}\',\'Noto Color Emoji\',sans-serif;letter-spacing:{spacing:.2f}px;color:{css(ink)}">{shown}</span>')
+                    f'{size}px \'{face["family"]}\',\'Noto Color Emoji\',sans-serif;letter-spacing:{spacing:.2f}px;word-spacing:{gap:.2f}px;color:{css(ink)}">{shown}</span>')
+            if pill:
+                body = (f'<span style="background:{css(strong)};border-radius:{rng.choice([3, 6, 99])}px;'
+                        f'padding:{rng.uniform(0, 0.25) * size:.1f}px {rng.uniform(0.25, 0.7) * size:.1f}px">{body}</span>')
             if rng.random() < 0.12:                       # an icon beside the words is not a letter
                 icon = (f'<span class="t" data-icon="2" style="flex:none;width:{size}px;height:{size}px;color:{css(ink)};'
                         f'margin:0 {rng.uniform(0.2, 0.6) * size:.0f}px">{rng.choice(icons)}</span>')
@@ -159,7 +178,7 @@ def page(rng, text, fonts, icons, art, lone=0.10, count=130):
 
 def draw(job):
     """Lines cut from drawn pages, or with `whole` the pages themselves with the place of every line."""
-    seed, pages, group, folder, icons, art, whole, share, lone = job
+    seed, pages, group, folder, icons, art, whole, share, lone, files = job
     from playwright.sync_api import sync_playwright
     rng = random.Random(seed)
     fonts = load(folder, group)
@@ -172,7 +191,7 @@ def draw(job):
             view = browser.new_page(viewport={"width": 1920, "height": 1000}, device_scale_factor=scale)
             for _ in range(part):
                 some = rng.sample(fonts, min(8, len(fonts)))
-                body, truth, height = page(rng, text, some, icons, art, lone)
+                body, truth, height = page(rng, text, some, icons, art, lone, files)
                 view.set_viewport_size({"width": 1920, "height": height + 10})
                 view.set_content(f"<style>{face_css(folder, some)}body{{margin:0;background:#fff}}svg{{width:100%;height:100%}}</style>{body}")
                 view.evaluate("Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]).then(() => true)")
@@ -237,6 +256,7 @@ def main():
     p.add_argument("--pages", type=int, default=300)
     p.add_argument("--group", default="train")
     p.add_argument("--fonts", default="work/fonts")
+    p.add_argument("--photos", default="work/photos", help="photos from training.photos to draw on")
     p.add_argument("--out", type=Path, default=Path("work/train"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--workers", type=int, default=4)
@@ -249,7 +269,7 @@ def main():
     art = emoji_art.load()
     a.out.mkdir(parents=True, exist_ok=True)
     share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
-    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons) for i, n in enumerate(share)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos)) for i, n in enumerate(share)]
     total = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, rows in enumerate(pool.map(draw, jobs)):

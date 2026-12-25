@@ -4,6 +4,7 @@
     python -m training.train --start work/model.pt --data work/more --minutes 40
 """
 import argparse
+import copy
 import math
 import pickle
 import random
@@ -18,12 +19,28 @@ import torch.nn.functional as F
 from textreader.image import HEIGHT, STEP, batch, strip
 from textreader.recognizer import decode
 
-from .charset import LATIN
+from .charset import EMOJI, LATIN
 from .donor import extend, from_donor
+
+EMOJIS = frozenset(EMOJI)
 
 
 def load(folder):
     return [row for f in sorted(Path(folder).glob("*.pkl")) for row in pickle.loads(f.read_bytes())]
+
+
+def jpeg(img, rng, low, high):
+    return cv2.imdecode(cv2.imencode(".jpg", img[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, rng.randint(low, high)])[1], 1)[:, :, ::-1]
+
+
+def soft(img, h, rng):
+    """A blurry copy, as when a whole picture was shrunk, enlarged and saved again. `h` is the height of the text."""
+    H, W = img.shape[:2]
+    s = rng.uniform(max(0.5, min(0.85, 9 / h)), 0.95)
+    small = cv2.resize(img, (max(4, round(W * s)), max(4, round(H * s))),
+                       interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_AREA, cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
+    img = cv2.resize(small, (W, H), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
+    return jpeg(img, rng, 30, 90) if rng.random() < 0.8 else img
 
 
 def cut(row, rng=None):
@@ -31,6 +48,14 @@ def cut(row, rng=None):
     data, (x0, y0, x1, y1), label = row
     img = cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1]
     h = y1 - y0
+    if rng is not None:                                    # worn before it is cropped, like a page
+        wear = rng.random()
+        if wear < 0.50:
+            img = soft(img, h, rng)
+        elif wear < 0.62:
+            img = cv2.GaussianBlur(img, (0, 0), rng.uniform(0.3, max(0.6, 0.05 * h)))
+        elif wear < 0.74:
+            img = jpeg(img, rng, 35, 92)
     grow = [0.05, 0.05, 0.05, 0.05] if rng is None else [
         rng.uniform(-0.08, 0.30), rng.uniform(-0.12, 0.25), rng.uniform(-0.08, 0.30), rng.uniform(-0.12, 0.25)]
     if not label and rng is not None:
@@ -42,18 +67,7 @@ def cut(row, rng=None):
     img = np.ascontiguousarray(img[b:d, a:c])
     if rng is None:
         return img
-    H, W = img.shape[:2]
-    if rng.random() < 0.45 and H > 12:                     # shrunk and enlarged again
-        s = rng.uniform(max(0.5, 9 / H), 0.95)
-        img = cv2.resize(img, (max(4, int(W * s)), max(8, int(H * s))),
-                         interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_LINEAR]))
-        img = cv2.resize(img, (W, H), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
-    if rng.random() < 0.15:
-        img = cv2.GaussianBlur(img, (0, 0), rng.uniform(0.3, 0.05 * H if H > 12 else 0.6))
-    if rng.random() < 0.40:
-        ok, data = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, rng.randint(35, 92)])
-        img = cv2.imdecode(data, 1)
-    if rng.random() < 0.30:                                # read from an enlarged copy
+    if rng.random() < 0.50:                                # read from an enlarged copy
         img = cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     if rng.random() < 0.10:
         noise = np.random.default_rng(rng.randrange(2 ** 32)).normal(0, rng.uniform(2, 10), img.shape)
@@ -61,6 +75,15 @@ def cut(row, rng=None):
     if rng.random() < 0.05:
         img = 255 - img
     return img
+
+
+def blurred(rows):
+    """Blurry copies of lines, the same ones every time."""
+    out = []
+    for i, (data, box, label) in enumerate(rows):
+        img = soft(cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1], box[3] - box[1], random.Random(i))
+        out.append((cv2.imencode(".png", img[:, :, ::-1])[1].tobytes(), box, label))
+    return out
 
 
 class Lines(torch.utils.data.Dataset):
@@ -85,6 +108,8 @@ class Lines(torch.utils.data.Dataset):
             img = cut(self.rows[i], rng)
             label = [self.index[c] for c in self.rows[i][2] if c in self.index]
             s = strip(img)
+            if rng.random() < 0.40:                        # wider or narrower letters
+                s = cv2.resize(s, (max(HEIGHT, int(s.shape[1] * rng.uniform(0.8, 1.4))), HEIGHT))
             if s.shape[1] // STEP < len(label) + 2:
                 s = cv2.resize(s, ((len(label) * 2 + 2) * STEP, HEIGHT))
             strips.append(s)
@@ -127,6 +152,13 @@ def check(model, rows):
     return dict(lines_right=right / max(1, lines), char_error=wrong / max(1, chars), icons_silent=quiet / max(1, icons))
 
 
+def judge(model, dev):
+    """The check on clean and on blurred lines, for the log, and the mean character error."""
+    both = {k: check(model, rows) for k, rows in dev.items()}
+    error = sum(v["char_error"] for v in both.values()) / len(both)
+    return error, " | ".join(k + " " + " ".join(f"{n} {x:.4f}" for n, x in v.items()) for k, v in both.items())
+
+
 def save(model, path):
     torch.save(dict(state=model.state_dict(), charset=model.charset), path)
 
@@ -146,6 +178,7 @@ def main():
     p.add_argument("--start", help="a saved model to go on from; the donor when left out")
     p.add_argument("--out", default="work/model.pt")
     p.add_argument("--minutes", type=float, default=40)
+    p.add_argument("--emoji", type=float, default=1, help="the share of the lines with an emoji to use")
     p.add_argument("--batch", type=int, default=24)
     p.add_argument("--rate", type=float, default=6e-4)
     p.add_argument("--threads", type=int, default=3)
@@ -158,10 +191,12 @@ def main():
     else:
         model, new = from_donor(a.donor, LATIN)
         print(f"{len(LATIN)} characters, {len(new)} of them new to the donor", flush=True)
-    rows = [r for d in a.data for r in load(d)]
+    rng = random.Random(a.seed)
+    rows = [r for d in a.data for r in load(d) if rng.random() < a.emoji or EMOJIS.isdisjoint(r[2])]
     dev = load(a.dev)[:500]
     print(f"{len(rows)} training lines, {len(dev)} development lines", flush=True)
-    print("before", check(model, dev), flush=True)
+    dev = dict(clean=dev, blurred=blurred(dev))
+    print("before", judge(model, dev)[1], flush=True)
 
     model.to(memory_format=torch.channels_last)
     head = list(model.head.parameters())
@@ -170,12 +205,13 @@ def main():
     peak = [g["lr"] for g in opt.param_groups]
     data = torch.utils.data.DataLoader(Lines(rows, model.charset, a.batch, 10 ** 7, a.seed), batch_size=None,
                                        num_workers=1, prefetch_factor=6)
+    steady = copy.deepcopy(model)                          # a running average of the weights, which reads better than the last ones
     start, best, told, total, seen = time.time(), 1.0, 0, 0.0, 0
     for step, (image, target, length, count) in enumerate(data):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
             break
-        warm = min(1, (step + 1) / 100)
+        warm = min(1, (step + 1) / 300)
         for g, lr in zip(opt.param_groups, peak):
             g["lr"] = lr * warm * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * done)))
         model.eval()                                       # keep the donor's batch statistics
@@ -187,19 +223,21 @@ def main():
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
         opt.step()
+        with torch.no_grad():
+            torch._foreach_lerp_(list(steady.parameters()), list(model.parameters()), max(1 / (step + 1), 0.004))
         total, seen = total + loss.item(), seen + 1
         if done >= told:
             told += 0.1
-            now = check(model, dev)
-            if now["char_error"] < best:
-                best = now["char_error"]
-                save(model, a.out)
-            print(f"{done:4.0%} step {step} loss {total / seen:.3f}", {k: round(v, 4) for k, v in now.items()}, flush=True)
+            error, words = judge(steady, dev)
+            if error < best:
+                best = error
+                save(steady, a.out)
+            print(f"{done:4.0%} step {step} loss {total / seen:.3f} {words}", flush=True)
             total = seen = 0
-    now = check(model, dev)
-    print("after", now, flush=True)
-    if now["char_error"] <= best:
-        save(model, a.out)
+    error, words = judge(steady, dev)
+    print("after", words, flush=True)
+    if error <= best:
+        save(steady, a.out)
 
 
 if __name__ == "__main__":
