@@ -97,7 +97,8 @@ Four networks and a word list, all run on the processor:
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
    Where the up to four readings of a word (two sizes, two recognisers) still
-   differ, each is tried on every strip the word was read from, and the one that
+   differ, the larger recogniser also reads the lines it hasn't seen yet. Each
+   reading is then tried on every strip the word was read from, and the one that
    fits them all best wins ([evidence.py](textreader/evidence.py)).
 4. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread.

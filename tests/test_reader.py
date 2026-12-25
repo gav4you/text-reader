@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -5,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
-from textreader.evidence import Strip, may_replace, weigh
+from textreader.evidence import Strip, disputed, may_replace, weigh
 from textreader.namer import Namer, combine, window
 from textreader.reader import Reading, Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
@@ -294,6 +296,15 @@ def test_the_text_that_fits_all_strips_best_wins():
     assert weigh([word], strips[:1], charset) == [word]                                         # nobody read anything else
     assert weigh([word], [strips[0], one_word(1, False, ("groox", .6), ("grodx", .4))], charset) == [word]              # not much better
     assert weigh([word], strips, charset, skip=lambda text: True) == [word]
+
+
+def test_the_larger_recogniser_is_asked_where_the_sizes_disagree():
+    word, crops = Word("uenkins", (0, 0, 80, 16), .96), [np.zeros((1, 1)), np.zeros((1, 1))]
+    small = [replace(one_word(2, False, ("uenkins", .96)), crop=crops[0]), replace(one_word(1, False, ("jenkins", .7)), crop=crops[1])]
+    larger = replace(one_word(1, True, ("jenkins", .98)), crop=crops[1])
+    assert disputed([word], [small[0]]) == []
+    assert disputed([word], [*small, larger]) == [small[0]]
+    assert [s.scale for s in disputed([word], small)] == [2, 1]
 
 
 def test_a_strip_that_ran_two_words_together_has_no_say():

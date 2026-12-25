@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
-from .evidence import INNER, Strip, weigh
+from .evidence import INNER, Strip, disputed, weigh
 from .image import crop_quad, strip
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
@@ -419,10 +419,10 @@ class TextReader:
             if self.name:
                 chars = self.name(crop, chars)
             line = split_words(chars)
-            seen = [Strip.of(grid, line, back, crop.shape[:2], scale, False)]
+            seen = [Strip.of(grid, line, back, crop.shape[:2], scale, False, crop)]
             if i in seconds:
                 other = split_words(self.correct(*seconds[i], crop))
-                seen.append(Strip.of(seconds[i][1], other, back, crop.shape[:2], scale, True))
+                seen.append(Strip.of(seconds[i][1], other, back, crop.shape[:2], scale, True, crop))
                 line = settle(line, other, self.listed)
             words = [Word(text, seen[0].box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line]
             if dim:
@@ -459,6 +459,9 @@ class TextReader:
             lead = merge(lead, helper, self.rules, self.listed)
         lead = [w for w in lead if w.confidence >= self.rules.keep]
         strips = [s for r in readings for s in getattr(r, "strips", ())]
+        again = disputed(lead, strips, _has_emoji) if self.second else []
+        for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
+            strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         for w in sorted((w for r in readings for w in getattr(r, "faint", ())), key=lambda w: -w.confidence):
             if len(w.text) > 1 and not _has_emoji(w.text) and fills(w, self.rules, self.listed) and not any(doubles(w.box, v.box) for v in lead):

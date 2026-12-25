@@ -35,6 +35,7 @@ class Strip:
     size: tuple         # the crop's height and width
     scale: int
     larger: bool
+    crop: np.ndarray = None
 
     @classmethod
     def of(cls, probs, *rest):
@@ -113,6 +114,30 @@ def may_replace(old, new, listed):
     return not all(listed(w) for w in old.split()) or all(listed(w) for w in new.split())
 
 
+def votes(word, words, strips, skip):
+    """The strips that can speak about a word, each with its reading there."""
+    seen = []
+    for s in strips if not skip(word.text) else ():
+        r = s.reading(word.box)
+        if r is None or any(skip(w[0]) for w in r[0]):
+            continue
+        box = s.box(r[0][0][2], r[0][-1][3])
+        if not any(w is not word and _inside(w.box, box) for w in words):     # else it read two of the words as one
+            seen.append((s, r))
+    return seen
+
+
+def disputed(words, strips, skip=lambda text: False):
+    """The strips only the small recogniser read, and on which it reads a word differently than another strip does."""
+    read = {id(s.crop) for s in strips if s.larger}
+    out = {}
+    for word in words:
+        seen = votes(word, words, strips, skip)
+        if len({" ".join(w[0] for w in here).translate(LOOKS) for _, (here, _, _) in seen}) > 1:
+            out.update((id(s.crop), s) for s, _ in seen if id(s.crop) not in read)
+    return list(out.values())
+
+
 def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: False):
     """The words, with those replaced for which another reading fits all the strips better.
 
@@ -120,15 +145,7 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
     index = {c: i for i, c in enumerate(charset, 1)}
     out = []
     for word in words:
-        seen = []
-        for s in strips if not skip(word.text) else ():
-            r = s.reading(word.box)
-            if r is None or any(skip(w[0]) for w in r[0]):
-                continue
-            box = s.box(r[0][0][2], r[0][-1][3])
-            if any(w is not word and _inside(w.box, box) for w in words):
-                continue                            # it read two of the words as one, so it can't speak about this one alone
-            seen.append((s, r))
+        seen = votes(word, words, strips, skip)
         texts = {word.text: None}
         for s, (here, _, _) in seen:
             text, sure = " ".join(w[0] for w in here), min(w[1] for w in here)
