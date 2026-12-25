@@ -10,6 +10,7 @@ corrected nothing on the development pages and added wrong words.
 """
 import re
 import shutil
+import threading
 from dataclasses import dataclass, replace
 
 import cv2
@@ -37,7 +38,6 @@ AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "A
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 FAINT_LINE, CLEAR_LINE = 0.3, 0.5     # the line finder's score from which a line is read, and from which it counts in full
-ALL_O = str.maketrans("0o", "OO")
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
@@ -306,8 +306,10 @@ def settle(first, second, listed=lambda text: None):
             out += a
         elif [w[0].translate(ALIKE) for w in a] == [w[0].translate(ALIKE) for w in b]:
             out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
-        elif [w[0].translate(ALL_O) for w in a] == [w[0].translate(ALL_O) for w in b]:
-            out += a                      # the second takes the O of "H2O" and the o of "so" for a zero
+        elif [w[0].replace("0", "O") for w in a] == [w[0].replace("0", "O") for w in b]:
+            out += a                      # the second takes the O of "H2O" for a zero
+        elif [w[0] for w in a] == [w[0].replace("0", "o") for w in b] and not any(c.isdigit() for w in a for c in w[0]):
+            out += a                      # and the o of "so"
         elif [w[0].translate(MISTAKEN) for w in a] == [w[0].translate(MISTAKEN) for w in b]:
             out += b if sum(w[0].count("@") + w[0].count("I") for w in b) > sum(w[0].count("@") + w[0].count("I") for w in a) else a
         else:
@@ -323,7 +325,7 @@ def settle(first, second, listed=lambda text: None):
 class Scored:
     """RapidOCR's line detector, keeping the faint lines too and every line's score, which it loses when it sorts them."""
     def __init__(self, detector):
-        self.detector, self.scores = detector, []
+        self.detector, self.scores, self.lock = detector, [], threading.Lock()
         detector.postprocess_op.box_thresh = FAINT_LINE
         self.limits, detector.postprocess_op = detector.postprocess_op, self.note
 
@@ -383,12 +385,14 @@ class TextReader:
         """Corner points of each line, in reading order: the clear lines, and the faint ones that touch none of them.
         `image` is RGB, already at that scale."""
         finder = self.finders[scale]
-        found = finder(image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
+        with finder.text_det.lock:
+            found = finder(image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
+            scores = finder.text_det.scores
         boxes = getattr(found, "boxes", None)
         boxes = [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
-        clear = [b for b, score in zip(boxes, finder.text_det.scores) if score >= CLEAR_LINE]
+        clear = [b for b, score in zip(boxes, scores) if score >= CLEAR_LINE]
         ends = [(*b.min(0), *b.max(0)) for b in clear]
-        faint = [b for b, score in zip(boxes, finder.text_det.scores)
+        faint = [b for b, score in zip(boxes, scores)
                  if score < CLEAR_LINE and not any(touches((*b.min(0), *b.max(0)), e) for e in ends)]
         return clear, faint
 
@@ -403,9 +407,12 @@ class TextReader:
         clear, faint = self.find_lines(big, scale)
         crops = [(*crop_quad(big, quad), i >= len(clear)) for i, quad in enumerate([*clear, *faint])]
         crops = [c for c in crops if min(c[0].shape[:2]) >= 4]
-        lines = self.recognize([c[0] for c in crops])
-        again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
-        seconds = dict(zip(again, self.second([crops[i][0] for i in again]) if again else []))
+        lines, seconds = [], {}
+        for part in ([c for c in crops if not c[2]], [c for c in crops if c[2]]):         # apart, since lines read together sway each other
+            start = len(lines)
+            lines += self.recognize([c[0] for c in part])
+            again = [i for i in range(start, len(lines)) if self.second and look_again(lines[i][0])]
+            seconds |= zip(again, self.second([crops[i][0] for i in again]) if again else [])
         out = Reading()
         for i, ((crop, back, dim), (chars, grid)) in enumerate(zip(crops, lines)):
             chars = self.correct(chars, grid, crop)
@@ -454,7 +461,7 @@ class TextReader:
         strips = [s for r in readings for s in getattr(r, "strips", ())]
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         for w in sorted((w for r in readings for w in getattr(r, "faint", ())), key=lambda w: -w.confidence):
-            if not _has_emoji(w.text) and fills(w, self.rules, self.listed) and not any(doubles(w.box, v.box) for v in lead):
+            if len(w.text) > 1 and not _has_emoji(w.text) and fills(w, self.rules, self.listed) and not any(doubles(w.box, v.box) for v in lead):
                 lead.append(w)
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 

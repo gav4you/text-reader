@@ -268,6 +268,8 @@ def test_a_lone_digit_is_not_reported_twice():
 def test_the_first_recogniser_settles_o_and_zero():
     assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"
     assert settle([("so", 0.8, 0, 1)], [("s0", 0.99, 0, 1)])[0][0] == "so"
+    for first, second in (("2o24", "2024"), ("1oo", "100"), ("Do", "DO")):
+        assert settle([(first, 0.6, 0, 1)], [(second, 0.99, 0, 1)])[0][0] == second
 
 
 def one_word(scale, larger, *readings, height=16, width=80):
@@ -294,18 +296,18 @@ def test_the_text_that_fits_all_strips_best_wins():
     assert weigh([word], strips, charset, skip=lambda text: True) == [word]
 
 
-def test_two_words_that_are_parts_of_one_come_back_once():
+def test_a_strip_that_ran_two_words_together_has_no_say():
     charset = "abcdefghijklmnopqrstuvwxyz@-. "
-    lead = [Word("sites@", (0, 0, 42, 16), .6), Word("catfs.org", (40, 0, 80, 16), .6)]
-    found = weigh(lead, [one_word(1, True, ("sites@calfs.org", .9))], charset)
-    assert [w.text for w in found] == ["sites@calfs.org"]
+    lead = [Word("beta", (0, 0, 36, 16), .6), Word("three", (40, 0, 80, 16), .6)]
+    assert weigh(lead, [one_word(1, True, ("betathree", .99)), one_word(1, False, ("betathree", .99))], charset) == lead
 
 
 @pytest.mark.parametrize("old, new, may", [
     ("Mirand", "Miranda", True), ("51,143.35", "$1,143.35", True), ("FC0:", "FCO:", True), ("oafishones.", "oafish-ones.", True), (")1662", "1662", True),
     ("FCO:", "FC0:", False), ("AI", "Al", False), ("@home", "ahome", False), ("9:42", "942", False), ("unkind-", "unkind", False),
     ("peruvian", "peruvian_", False), ("67%", "−67%", False), ("that's", "that'", False), ("Log", "Login", False), ("errand", "erxand", False),
-    ("erxand", "errand", True), ("HDR", "™", False)])
+    ("erxand", "errand", True), ("HDR", "™", False),
+    ("3.50", "350", False), ("U.S.", "US", False), ("-5", "5", False), ("10", "1O", False), ("faq", "fag", False), ("hopeless.", "hopeless", True)])
 def test_what_the_fit_may_decide(old, new, may):
     lists = Speller(Recognizer().charset).lists
     assert may_replace(old, new, lists) is may
@@ -314,15 +316,34 @@ def test_what_the_fit_may_decide(old, new, may):
 def test_a_faint_line_only_fills_an_empty_place():
     reader = TextReader(threads=1)
     lead = Reading([Word("Total", (0, 0, 50, 16), .99)], faint=[Word("Tota1", (0, 0, 50, 16), .99), Word("lasting", (100, 0, 150, 16), .7),
-                                                              Word("🚀", (200, 0, 216, 16), .99), Word("7h", (240, 0, 256, 16), .6)])
+                                                              Word("🚀", (200, 0, 216, 16), .99), Word("7h", (240, 0, 256, 16), .6), Word("0", (300, 0, 310, 16), .99)])
     assert [w.text for w in reader.combine([lead, Reading()])] == ["Total", "lasting"]
 
 
-def test_the_line_finder_tells_clear_lines_from_faint_ones():
-    page = Image.new("RGB", (400, 120), "white")
-    ImageDraw.Draw(page).text((20, 40), "Plain words here", fill="black", font=ImageFont.load_default(28))
-    reader = TextReader(threads=1)
-    clear, faint = reader.find_lines(np.asarray(page), 1)
-    finder = reader.finders[1].text_det
-    assert (len(clear), len(faint)) == (1, 0) and finder.scores[0] > .5
-    assert reader.find_lines(np.full((100, 100, 3), 255, np.uint8), 1)[0] == []
+def test_faint_lines_are_kept_apart_from_clear_ones():
+    page = Image.new("RGB", (400, 160), "white")
+    for y, text in ((30, "Plain words here"), (100, "Other words")):
+        ImageDraw.Draw(page).text((20, y), text, fill="black", font=ImageFont.load_default(28))
+    reader, page = TextReader(threads=1), np.asarray(page)
+    both = reader.read_once(page)
+    assert [w.text for w in both] == ["Plain", "words", "here", "Other", "words"] and not both.faint
+
+    limits, wide = reader.finders[1].text_det.limits, None
+
+    def doubt(*args):
+        """The same lines, the shorter one with a low score."""
+        nonlocal wide
+        boxes, _ = limits(*args)
+        wide = [np.ptp(np.asarray(b)[:, 0]) for b in boxes]
+        return boxes, [.9 if w == max(wide) else .4 for w in wide]
+
+    reader.finders[1].text_det.limits = doubt
+    split = reader.read_once(page)
+    assert len(wide) == 2
+    assert ([w.text for w in split], [w.text for w in split.faint]) == (["Plain", "words", "here"], ["Other", "words"])
+    assert len(split.strips) == 1
+
+
+def test_a_narrow_crop_is_cut_at_the_right_steps():
+    strip = Strip.of(np.full((6, 3), 1 / 3), [], np.eye(3), (40, 20), 1, False)
+    assert len(strip.chances(0, 1, 3)) == 6

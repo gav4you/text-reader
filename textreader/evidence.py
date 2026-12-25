@@ -12,8 +12,8 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
-from .image import HEIGHT, STEP
-from .spelling import NEVER, fit
+from .image import HEIGHT, MIN_WIDTH, STEP
+from .spelling import NEVER, UNFIT, fit
 
 LARGER = 2.0        # the larger recogniser's say, against 1 for the small one
 WORST = 12.0        # one strip can't speak against a text more than this, in natural logs of chance
@@ -21,6 +21,7 @@ MARGIN = 4.0        # another text must fit this much better than the one it rep
 SURE = 0.5          # and have been read at least this surely once
 OUTSIDE = 0.3       # how far a word may stick out of a strip, in line heights
 FLOOR = 1e-5
+MARK = re.compile(r"[-–−.,:'’]")
 LOOKS = str.maketrans("@I|l“”‘’–−—", "aIII\"\"''---")     # what a picture can't tell apart, settled elsewhere
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 
@@ -43,7 +44,7 @@ class Strip:
     def chances(self, x0, x1, classes):
         """Log chance of each class at each step between two places."""
         kept, probs = self.grid
-        steps = HEIGHT * self.size[1] / self.size[0] / STEP
+        steps = max(MIN_WIDTH, HEIGHT * self.size[1] / self.size[0]) / STEP
         a = max(0, int(x0 * steps + 0.5))
         b = max(int(np.ceil(x1 * steps)), a + 1)
         full = np.full((len(probs[a:b]), classes), FLOOR)
@@ -93,12 +94,16 @@ def may_replace(old, new, listed):
     """Whether the fit may decide between two texts, or a rule has already done so better."""
     if not any(c.isalnum() for c in new) or old.translate(LOOKS) == new.translate(LOOKS):
         return False
-    if old.replace("0", "O").upper() == new.replace("0", "O").upper() and new.count("0") > old.count("0"):
-        return False                                # the larger recogniser takes an o for a zero
+    zeros = old.count("0") - new.count("0")
+    if zeros and old.replace("0", "O").upper() == new.replace("0", "O").upper() and (zeros < 0 or sum(c.isalpha() for c in old) < 2):
+        return False                                # the larger recogniser takes an o for a zero; "10" has no O
+    if _core(new).lower() in UNFIT:
+        return False
     if "@" in old and "@" not in new:
         return False
-    if len(new) < len(old) and new in (INNER.sub("", old), old.replace(":", "")) and not old.endswith(":"):
-        return False                                # a blur hides a mark, it doesn't add one
+    if len(new) < len(old) and MARK.sub("", new) == MARK.sub("", old) and (
+            _core(new) != _core(old) or old[0] in "-−" and new[0] != old[0] or old[-1] == "-"):
+        return False                                # a blur hides a mark, it doesn't add one: "3.50", "-5", "un-kind", "9:42"
     if len(new) > len(old) and _core(new) == _core(old):
         return False                                # but it does leave specks at the ends
     if new[-1] in "'’" and old.startswith(new):
@@ -113,9 +118,17 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
 
     `skip` tells which texts, such as emojis, are left alone."""
     index = {c: i for i, c in enumerate(charset, 1)}
-    out, put = [], []                               # `put`: the words that came in place of others
+    out = []
     for word in words:
-        seen = [] if skip(word.text) else [(s, r) for s in strips if (r := s.reading(word.box)) and not any(skip(w[0]) for w in r[0])]
+        seen = []
+        for s in strips if not skip(word.text) else ():
+            r = s.reading(word.box)
+            if r is None or any(skip(w[0]) for w in r[0]):
+                continue
+            box = s.box(r[0][0][2], r[0][-1][3])
+            if any(w is not word and _inside(w.box, box) for w in words):
+                continue                            # it read two of the words as one, so it can't speak about this one alone
+            seen.append((s, r))
         texts = {word.text: None}
         for s, (here, _, _) in seen:
             text, sure = " ".join(w[0] for w in here), min(w[1] for w in here)
@@ -134,9 +147,5 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
             out.append(word)
             continue
         _, s, here = list(texts.values())[best]
-        for w in here:
-            new = replace(word, text=w[0], box=s.box(w[2], w[3]), confidence=w[1])
-            if not any(new.text == p.text and _inside(new.box, p.box) for p in put):         # two words can be parts of one
-                put.append(new)
-                out.append(new)
-    return [w for w in out if w in put or not any(w.text in p.text and _inside(w.box, p.box) for p in put)]
+        out += [replace(word, text=w[0], box=s.box(w[2], w[3]), confidence=w[1]) for w in here]
+    return out
