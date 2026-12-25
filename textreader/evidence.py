@@ -24,7 +24,8 @@ SURE = 0.5          # and have been read at least this surely once
 OUTSIDE = 0.3       # how far a word may stick out of a strip, in line heights
 FLOOR = 1e-5
 MARK = re.compile(r"[-–−.,:'’]")
-LOOKS = str.maketrans("@I|l“”‘’–−—", "aIII\"\"''---")     # what a picture can't tell apart, settled elsewhere
+LOOKS = str.maketrans("@I|l“”‘’–−—", "aIII\"\"''---")     # what the recognisers take for each other, settled elsewhere
+KINDS = "'‘’", "\"“”", "-–−—"        # which kind of mark it is, was settled for the page
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 
 
@@ -138,7 +139,7 @@ def may_replace(old, new, listed):
     if new[-1] in "'’" and old.startswith(new):
         return False                                # "that's" cut in two
     if len(new) == len(old) and _accents(new) < _accents(old) and not all(listed(w) for w in new.split()):
-        return False                                # nor does it add an accent, except to a listed word: "Łukasz", but "fungi"
+        return False                                # nor does it add an accent, unless the word is only listed without: "Łukasz", but not "mödern"
     if old.isalpha() and listed(old) is not False and old in new:
         return False                                # "Log in" and "Login"
     return not all(listed(w) for w in old.split()) or all(listed(w) for w in new.split())
@@ -158,7 +159,7 @@ def votes(word, words, strips, skip):
 
 
 def disputed(words, strips, skip=lambda text: False):
-    """The strips only the small recogniser read, and on which it reads a word differently than another strip does."""
+    """The strips only the small recogniser read, of the words that not all strips read alike."""
     read = {id(s.crop) for s in strips if s.larger}
     out = {}
     for word in words:
@@ -173,6 +174,7 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
 
     `skip` tells which texts, such as emojis, are left alone."""
     index = {c: i for i, c in enumerate(charset, 1)}
+    kinds = [[index[c] for c in marks if c in index] for marks in KINDS]
     out = []
     for word in words:
         seen = votes(word, words, strips, skip)
@@ -187,6 +189,9 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
         total = np.zeros(len(texts))
         for s, (_, x0, x1) in seen:
             grid = s.chances(x0, x1, len(charset) + 1)
+            for k in kinds:                         # so the plain mark of a misreading is no better than the typeset one of the word
+                if k:
+                    grid[:, k] = grid[:, k].max(1, keepdims=True)
             fits = np.array([fit(grid, [index[c] for c in t]) if len(grid) >= len(t) else NEVER for t in texts])
             total += (LARGER if s.larger else 1) * np.maximum(fits - fits.max(), -WORST)
         best = int(total.argmax())

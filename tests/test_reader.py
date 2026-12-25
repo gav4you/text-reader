@@ -322,6 +322,13 @@ def test_the_text_that_fits_all_strips_best_wins():
     assert weigh([word], strips, charset, skip=lambda text: True) == [word]
 
 
+def test_a_typeset_mark_is_not_held_against_a_word():
+    charset, word = "abcdefghijklmnopqrstuvwxyz'’ ", Word("rock’n’roll", (0, 0, 80, 16), .9)
+    strips = [one_word(scale, False, ("rock'n'roll", .6), ("rock'n'oll", .3), charset=charset) for scale in (1, 2)]
+    strips.append(one_word(2, True, ("rock'n'oll", .6), ("rock'n'roll", .3), charset=charset))
+    assert weigh([word], strips, charset) == [word]
+
+
 def test_the_larger_recogniser_is_asked_where_the_sizes_disagree():
     word, crops = Word("uenkins", (0, 0, 80, 16), .96), [np.zeros((1, 1)), np.zeros((1, 1))]
     small = [replace(one_word(2, False, ("uenkins", .96)), crop=crops[0]), replace(one_word(1, False, ("jenkins", .7)), crop=crops[1])]
@@ -363,7 +370,7 @@ def test_a_strip_that_ran_two_words_together_has_no_say():
 
 
 @pytest.mark.parametrize("old, new, may", [
-    ("Mirand", "Miranda", True), ("51,143.35", "$1,143.35", True), ("FC0:", "FCO:", False), ("0x1ABE", "Ox1ABE", False), ("Ox1ABE", "0x1ABE", False), ("co-op’s", "c0-op's", False), ("Łukasz", "Lukasz", False), ("ƒungi", "fungi", True), ("Lukasz", "Łukasz", True), ("oafishones.", "oafish-ones.", True), (")1662", "1662", True),
+    ("Mirand", "Miranda", True), ("51,143.35", "$1,143.35", True), ("FC0:", "FCO:", False), ("0x1ABE", "Ox1ABE", False), ("Ox1ABE", "0x1ABE", False), ("co-op’s", "c0-op's", False), ("Łukasz", "Lukasz", False), ("mödern", "modern", True), ("Lukasz", "Łukasz", True), ("oafishones.", "oafish-ones.", True), (")1662", "1662", True),
     ("FCO:", "FC0:", False), ("AI", "Al", False), ("@home", "ahome", False), ("9:42", "942", False), ("unkind-", "unkind", False),
     ("peruvian", "peruvian_", False), ("67%", "−67%", False), ("that's", "that'", False), ("Log", "Login", False), ("errand", "erxand", False),
     ("erxand", "errand", True), ("HDR", "™", False),
