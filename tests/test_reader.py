@@ -31,6 +31,26 @@ def test_a_helper_only_replaces_unsure_words_and_fills_gaps():
     assert [w.text for w in merge(lead, helper, Rules())] == ["hello", "sure", "extra"]
 
 
+def test_two_sizes_mend_each_other_with_the_word_list():
+    lists = Speller(Recognizer().charset).lists
+
+    def one(lead, helper):
+        def row(words):
+            return [Word(t, (x, 0, x + w, 10), c) for t, x, w, c in words]
+
+        return [w.text for w in merge(row(lead), row(helper), Rules(), lists)]
+
+    assert one([("Erand", 0, 50, .99)], [("Errand", 0, 50, .98)]) == ["Errand"]
+    assert one([("Daryl", 0, 50, .98)], [("Dairy", 0, 50, .56)]) == ["Daryl"]                     # a name, and much less sure
+    assert one([("Hms", 0, 30, .97)], [("Hes", 0, 30, .9)]) == ["Hms"]                              # too short to tell
+    assert one([("PayBridge", 0, 80, .99)], [("Bridge", 0, 80, .98)]) == ["PayBridge"]
+    assert one([("unkind", 0, 50, .99)], [("un-kind", 0, 50, .9)]) == ["un-kind"]
+    assert one([("Willpo", 0, 60, .99), ("er", 66, 20, .99)], [("Willpower", 0, 86, .97)]) == ["Willpower"]
+    assert one([("Log", 0, 30, .99), ("in", 34, 12, .99)], [("Login", 0, 46, .97)]) == ["Log", "in"]
+    assert one([("dittosseppy", 0, 110, .8)], [("dittos", 0, 50, .7), ("soppy", 56, 54, .6)]) == ["dittos", "soppy"]
+    assert one([], [("lasting", 0, 50, .7), ("lastlng", 60, 50, .7), ("(7)", 120, 20, .98), ("(l)", 150, 20, .98)]) == ["lasting", "(7)"]
+
+
 def test_score_counts_misread_icons_and_joined_words():
     page = dict(words=[dict(text="Two", box=(0, 0, 30, 10), kind="plain"), dict(text="words", box=(34, 0, 80, 10), kind="plain")],
                 icons=[(100, 0, 116, 16)])
