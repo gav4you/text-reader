@@ -1,6 +1,7 @@
 """Made-up text. Every tenth dictionary word (by hash) is kept for the benchmark."""
 import hashlib
 import random
+import unicodedata
 from pathlib import Path
 
 DICTIONARY = Path("/usr/share/dict/american-english")   # apt package `wamerican` (SCOWL)
@@ -17,9 +18,12 @@ def dictionary(held=False, path=DICTIONARY):
 
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 DAYS = "Mon Tue Wed Thu Fri Sat Sun Monday Tuesday Wednesday Thursday Friday".split()
+APOSTROPHES = ("'", "'", "’")
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
+BARE = {"ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "ħ": "h", "ı": "i", "æ": "a", "Æ": "A", "œ": "o", "Œ": "O", "ß": "s"}
+ROMAN = "II III IV VI VII VIII IX XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI III. IV. II. MCMXC".split()
 TAILS = "com com com org net io co app dev".split()
 SHORT = "I'll we'll you'll he'd they're don't isn't can't won't it's that's I'm I've we've o'clock y'all".split()
 STARTS = "b bl br c ch cl cr d dr f fl fr g gl gr h j k kl kr l m n p pl pr qu r s sh sk sl sm sn sp st str t th tr v w wh y z".split()
@@ -36,6 +40,9 @@ class Text:
         self.words = words
         self.common = [w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 <= len(w) <= 9]
         self.accented = [c for c in charset if c.isalpha() and not c.isascii()]
+        self.variants = {}                                 # a letter's forms with an accent: a, à, á, ...
+        for c in self.accented:
+            self.variants.setdefault(BARE.get(c, unicodedata.normalize("NFD", c)[0]), []).append(c)
         self.symbols = [c for c in charset if not c.isalnum() and not c.isspace() and c not in emoji]
         self.rng = random.Random(seed)
 
@@ -55,10 +62,44 @@ class Text:
             lambda: f"{w()}@{w()}.{r.choice(TAILS)}", lambda: f"{w()}.{r.choice(TAILS)}", lambda: f"@{w()}", lambda: f"{w().capitalize()} {r.randint(1, 99)}",
         ])()
 
+    def foreign(self):
+        """A made-up word with one or two accents, as other Latin languages have them."""
+        r = self.rng
+        w = r.choice([self.invented().capitalize(), self.invented(), r.choice(self.common), r.choice(self.common).capitalize()])
+        for _ in range(r.choice([1, 1, 2])):
+            at = [i for i, c in enumerate(w) if c in self.variants]
+            if at:
+                i = r.choice(at)
+                w = w[:i] + r.choice(self.variants[w[i]]) + w[i + 1:]
+        return w
+
+    def quoted(self):
+        """Straight and curly quotes in every place they take."""
+        r, w = self.rng, self.word
+        a, b = r.choice(['""', '""', '""', "''", "''", "“”", "“”", "‘’"])
+        return r.choice([
+            lambda: f"{a}{w()}{b}", lambda: f"{a}{w()}{b}", lambda: f"{a}{w()} {w()}{b}", lambda: f"{a}{w()} {w()} {w()}{r.choice('.,?!')}{b}",
+            lambda: f"{a}{w()}", lambda: f"{w()}{r.choice(['', '.', '?', '...', ','])}{b}", lambda: f"{w()}{r.choice(APOSTROPHES)}",
+            lambda: f"{w()}{r.choice(APOSTROPHES)}s", lambda: f"{r.choice(APOSTROPHES)}{r.randrange(100):02}", lambda: f"({a}{w()}{b})",
+        ])()
+
+    def page_mark(self):
+        """What encyclopedias, articles and code add to words."""
+        r, w, year = self.rng, self.word, lambda: self.rng.randint(1500, 2035)
+        dash = r.choice("––—-")
+        return r.choice([
+            lambda: f"{w()} {dash} {w()}", lambda: f"{w()} {dash} {w()}", lambda: f"{year()}{dash}{year()}", lambda: f"({year()}{dash}{year()})",
+            lambda: f"{r.randint(1, 99)}{dash}{r.randint(1, 99)}", lambda: r.choice(ROMAN), lambda: f"{w().capitalize()} {r.choice(ROMAN)}",
+            lambda: f"[{r.randint(1, 99)}]", lambda: f"{w()}.[{r.randint(1, 99)}][{r.randint(1, 99)}]", lambda: f"[{w()}]", lambda: f"{r.randint(1, 99)}+",
+            lambda: "#" + "".join(r.choice("0123456789abcdef") for _ in range(6)), lambda: f"({w()}) {w()}", lambda: f"({w()}, {w()})",
+        ])()
+
     def word(self):
         r = self.rng
         if r.random() < 0.15:
             return self.name()
+        if r.random() < 0.05:
+            return self.foreign()
         w = r.choice(self.common if r.random() < 0.8 else self.words)
         if r.random() < 0.008:
             i = r.randrange(len(w))
@@ -84,6 +125,8 @@ class Text:
 
     def odd(self):
         r, w = self.rng, self.word
+        if r.random() < 0.5:
+            return self.quoted() if r.random() < 0.5 else self.page_mark()
         return r.choice([
             lambda: f"{w()}@{w()}.com", lambda: f"www.{w()}.org/{w()}", lambda: f"{w()}_{w()}.pdf", lambda: f"@{w()}{r.randrange(100)}",
             lambda: f"#{w()}", lambda: f"⌘{r.choice('KSCVZ')}", lambda: f"Ctrl+{r.choice('ABCKPS')}", lambda: f"{w()}-{w()}",
@@ -103,7 +146,7 @@ class Text:
         if kind < 0.22:
             return self.odd()
         n = r.choice([1, 1, 2, 2, 3, 3, 4, 5, 6, 8])
-        parts = [self.number() if r.random() < 0.10 else self.odd() if r.random() < 0.06 else self.word()
+        parts = [self.number() if r.random() < 0.10 else self.odd() if r.random() < 0.15 else self.word()
                  for _ in range(n)]
         style = r.random()
         if style < 0.40:
