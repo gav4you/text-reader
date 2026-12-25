@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, look_again, merge, part_numbers, settle, split_words, tidy
+from textreader.reader import Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -210,3 +210,18 @@ def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, meant
         crop[10:38, a:b] = 0
     chars = [(c, 1.0, a / 100, b / 100) for c, (a, b) in zip("ab66", ends)]
     assert "".join(c[0] for c in part_numbers(chars, crop)) == meant
+
+
+@pytest.mark.parametrize("read, at, other, chance, meant", [
+    ("dunkedadrugs.org", 6, "@", .02, "dunked@drugs.org"), ("dunkedadrugs.org", 6, "@", .001, "dunkedadrugs.org"),
+    ("dunkedadrugs", 6, "@", .02, "dunkedadrugs"), ("give | already", 5, "I", .02, "give I already"),
+    ("give | already", 5, "I", .001, "give | already"), ("Home | About", 5, "I", .02, "Home | About")])
+def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, chance, meant):
+    charset = "@I"
+    chars = [(c, 1.0, 0, 1, [0, *(chance if (k, o) == (at, other) else 0 for o in charset)]) for k, c in enumerate(read)]
+    assert "".join(c[0] for c in second_guess(chars, charset)) == meant
+
+
+def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
+    assert settle([("dunkedadrugs.org", 0.99, 0, 1)], [("dunked@drugs.org", 0.6, 0, 1)])[0][0] == "dunked@drugs.org"
+    assert settle([("I", 0.6, 0, 1)], [("|", 0.9, 0, 1)])[0][0] == "I"

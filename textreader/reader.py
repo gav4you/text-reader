@@ -26,6 +26,10 @@ UNSURE = 0.95               # a line with a letter below this is read again. Set
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
+ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
+BAR = re.compile(r"(?<!\S)\|(?= [a-z])")
+RUNNER_UP = {"@": 0.01, "I": 0.005}         # letters that really are an a or a bar stay well below these
+MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
 
@@ -138,6 +142,20 @@ def split_words(chars):
     return words
 
 
+def second_guess(chars, charset):
+    """Takes a letter's runner-up where the words around it ask for it: "@" for the a in "teamasite.org", I for a lone "|"."""
+    text, out = "".join(c[0][0] for c in chars), list(chars)
+    at, i = charset.index("@") + 1, charset.index("I") + 1
+    for m in ADDRESS.finditer(text):
+        k = max((k for k in range(m.start() + 1, m.end(1)) if text[k] == "a"), key=lambda k: chars[k][4][at], default=None)
+        if k and chars[k][4][at] >= RUNNER_UP["@"]:
+            out[k] = ("@", *chars[k][1:])
+    for m in BAR.finditer(text):
+        if chars[m.start()][4][i] >= RUNNER_UP["I"]:
+            out[m.start()] = ("I", *chars[m.start()][1:])
+    return out
+
+
 def part_numbers(chars, crop):
     """Puts a space between a letter and a digit that stand clearly apart, as in table cells that almost touch."""
     pairs = [i for i in range(1, len(chars)) if chars[i - 1][0].isalpha() and chars[i][0].isdigit()]
@@ -184,6 +202,8 @@ def settle(first, second, listed=lambda text: None):
             out += a
         elif [w[0].translate(ALIKE) for w in a] == [w[0].translate(ALIKE) for w in b]:
             out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
+        elif [w[0].translate(MISTAKEN) for w in a] == [w[0].translate(MISTAKEN) for w in b]:
+            out += b if sum(w[0].count("@") + w[0].count("I") for w in b) > sum(w[0].count("@") + w[0].count("I") for w in a) else a
         else:
             sure = [min(w[1] for w in words) for words in (a, b)]
             says = [[listed(w[0]) for w in words] for words in (a, b)]
@@ -227,7 +247,7 @@ class TextReader:
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
     def correct(self, chars, grid, crop):
-        chars = tidy(chars)
+        chars = tidy(second_guess(chars, self.recognize.charset))
         return part_numbers(self.spell(chars, grid) if self.spell else chars, crop)
 
     def read_once(self, image, scale=1):
