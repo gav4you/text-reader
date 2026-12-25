@@ -9,6 +9,7 @@ Checked 24 December 2026.
 | [PP-OCRv6 small, recogniser](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_safetensors) | The starting network and weights for our model | Apache-2.0 (code and weights) | Yes, changed: `textreader/models/latin.onnx` |
 | [PP-OCRv6 small, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det) | Finds the lines of text. We use it as it comes, and a copy trained further to notice emojis | Apache-2.0 (code and weights) | The trained copy, yes: `textreader/models/finder.onnx`. The original comes with RapidOCR |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) | Runs the line finder | Apache-2.0 | No, a dependency |
+| [Letterpress word list](https://github.com/lorenbrichter/Words) | English words, to settle unsure letters | CC0-1.0 (public domain) | Yes, its words of 3 to 24 letters: `textreader/words/en.txt.xz` |
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) | Optional second opinion; reads 100+ languages | Apache-2.0 (code and models) | No, installed separately |
 | [Transformers](https://github.com/huggingface/transformers) | The donor network in PyTorch, for training | Apache-2.0 | No, training only |
 

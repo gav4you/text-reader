@@ -75,7 +75,7 @@ What the table does not show:
 
 ## How it works
 
-Three small networks, all run on the processor:
+Three small networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
@@ -83,6 +83,12 @@ Three small networks, all run on the processor:
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread.
+4. **The word list** settles letters the recogniser is unsure of: a doubtful
+   "canvoys" becomes "convoys" if the picture allows it. It is English; use
+   `TextReader(language=None)` to read letters only. A name that happens to
+   look like a word can be changed by it, but this is rare: on pages made only
+   of names and invented words, it cost 8 of 2,739 words when blurred and none
+   when clean.
 
 ## Train it
 

@@ -15,6 +15,7 @@ import numpy as np
 from .image import crop_quad
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
+from .spelling import Speller
 
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
@@ -95,12 +96,14 @@ def split_words(chars):
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER):
+                 finders=FINDERS, namer=NAMER, language="en"):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
-        size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis."""
+        size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
+        that settles unsure letters, None for no list."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
         self.name = Namer(self.recognize.charset, namer, threads) if namer else None
+        self.spell = Speller(self.recognize.charset, language) if language else None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
                                     "Global.use_cls": False, "Global.use_rec": False,
                                     "Det.model_path": str(f) if f else None,
@@ -131,8 +134,10 @@ class TextReader:
                 crops.append(crop)
                 backs.append(back)
         words = []
-        for crop, back, chars in zip(crops, backs, self.recognize(crops)):
+        for crop, back, (chars, grid) in zip(crops, backs, self.recognize(crops)):
             h, w = crop.shape[:2]
+            if self.spell:
+                chars = self.spell(chars, grid)
             if self.name:
                 chars = self.name(crop, chars)
             for text, conf, x0, x1 in split_words(chars):

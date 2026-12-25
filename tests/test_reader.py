@@ -7,6 +7,7 @@ from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
 from textreader.reader import Rules, merge, split_words
 from textreader.recognizer import Recognizer, decode
+from textreader.spelling import Speller
 from training.fonts import GROUPS
 from training.words import DICTIONARY, dictionary
 
@@ -91,3 +92,31 @@ def test_the_namer_knows_the_recognisers_emojis_and_drops_a_plain_shape():
     probs = np.full(len(recognize.charset) + 1, 1e-4, np.float32)
     chars = [("a", .9, 0, .2, probs), ("🚗", .9, .4, .6, probs)]
     assert [c[0] for c in name(crop, chars)] == ["a", " "]
+
+
+def seen(text, charset, doubt=()):
+    """What the recogniser would give for `text`; `doubt` maps a place to (other letter, its chance)."""
+    index, rows = {c: i for i, c in enumerate(charset, 1)}, []
+    for at, c in enumerate(text):
+        row = np.full(len(charset) + 1, 1e-6)
+        row[index[c]] = 1.0
+        if at in doubt:
+            other, chance = doubt[at]
+            row[index[other]], row[index[c]] = chance, 1 - chance
+        rows += [row, np.eye(len(charset) + 1)[0] + 1e-6]
+    grid = np.array(rows)
+    return [(c, conf, a / len(grid), (b + 1) / len(grid), None, a, b) for c, conf, a, b in decode(grid, charset)], grid
+
+
+def test_a_doubtful_letter_is_settled_by_the_word_list():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:"
+    spell = Speller(charset)
+
+    def read(*a):
+        return "".join(c[0] for c in spell(*seen(*a)))
+
+    assert read("the canvoys, left", charset, {5: ("o", 0.2)}) == "the convoys, left"
+    assert read("CANVOYS", charset, {1: ("O", 0.2)}) == "CONVOYS"
+    assert read("canvoys", charset) == "canvoys"                                            # read without doubt
+    assert read("Shephards", charset, {5: ("e", 0.2)}) == "Shepherds"
+    assert read("Quorvik Zorblat", charset, {9: ("a", 0.2)}) == "Quorvik Zorblat"           # no listed word fits
