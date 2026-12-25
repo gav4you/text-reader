@@ -80,9 +80,10 @@ def read_all(job):
     out = {}
     for n in names:
         readings = recipe[n]()
+        start = time.time()
         words = readings[0] if n in ("tesseract", "ppocr", "ppocr-2x") else _ours.combine(readings)
-        out[n] = ([(w.text, w.box) for w in words], sum(times[k] for k in uses[n]))
-    return out, parts
+        out[n] = ([(w.text, w.box) for w in words], sum(times[k] for k in uses[n]) + time.time() - start)
+    return out, {k: list(v) for k, v in parts.items()}
 
 
 def main():

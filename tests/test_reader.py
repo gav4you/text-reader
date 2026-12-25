@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -5,8 +7,20 @@ from PIL import Image, ImageDraw, ImageFont
 from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
+from textreader.evidence import Strip, disputed, in_marks_of, may_replace, weigh
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, curl, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
+from textreader.reader import (
+    Reading,
+    Rules,
+    curl,
+    look_again,
+    merge,
+    part_numbers,
+    second_guess,
+    settle,
+    split_words,
+    tidy,
+)
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -280,6 +294,101 @@ def test_a_lone_digit_is_not_reported_twice():
 
 def test_the_first_recogniser_settles_o_and_zero():
     assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"
+    assert settle([("so", 0.8, 0, 1)], [("s0", 0.99, 0, 1)])[0][0] == "so"
+    for first, second in (("2o24", "2024"), ("1oo", "100"), ("Do", "DO")):
+        assert settle([(first, 0.6, 0, 1)], [(second, 0.99, 0, 1)])[0][0] == second
+
+
+def one_word(scale, larger, *readings, height=16, width=80, charset="abcdefghijklmnopqrstuvwxyz@-. "):
+    """A strip of one word in the middle of a page's line, on which each text has the given chance."""
+    probs = np.full((30, len(charset) + 1), 1e-5)
+    probs[:, 0] = 1
+    for text, chance in readings:
+        for i, c in enumerate(text):
+            probs[2 * i + 1, charset.index(c) + 1] = chance
+            probs[2 * i + 1, 0] = 1e-5
+    text, sure = max(readings, key=lambda r: r[1])
+    size = height * scale, width * scale
+    return Strip.of(probs, [(text, sure, 0.0, 1.0)], np.eye(3), size, scale, larger)
+
+
+def test_the_text_that_fits_all_strips_best_wins():
+    charset, word = "abcdefghijklmnopqrstuvwxyz@-. ", Word("grodx", (0, 0, 80, 16), .96)
+    strips = [one_word(2, False, ("grodx", .96), ("groox", .04)), one_word(2, True, ("groox", .92), ("grodx", .001)),
+              one_word(1, False, ("groox", .7), ("grodx", .3)), one_word(1, True, ("groox", .98), ("grodx", .001))]
+    assert [w.text for w in weigh([word], strips, charset)] == ["groox"]
+    assert weigh([word], strips[:1], charset) == [word]                                         # nobody read anything else
+    assert weigh([word], [strips[0], one_word(1, False, ("groox", .6), ("grodx", .4))], charset) == [word]              # not much better
+    assert weigh([word], strips, charset, skip=lambda text: True) == [word]
+
+
+def test_a_typeset_mark_is_not_held_against_a_word():
+    charset, word = "abcdefghijklmnopqrstuvwxyz'’ ", Word("rock’n’roll", (0, 0, 80, 16), .9)
+    strips = [one_word(scale, False, ("rock'n'roll", .6), ("rock'n'oll", .3), charset=charset) for scale in (1, 2)]
+    strips.append(one_word(2, True, ("rock'n'oll", .6), ("rock'n'roll", .3), charset=charset))
+    assert weigh([word], strips, charset) == [word]
+
+
+def test_the_larger_recogniser_is_asked_where_the_sizes_disagree():
+    word, crops = Word("uenkins", (0, 0, 80, 16), .96), [np.zeros((1, 1)), np.zeros((1, 1))]
+    small = [replace(one_word(2, False, ("uenkins", .96)), crop=crops[0]), replace(one_word(1, False, ("jenkins", .7)), crop=crops[1])]
+    larger = replace(one_word(1, True, ("jenkins", .98)), crop=crops[1])
+    assert disputed([word], [small[0]]) == []
+    assert disputed([word], [*small, larger]) == [small[0]]
+    assert [s.scale for s in disputed([word], small)] == [2, 1]
+
+
+def test_the_reader_weighs_the_sizes_and_asks_the_larger_recogniser():
+    reader = TextReader(scales=(1,), threads=1)
+    charset, box, asked = reader.recognize.charset, (0, 0, 80, 16), []
+
+    def strip(scale, larger, *readings):
+        return replace(one_word(scale, larger, *readings, charset=charset), crop=np.zeros((16 * scale, 80 * scale, 3), np.uint8))
+
+    lead = Reading([Word("grodx", box, .96)], [strip(2, False, ("grodx", .96), ("groox", .04))])
+    helper = Reading([Word("groox", box, .7)], [strip(1, False, ("groox", .7), ("grodx", .3))])
+
+    def larger(crops):
+        """Reads "groox" on every line."""
+        asked.append(len(crops))
+        grid = np.full((30, len(charset) + 1), 1e-5)
+        kept, chances = strip(1, True, ("groox", .98), ("grodx", .001)).grid
+        grid[:, kept] = chances
+        return [([(c, .98, i / 5, (i + 1) / 5, grid[2 * i + 1], 2 * i + 1, 2 * i + 1) for i, c in enumerate("groox")], grid)] * len(crops)
+
+    reader.second = None
+    assert [w.text for w in reader.combine([lead, helper])] == ["grodx"]
+    reader.second = larger
+    assert [w.text for w in reader.combine([lead, helper])] == ["groox"] and asked == [2]
+    assert [w.text for w in reader.combine([list(lead), list(helper)])] == ["grodx"]
+
+
+def test_a_strip_that_ran_two_words_together_has_no_say():
+    charset = "abcdefghijklmnopqrstuvwxyz@-. "
+    lead = [Word("bexa", (0, 0, 36, 16), .6), Word("thxee", (40, 0, 80, 16), .6)]
+    assert weigh(lead, [one_word(1, True, ("betathree", .99)), one_word(1, False, ("betathree", .99))], charset) == lead
+
+
+@pytest.mark.parametrize("old, new, may", [
+    ("Mirand", "Miranda", True), ("51,143.35", "$1,143.35", True), ("FC0:", "FCO:", False), ("0x1ABE", "Ox1ABE", False), ("Ox1ABE", "0x1ABE", False), ("co-op’s", "c0-op's", False), ("Łukasz", "Lukasz", False), ("mödern", "modern", True), ("Lukasz", "Łukasz", True), ("oafishones.", "oafish-ones.", True), (")1662", "1662", True),
+    ("FCO:", "FC0:", False), ("AI", "Al", False), ("@home", "ahome", False), ("9:42", "942", False), ("unkind-", "unkind", False),
+    ("peruvian", "peruvian_", False), ("67%", "−67%", False), ("that's", "that'", False), ("Log", "Login", False), ("errand", "erxand", False),
+    ("erxand", "errand", True), ("HDR", "™", False),
+    ("3.50", "350", False), ("U.S.", "US", False), ("-5", "5", False), ("10", "1O", False), ("faq", "fag", False), ("hopeless.", "hopeless", True)])
+def test_what_the_fit_may_decide(old, new, may):
+    lists = Speller(Recognizer().charset).lists
+    assert may_replace(old, new, lists) is may
+
+
+@pytest.mark.parametrize("old, new, meant", [("co-ap’s", "co-op's", "co-op’s"), ("“Mlranda", "\"Miranda", "“Miranda"), ("1990–2O22", "1990-2022", "1990–2022"),
+                                             ("its", "it's", "it's")])
+def test_a_replacement_keeps_the_kind_of_marks(old, new, meant):
+    assert in_marks_of(old, new) == meant
+
+
+def test_a_narrow_crop_is_cut_at_the_right_steps():
+    strip = Strip.of(np.full((6, 3), 1 / 3), [], np.eye(3), (40, 20), 1, False)
+    assert len(strip.chances(0, 1, 3)) == 6
 
 
 def test_a_line_reads_the_same_whatever_is_read_with_it():
