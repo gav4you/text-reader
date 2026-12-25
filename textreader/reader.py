@@ -30,13 +30,14 @@ MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
 CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
+INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")
 RANGE = re.compile(r"(?<![\w-])[(\[]?\d+(-)\d+(?![\w-])")       # but not 2026-12-25
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.04}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.04, "’": 0.16}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
@@ -227,6 +228,18 @@ def split_words(chars):
     return words
 
 
+def curl(lines, charset):
+    """Makes the apostrophes inside words typeset ("it’s") when those of the whole page say so together.
+
+    A page uses one kind, and even the larger recogniser is too shy with the typeset one on its own."""
+    typeset = charset.index("’") + 1
+    inner = [(line, m.start() + 1) for line in lines for m in INSIDE.finditer("".join(c[0][0] for c in line))]
+    if len(inner) < 5 or np.median([line[k][4][typeset] / line[k][1] for line, k in inner]) < RUNNER_UP["’"]:
+        return
+    for line, k in inner:
+        line[k] = ("’", *line[k][1:])
+
+
 def second_guess(chars, charset):
     """Takes a letter's runner-up where the words around it ask for it: "@" for the a in "teamasite.org",
     I for a lone "|" and for the l in "Al tools"."""
@@ -372,6 +385,7 @@ class TextReader:
         lines = self.recognize(crops)
         again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
         seconds = dict(zip(again, self.second([crops[i] for i in again]) if again else []))
+        curl([chars for chars, _ in seconds.values()], self.recognize.charset)
         words = []
         for i, (crop, back, (chars, grid)) in enumerate(zip(crops, backs, lines)):
             h, w = crop.shape[:2]

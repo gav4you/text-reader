@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
+from textreader.reader import Rules, curl, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -287,3 +287,10 @@ def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance,
     charset = "@I–"
     chars = [(c, 1.0, 0, 1, [0, 0, 0, chance if k == at else 0]) for k, c in enumerate(read)]
     assert "".join(c[0] for c in second_guess(chars, charset)) == meant
+
+
+@pytest.mark.parametrize("chances, meant", [((.3, .3, .2, .05, .05), "it’s"), ((.3, .3, .1, .05, .05), "it's"), ((.9,) * 4, "it's")])
+def test_the_apostrophes_of_a_page_decide_together_whether_they_are_typeset(chances, meant):
+    lines = [[(c, 1.0, 0, 1, [0, 0, chance if c == "'" else 0]) for c in "it's"] for chance in chances]
+    curl(lines, "'’")
+    assert ["".join(c[0] for c in line) for line in lines] == [meant] * len(lines)
