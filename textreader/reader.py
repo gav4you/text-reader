@@ -23,16 +23,18 @@ SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
-GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number
+GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
+FAINT = 60                  # with less contrast than this, ink and paper are hard to tell apart
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
 CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
+AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005}         # letters that really are an a or a bar stay well below these
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
@@ -74,6 +76,13 @@ def _centre_in(a, b):
 
 def touches(a, b):
     return _centre_in(a, b) or _centre_in(b, a) or iou(a, b) > 0.2
+
+
+def doubles(a, b):
+    """Whether two boxes hold the same word. Two readings of a lone digit can stand side by side without touching."""
+    high = min(a[3] - a[1], b[3] - b[1])
+    lone = max(a[2] - a[0], b[2] - b[0]) < high
+    return touches(a, b) or lone and abs(a[0] + a[2] - b[0] - b[2]) < high and abs(a[1] + a[3] - b[1] - b[3]) < high
 
 
 def _has_emoji(text):
@@ -157,7 +166,7 @@ def merge(lead, helper, rules, listed=lambda text: None):
         out.append(w)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
-        if fills(h, rules, listed) and not any(touches(h.box, w.box) for w in out):
+        if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):
             out.append(h)
     return out
 
@@ -172,9 +181,8 @@ def tidy(chars):
         word = "".join(c[0] for c in chars[a + 1:b])
         rest = word.replace("l", "")
         after = "".join(c[0] for c in chars[b:b + 2])
-        if word == "Al" and not after[-1:].isupper() and after[:1] != ".":       # "AI tools", "AI-made", but "Al Green", "et Al."
-            out[a + 2] = ("I", *out[a + 2][1:])
-        if word == "l" and (a < 0 or chars[a][0] == " ") and after[:1] in (" ", ""):          # "l already"
+        litres = "".join(c[0] for c in chars[max(0, a - 1):a + 1])[:1].isdigit()               # "0.5 l"
+        if word == "l" and (a < 0 or chars[a][0] == " ") and after[:1] in (" ", "") and not litres:          # "l already"
             out[a + 1] = ("I", *out[a + 1][1:])
         formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
@@ -218,16 +226,21 @@ def split_words(chars):
 
 
 def second_guess(chars, charset):
-    """Takes a letter's runner-up where the words around it ask for it: "@" for the a in "teamasite.org", I for a lone "|"."""
+    """Takes a letter's runner-up where the words around it ask for it: "@" for the a in "teamasite.org",
+    I for a lone "|" and for the l in "Al tools"."""
     text, out = "".join(c[0][0] for c in chars), list(chars)
     at, i = charset.index("@") + 1, charset.index("I") + 1
     for m in ADDRESS.finditer(text):
         k = max((k for k in range(m.start() + 1, m.end(1)) if text[k] == "a"), key=lambda k: chars[k][4][at], default=None)
         if k and chars[k][4][at] >= RUNNER_UP["@"]:
             out[k] = ("@", *chars[k][1:])
-    for m in reversed(list(BAR.finditer(text))):
-        k = m.start()
-        if chars[k][4][i] >= RUNNER_UP["I"]:
+    for m in AI.finditer(text):
+        k = m.start(1)
+        if chars[k][4][i] >= RUNNER_UP["AI"]:
+            out[k] = ("I", *chars[k][1:])
+    bars = [m.start() for m in BAR.finditer(text)]
+    if all(chars[k][4][i] >= RUNNER_UP["I"] for k in bars):              # in "news | sport |travel" none is an I
+        for k in reversed(bars):
             glued = [] if text[k + 1] == " " else [(" ", 1.0, *chars[k][3:4] * 2, *chars[k][4:])]
             out[k:k + 1] = [("I", *chars[k][1:]), *glued]
     return out
@@ -235,19 +248,30 @@ def second_guess(chars, charset):
 
 def part_numbers(chars, crop):
     """Puts a space between a letter and a digit that stand clearly apart, as in table cells that almost touch."""
-    pairs = [i for i in range(1, len(chars)) if chars[i - 1][0].isalpha() and chars[i][0].isdigit()]
-    if not pairs:
+    pairs = [i for i in range(1, len(chars)) if not chars[i - 1][0].isspace() and not chars[i][0].isspace()]
+    asked = [i for i in pairs if chars[i - 1][0].isalpha() and chars[i][0].isdigit()]
+    if not asked:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
+    if np.ptp(line) < FAINT:
+        return chars
     ink = np.ptp(line[8:40], 0) > max(25, np.ptp(line) / 4)
-    out = list(chars)
-    for i in reversed(pairs):
+
+    def blank(i):
+        """The widest stretch without ink between two characters."""
         a, b = (int((c[2] + c[3]) / 2 * len(ink)) for c in chars[i - 1:i + 1])
-        blank = run = 0
+        most = run = 0
         for dark in ink[a:b + 1]:
             run = 0 if dark else run + 1
-            blank = max(blank, run)
-        if blank >= GAP:
+            most = max(most, run)
+        return most
+
+    others = [blank(i) for i in pairs if i not in asked]
+    if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
+        return chars
+    out = list(chars)
+    for i in reversed(asked):
+        if blank(i) >= max(GAP, 2 * np.median(others)):
             out.insert(i, (" ", 1.0, chars[i - 1][3], chars[i][2]))
     return out
 
@@ -279,6 +303,8 @@ def settle(first, second, listed=lambda text: None):
             out += a
         elif [w[0].translate(ALIKE) for w in a] == [w[0].translate(ALIKE) for w in b]:
             out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
+        elif [w[0].replace("0", "O") for w in a] == [w[0].replace("0", "O") for w in b]:
+            out += a                      # the second takes the O of "H2O" for a zero
         elif [w[0].translate(MISTAKEN) for w in a] == [w[0].translate(MISTAKEN) for w in b]:
             out += b if sum(w[0].count("@") + w[0].count("I") for w in b) > sum(w[0].count("@") + w[0].count("I") for w in a) else a
         else:

@@ -72,13 +72,13 @@ What the table does not show:
   checks names, so for those the reader's first guess stands.
 - **The pages are made up,** and real ones are harder. On 18 practice pictures
   of real web pages (4,039 words) this version reads 99.7% when clean, against
-  PP-OCRv6's 99.0%, and 99.1% against 97.8% when blurred. These pictures were
+  PP-OCRv6's 98.9%, and 99.0% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (349 against 294
+  your own. It also reports more wrong or extra words there (344 against 294
   when clean), though more than half of those that only it reports are arrows
   and dots between links, which are there but not in the answers, or round
   buttons read as an emoji. `python -m benchmark.real` draws such pages.
-- **It is slow:** about 22 seconds on one processor core for such a page, against
+- **It is slow:** about 20 seconds on one processor core for such a page, against
   5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
@@ -103,10 +103,20 @@ Four networks and a word list, all run on the processor:
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
 
-Some look-alikes are settled by their neighbours: a small l among capitals
-is read as I ("VIl", "FlFA"), except in formulae such as "HCl", a minus
-between two years as a dash, and "#" as "$" before an amount of money. A number
-that stands clearly apart from the word before it is parted from it.
+Some look-alikes are settled by their neighbours:
+
+- A small l among capitals is read as I ("VIl", "FlFA"), except in formulae
+  such as "HCl", and so is one that stands alone ("l already").
+- A lone "|" before a small letter, and the l of "Al tools", become I only if the
+  recogniser gave I some chance. In many fonts the two look the same, so the
+  first name Al now and then turns into "AI".
+- An a becomes "@" in what looks like an address ("teamasite.org"), if "@" had
+  some chance.
+- A minus between two years becomes a dash, "#" before an amount of money "$",
+  and the last mark of 59°54'48"N a double quote.
+- "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
+  PM session" comes out wrong.
+- A number that stands clearly apart from the word before it is parted from it.
 
 On 60 practice pages the word list cut the missed blurred words from 177 to 126
 of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word

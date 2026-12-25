@@ -113,8 +113,8 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
     assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
-    assert read("Al-made Al tools by Al.…") == "AI-made AI tools by AI…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long"):
+    assert read("so it goes.…") == "so it goes…"
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l"):
         assert read(text) == text
 
 
@@ -224,20 +224,24 @@ def test_amounts_of_money(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
 
 
-@pytest.mark.parametrize("gap, meant", [(10, "ab 66"), (3, "ab66")])
-def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, meant):
-    crop = np.full((48, 100, 3), 255, np.uint8)
-    ends = [(0, 16), (20, 40), (40 + gap, 60), (64, 80)]
-    for a, b in ends:
-        crop[10:38, a:b] = 0
-    chars = [(c, 1.0, a / 100, b / 100) for c, (a, b) in zip("ab66", ends)]
+@pytest.mark.parametrize("gap, apart, ink, meant", [(12, 4, 0, "ab 66"), (3, 4, 0, "ab66"), (12, 10, 0, "ab66"), (12, 4, 232, "ab66")])
+def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, apart, ink, meant):
+    """`apart` is how far its letters are spaced, `ink` how dark they are."""
+    crop = np.full((48, 120, 3), 255, np.uint8)
+    chars, x = [], 0
+    for c, space in zip("ab66", (apart, gap, apart, 0)):
+        crop[10:38, x:x + 16] = ink
+        chars.append((c, 1.0, x / 120, (x + 16) / 120))
+        x += 16 + space
     assert "".join(c[0] for c in part_numbers(chars, crop)) == meant
 
 
 @pytest.mark.parametrize("read, at, other, chance, meant", [
     ("dunkedadrugs.org", 6, "@", .02, "dunked@drugs.org"), ("dunkedadrugs.org", 6, "@", .001, "dunkedadrugs.org"),
     ("dunkedadrugs", 6, "@", .02, "dunkedadrugs"), ("give | already", 5, "I", .02, "give I already"),
-    ("give | already", 5, "I", .001, "give | already"), ("give |already", 5, "I", .02, "give I already"), ("Home | About", 5, "I", .02, "Home | About")])
+    ("give | already", 5, "I", .001, "give | already"), ("give |already", 5, "I", .02, "give I already"), ("Home | About", 5, "I", .02, "Home | About"),
+    ("news |sport | travel", 5, "I", .02, "news |sport | travel"), ("Al tools", 1, "I", .02, "AI tools"), ("Al tools", 1, "I", .001, "Al tools"),
+    ("Al-made", 1, "I", .02, "AI-made"), ("Al Green", 1, "I", .02, "Al Green"), ("et Al.", 4, "I", .02, "et Al.")])
 def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, chance, meant):
     charset = "@I"
     chars = [(c, 1.0, 0, 1, [0, *(chance if (k, o) == (at, other) else 0 for o in charset)]) for k, c in enumerate(read)]
@@ -253,3 +257,12 @@ def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
                                          ("59°54'48\"N", "59°54'48\"N")])
 def test_the_seconds_of_a_place_on_the_map(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_a_lone_digit_is_not_reported_twice():
+    lead, helper = [Word("7", (124, 39, 127, 56), .9)], [Word("7", (129, 41, 132, 55), .99), Word("7", (160, 41, 163, 55), .99)]
+    assert len(merge(lead, helper, Rules())) == 2
+
+
+def test_the_first_recogniser_settles_o_and_zero():
+    assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"
