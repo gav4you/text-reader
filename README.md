@@ -33,6 +33,7 @@ A picture is read at its own size and at double size, and the two are joined.
 
 Scored once, on 40 made-up pages whose fonts, words, icons, photos and emoji
 drawings were kept out of training and out of every choice made along the way.
+It was scored before the word list (below) was added, so it is without it.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor
 JPEG. A word counts only if every character is right.
 
@@ -85,10 +86,16 @@ Three small networks and a word list, all run on the processor:
    it is, or that it is an icon and should be left unread.
 4. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
-   `TextReader(language=None)` to read letters only. A name that happens to
-   look like a word can be changed by it, but this is rare: on pages made only
-   of names and invented words, it cost 8 of 2,923 words when blurred and none
-   when clean.
+   `TextReader(language=None)` to read letters only. It leaves alone words
+   with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
+   capitals ("API").
+
+On 60 practice pages the word list cut the missed blurred words from 177 to 126
+of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word
+on those pages is in the list, so real pages will gain less. And a name can be
+turned into the word it resembles: on small blurred lines of 153 names, brands
+and abbreviations picked after the settings were fixed, it broke 5 words that
+had been read right ("Quito" became "Quite") and repaired 14, out of 4,059.
 
 ## Train it
 

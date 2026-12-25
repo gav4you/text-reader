@@ -1,11 +1,14 @@
 """Uses a word list to settle letters the recogniser is unsure of.
 
-Only a word that is not in the list and was not read with full confidence is
-looked at. The best fitting listed word replaces it when the picture speaks
-nearly as well for it as for what was read. `TRUST` says how nearly. It was set
-on the development pages, together with pages of names and invented words, which
-must come through unharmed.
+Only a doubtful word made of plain letters is looked at. The best fitting listed
+word replaces it when the picture speaks nearly as well for it as for what was
+read. How nearly depends on its length: a short name nearly always resembles
+some listed word, a long one seldom does. Words with an apostrophe, hyphen or
+digit, mixed capitals ("iPhone") and short words in capitals ("API") are left as
+read. The limits were set on the development pages together with pages of names,
+brands and invented words, which must come through unharmed.
 """
+import codecs
 import lzma
 import math
 from bisect import bisect_left
@@ -14,10 +17,18 @@ from pathlib import Path
 import numpy as np
 
 WORDS = Path(__file__).parent / "words"
-TRUST = 4.0        # how much worse a listed word may fit, in natural logs of chance
+TRUST = (1.0, 4.0) # how much worse a listed word may fit, in natural logs of chance: short words, long words
+LONG = 7           # letters in a long word
 SURE = 0.9995      # a word read with at least this confidence is left alone
-SHORTEST = 3
+SHORTEST, LONGEST = 3, 24
 NEVER = -1e9
+# Slurs and obscenities (in rot13): right when read, but never put in place of something else.
+UNFIT = frozenset(codecs.decode(
+    "avttre avttref avttn avttnf avten avtenf xvxr xvxrf fcvp fcvpf fcvpx fcvpxf snttbg snttbgf snt sntf "
+    "phag phagf pbba pbbaf puvax puvaxf tbbx tbbxf jbc jbcf qntb qntbf jrgonpx jrgonpxf genaal genaavrf "
+    "cnxv cnxvf lvq lvqf fuinegmr fuinegmrf fpuinegmr fpuinegmrf fpujnegmr fpujnegmrf ulzvr ulzvrf encr "
+    "encrq encre encref encrf encvfg encvfgf shpx shpxf shpxrq shpxre shpxref shpxvat fuvg fuvgf juber "
+    "juberf", "rot13").split())
 AZ = "abcdefghijklmnopqrstuvwxyz"
 
 
@@ -61,6 +72,8 @@ class Speller:
     def begins(self, text):
         """Whether some listed word starts with `text`."""
         if text not in self.starts:
+            if len(self.starts) > 200_000:
+                self.starts.clear()
             i = bisect_left(self.words, text)
             self.starts[text] = i < len(self.words) and self.words[i].startswith(text)
         return self.starts[text]
@@ -88,7 +101,7 @@ class Speller:
                         twice = text and text[-1] == c and not (case is str.capitalize and len(text) == 1)
                         new[longer] = a, add(b, (blank if twice else both) + chance)
             beams = dict(sorted(new.items(), key=lambda x: -add(*x[1]))[:width])
-        found = [(add(*v), t) for t, v in beams.items() if t in self.known]
+        found = [(add(*v), t) for t, v in beams.items() if t in self.known and t not in UNFIT]
         return (max(found)[0], case(max(found)[1])) if found else (NEVER, "")
 
     def __call__(self, chars, grid):
@@ -102,21 +115,23 @@ class Speller:
             while j > i and not chars[j - 1][0].isalnum():
                 j -= 1
             word = "".join(c[0] for c in chars[i:j])
-            if len(word) < SHORTEST or not word.isascii() or sum(c.isalpha() for c in word) < 0.6 * len(word):
+            if not SHORTEST <= len(word) <= LONGEST or not word.isascii() or not word.isalpha():
                 continue
             if word.lower() in self.known:                 # letters that make a word support each other
                 out[i:j] = [(c[0], math.sqrt(c[1]), *c[2:]) for c in chars[i:j]]
                 continue
-            if min(c[1] for c in chars[a:b]) >= SURE:
+            if word not in (word.lower(), word.capitalize(), word.upper()) or word.isupper() and len(word) < 5:
+                continue
+            if min(c[1] for c in chars[i:j]) >= SURE:
                 continue
             first = (chars[i - 1][6] + chars[i][5] + 1) // 2 if i else 0
             last = (chars[j - 1][6] + chars[j][5] + 1) // 2 if j < len(chars) else len(grid)
-            part, capitals = grid[first:last], sum(c.isupper() for c in word)
-            cases = [str.upper] if capitals > 1 and capitals > len(word) / 2 else [str.lower, str.capitalize]
+            part = grid[first:last]
+            cases = [str.upper] if word.isupper() else [str.lower, str.capitalize]
             chance, best = max(self.search(part, case) for case in cases)
-            gain = chance - fit(part, [self.index[c] for c in word]) + self.trust
+            gain = chance - fit(part, [self.index[c] for c in word]) + self.trust[len(word) >= LONG]
             if gain > 0:
-                sure = max(min(c[1] for c in chars[i:j]), 1 / (1 + math.exp(-gain)))
+                sure = min(1 / (1 + math.exp(-gain)), math.exp(chance / len(best)))
                 x0, x1 = chars[i][2], chars[j - 1][3]
                 at = np.linspace(x0, x1, len(best) + 1)
                 out[i:j] = [(c, sure, float(p), float(q), *chars[i][4:]) for c, p, q in zip(best, at, at[1:])]

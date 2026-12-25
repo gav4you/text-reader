@@ -120,3 +120,20 @@ def test_a_doubtful_letter_is_settled_by_the_word_list():
     assert read("canvoys", charset) == "canvoys"                                            # read without doubt
     assert read("Shephards", charset, {5: ("e", 0.2)}) == "Shepherds"
     assert read("Quorvik Zorblat", charset, {9: ("a", 0.2)}) == "Quorvik Zorblat"           # no listed word fits
+    assert read("the buttan is", charset, {8: ("o", 0.4)}) == "the button is"               # a double letter
+    assert spell([], np.zeros((0, len(charset) + 1))) == []
+
+
+def test_the_word_list_leaves_names_and_marked_words_alone():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:'-0123456789"
+    spell = Speller(charset)
+    # The other letter always gives a listed word, and the picture leaves some room for it.
+    for text, doubt in (("we'll meet", {2: ("l", 0.1)}), ("my e-mail", {4: ("m", 0.1)}), ("API", {2: ("T", 0.1)}),
+                        ("iPhone", {1: ("p", 0.1)}), ("Chaim", {4: ("n", 0.1)}), ("Dana", {3: ("e", 0.1)})):
+        assert "".join(c[0] for c in spell(*seen(text, charset, doubt))) == text
+
+
+def test_a_settled_word_is_no_surer_than_the_picture():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ "
+    chars = Speller(charset)(*seen("canvoys", charset, {1: ("o", 0.2)}))
+    assert "".join(c[0] for c in chars) == "convoys" and max(c[1] for c in chars) < 0.9
