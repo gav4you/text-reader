@@ -80,23 +80,28 @@ What the table does not show:
 
 ## How it works
 
-Three small networks and a word list, all run on the processor:
+Four networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
    notice emojis does it at the picture's own size and fills in.
 2. **The recogniser** reads each line, letters and emojis alike.
-3. **The namer** has a second look at each emoji, in colour. It says which one
+3. **The larger recogniser** reads a line again when the first one is unsure of a
+   letter, or saw curly quotes or a dash. That is about a quarter of the lines.
+   The surer reading of each word wins, and a listed word is preferred to one
+   that isn't. `TextReader(second=None)` does without it.
+4. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread.
-4. **The word list** settles letters the recogniser is unsure of: a doubtful
+5. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
 
-Two look-alike pairs are settled by their neighbours: a small l among capitals
-is read as I ("VIl", "FlFA"), except in formulae such as "HCl", and a minus
-between two years as a dash.
+Some look-alikes are settled by their neighbours: a small l among capitals
+is read as I ("VIl", "FlFA"), except in formulae such as "HCl", a minus
+between two years as a dash, and "#" as "$" before an amount of money. A number
+that stands clearly apart from the word before it is parted from it.
 
 On 60 practice pages the word list cut the missed blurred words from 177 to 126
 of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word

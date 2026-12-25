@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from textreader.reader import TextReader, Word
+from textreader.reader import SECOND, TextReader, Word
 from textreader.recognizer import MODEL
 
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")          # one core each, so times compare
@@ -54,9 +54,9 @@ def stock(image, scale):
 def read_all(job):
     """Every reading of one picture that the chosen readers need, with its time."""
     global _ours
-    image, names, model = job
+    image, names, model, second = job
     if _ours is None:
-        _ours = TextReader(model, tesseract=True, threads=1)
+        _ours = TextReader(model, tesseract=True, threads=1, second=second)
     parts, times = {}, {}
 
     def get(key, fn):
@@ -90,6 +90,7 @@ def main():
     p.add_argument("pages", type=Path)
     p.add_argument("--readers", nargs="+", default=["ours", "tesseract", "ppocr", "merged"])
     p.add_argument("--model", default=str(MODEL))
+    p.add_argument("--second", default=str(SECOND), help="the larger recogniser, 'none' to do without")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--limit", type=int)
     p.add_argument("--out", type=Path, help="save scores as JSON")
@@ -100,7 +101,7 @@ def main():
     with ProcessPoolExecutor(a.workers) as pool:
         for look in ("clean", "blurred"):
             images = [x["image"] if look == "clean" else soften(x["image"]).copy() for x in pages]
-            done = list(pool.map(read_all, [(im, a.readers, a.model) for im in images]))
+            done = list(pool.map(read_all, [(im, a.readers, a.model, None if a.second == "none" else a.second) for im in images]))
             dump.append((look, done))
             for n in a.readers:
                 row = total([score(x, d[0][n][0]) for x, d in zip(pages, done)])
