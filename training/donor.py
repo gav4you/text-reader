@@ -11,13 +11,17 @@ from pathlib import Path
 import torch
 from torch import nn
 
-DONOR = "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_safetensors/resolve/{rev}/{name}"
-REVISION = "fe049fb103f57443fe8840c54ed06b702f3c1de5"
+DONOR = "https://huggingface.co/PaddlePaddle/PP-OCRv6_{size}_rec_safetensors/resolve/{rev}/{name}"
+REVISIONS = {"small": "fe049fb103f57443fe8840c54ed06b702f3c1de5", "medium": "024cad6a831de75c2c3c26e711ba8c4a82ccd24b"}
 FILES = ("config.json", "preprocessor_config.json", "model.safetensors")
 
 
-def fetch(folder, donor=DONOR, revision=REVISION, files=FILES):
+def fetch(folder, donor=None, revision=None, files=FILES):
+    """The files of a donor. Without one named, the recogniser's: the larger if the folder has "medium" in its name."""
     folder = Path(folder)
+    if donor is None:
+        size = "medium" if "medium" in folder.name else "small"
+        donor, revision = DONOR.replace("{size}", size), REVISIONS[size]
     folder.mkdir(parents=True, exist_ok=True)
     for name in files:
         if not (folder / name).exists():
