@@ -61,6 +61,10 @@ def _has_emoji(text):
     return any(ord(c) > 0x2300 for c in text)
 
 
+def _is_emoji(char):
+    return _has_emoji(char) and char not in "⌘▲▼▶★☆✓✕"
+
+
 def merge(lead, helper, rules):
     """The leading words, with unsure ones replaced and empty places filled by the helper."""
     out = []
@@ -89,10 +93,13 @@ def tidy(chars):
     for a, b in zip(ends, ends[1:]):
         word = "".join(c[0] for c in chars[a + 1:b])
         rest = word.replace("l", "")
-        if "l" in word and rest.isupper() and (len(rest) > 1 or word in ("Il", "Vl", "Xl")):
+        formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
+        before = "".join(c[0] for c in chars[:a + 1]).split(" ")
+        second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
+        if "l" in word and rest.isupper() and (len(rest) > 1 or word in ("Vl", "Xl") or second) and not formula:
             out[a + 1:b] = [("I", *c[1:]) if c[0] == "l" else c for c in chars[a + 1:b]]
-    for i in range(1, len(out) - 1):
-        if out[i][0] == "−" and out[i - 1][0].isalnum() and out[i + 1][0].isalnum():
+    for i in range(2, len(out) - 2):
+        if out[i][0] == "−" and all(out[k][0].isdigit() for k in (i - 2, i - 1, i + 1, i + 2)):
             out[i] = ("–", *out[i][1:])
     return out
 
@@ -104,7 +111,7 @@ def split_words(chars):
     words, run = [], []
     for c in [*chars, (" ", 1.0, 1.0, 1.0)]:
         pair = run and (run[-1][0], c[0])
-        if run and (c[0].isspace() or any(_has_emoji(a) and b.isalnum() for a, b in (pair, pair[::-1]))):
+        if run and (c[0].isspace() or any(_is_emoji(a) and b.isalnum() for a, b in (pair, pair[::-1]))):
             words.append(("".join(r[0] for r in run), min(r[1] for r in run), run[0][2], run[-1][3]))
             run = []
         if not c[0].isspace():

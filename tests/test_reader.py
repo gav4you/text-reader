@@ -90,7 +90,9 @@ def test_look_alikes_are_settled_by_their_neighbours():
         return "".join(c[0] for c in tidy([(c, .9, 0, 1) for c in text]))
 
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
-    assert read("Al is Ill, all well −5") == "Al is Ill, all well −5"
+    assert read("World War Il.") == "World War II."
+    for text in ("the opera Il Trovatore", "Al is Ill, all well −5", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs"):
+        assert read(text) == text
 
 
 def test_the_unlisted_pages_hold_no_plain_words():

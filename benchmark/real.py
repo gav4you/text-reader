@@ -23,19 +23,20 @@ import numpy as np
 from training.charset import LATIN
 from training.fonts import package
 
-# Encyclopedia and travel pages: CC BY-SA. US government: public domain. Templates (npm:package/file): MIT.
+# Text of the encyclopedia and travel pages: CC BY-SA. Text by US government offices: public domain. Templates (npm:package@version/file):
+# MIT. The photos and logos on these pages can have other owners, so the pictures are measured on and never passed on.
 PAGES = {
     "dev": ["https://en.wikipedia.org/wiki/Oslo", "https://en.wikipedia.org/wiki/FIFA_World_Cup", "https://en.wikipedia.org/wiki/Main_Page",
-            "https://en.wikivoyage.org/wiki/Lisbon", "https://www.nih.gov/about-nih", "https://www.usa.gov/",
-            "npm:startbootstrap-sb-admin/dist/index.html", "npm:startbootstrap-agency/dist/index.html", "npm:startbootstrap-sb-admin-2/index.html",
-            "npm:startbootstrap-clean-blog/dist/index.html"],
+            "https://en.wikivoyage.org/wiki/Lisbon", "https://www.usa.gov/",
+            "npm:startbootstrap-sb-admin@7.0.7/dist/index.html", "npm:startbootstrap-agency@7.0.12/dist/index.html", "npm:startbootstrap-sb-admin-2@4.1.4/index.html",
+            "npm:startbootstrap-clean-blog@6.0.9/dist/index.html"],
     "test": ["https://en.wikipedia.org/wiki/Python_(programming_language)", "https://en.wikipedia.org/wiki/List_of_tallest_buildings",
              "https://en.wikipedia.org/wiki/Marie_Curie", "https://en.wikivoyage.org/wiki/Kyoto", "https://en.wikivoyage.org/wiki/Main_Page",
              "https://www.nasa.gov/",
              "https://www.weather.gov/", "https://www.nps.gov/yell/index.htm", "https://www.loc.gov/",
-             "npm:startbootstrap-creative/dist/index.html",
-             "npm:startbootstrap-modern-business/dist/index.html", "npm:startbootstrap-landing-page/dist/index.html",
-             "npm:startbootstrap-freelancer/dist/index.html", "npm:material-dashboard/pages/dashboard.html"],
+             "npm:startbootstrap-creative@7.0.7/dist/index.html",
+             "npm:startbootstrap-modern-business@5.0.7/dist/index.html", "npm:startbootstrap-landing-page@6.0.6/dist/index.html",
+             "npm:startbootstrap-freelancer@7.0.7/dist/index.html", "npm:material-dashboard@3.0.9/pages/dashboard.html"],
 }
 SIZES = [(1536, 864), (1280, 800), (1920, 1080), (820, 1100), (390, 844)]
 
@@ -46,6 +47,19 @@ WORDS_JS = r"""() => {
     for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x); if (+s.opacity < 0.6 || s.visibility === 'hidden') return false; }
     const s = getComputedStyle(e); return !/, 0\)$/.test(s.color) && s.webkitTextFillColor !== 'rgba(0, 0, 0, 0)';
   };
+  // The part of the window in which an element's text shows, or nothing if part of it is cut to a shape.
+  const window_of = e => {
+    let [a, b, c, d] = [0, 0, innerWidth, innerHeight];
+    for (let x = e; x && x !== document.body; x = x.parentElement) {
+      const s = getComputedStyle(x), r = x.getBoundingClientRect();
+      if (s.clipPath !== 'none' || (s.clip !== 'auto' && s.position === 'absolute')) return null;
+      if (s.overflow !== 'visible' && s.display !== 'inline') [a, b, c, d] = [Math.max(a, r.left), Math.max(b, r.top), Math.min(c, r.right), Math.min(d, r.bottom)];
+    }
+    return [a, b, c, d];
+  };
+  // Text drawn by the style sheet, like the brackets of [edit], is not in the page's own text.
+  const drawn = e => { for (let x = e, k = 0; x && k < 3; x = x.parentElement, k++) for (const p of ['::before', '::after']) {
+    const c = getComputedStyle(x, p).content; if (/^"[^"]*[!-~][^"]*"$/.test(c)) return true; } return false; };
   const cased = (t, s) => s === 'uppercase' ? t.toUpperCase() : s === 'lowercase' ? t.toLowerCase()
     : s === 'capitalize' ? t.replace(/^([^\p{L}]*)(\p{L})/u, (m, a, b) => a + b.toUpperCase()) : t;
   for (let n; (n = walk.nextNode());) {
@@ -53,7 +67,8 @@ WORDS_JS = r"""() => {
     if (['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEXTAREA', 'OPTION'].includes(e.tagName)) continue;
     if (/^\s/.test(text)) broken = true;
     if (!text.trim()) { broken = broken || text.length > 0; continue; }
-    const style = getComputedStyle(e), ok = shown(e);
+    const style = getComputedStyle(e), pane = window_of(e);
+    const ok = shown(e) && pane && !drawn(e) && !/small-caps/.test(style.fontVariantCaps);
     const photo = (() => { for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x);
       if (/url\(/.test(s.backgroundImage) && x.getBoundingClientRect().height > 60) return true;
       if (!/, 0\)$/.test(s.backgroundColor) && s.backgroundColor !== 'transparent') return false; } return false; })();
@@ -64,7 +79,8 @@ WORDS_JS = r"""() => {
       const tops = all.map(b => b.top), one = b.height < 2.2 * parseFloat(style.fontSize) && all.length > 0 && Math.max(...tops) - Math.min(...tops) < 5;
       const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
       const ends = [b.left + 1, b.right - 1].every(x => { const t = document.elementFromPoint(x, (b.top + b.bottom) / 2); return t && (t === e || e.contains(t) || t.contains(e)); });
-      const inside = b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
+      const inside = pane && b.left >= pane[0] - 1 && b.top >= pane[1] - 3 && b.right <= pane[2] + 1 && b.bottom <= pane[3] + 3
+        && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;
       pieces.push({text: cased(m[0], style.textTransform), box: [b.left, b.top, b.right, b.bottom], size: parseFloat(style.fontSize),
                    seen: ok && one && inside && ends && !!at, joined: first && !broken, kind: photo ? 'photo' : 'plain'});
       first = false;
@@ -89,9 +105,10 @@ def address(page, folder):
     if not page.startswith("npm:"):
         return page
     name, file = page[4:].split("/", 1)
+    name, version = name.split("@")
     root = Path(folder) / name
     if not root.exists():
-        files, _, licence = package(name)
+        files, _, licence = package(name, version)
         assert licence == "MIT", (name, licence)
         for k, v in files.items():
             target = (root / k).resolve()
@@ -111,8 +128,13 @@ def draw(job):
                                     proxy={"server": proxy} if proxy else None)
         for i, page in pages:
             width, height = SIZES[i % len(SIZES)]
-            tab = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+            template = page.startswith("npm:")           # nothing in it is run, and it gets nothing from the network
+            tab = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce", java_script_enabled=not template)
+            if template:
+                tab.route("**/*", lambda r: r.continue_() if r.request.url.startswith("file:") else r.abort())
             try:
+                if not template:
+                    tab.wait_for_timeout(5000)           # sites turn away a visitor in a hurry
                 answer = tab.goto(address(page, folder), wait_until="load", timeout=45000)
                 if answer and answer.status >= 400:      # an error page, which may also show this computer's address
                     raise RuntimeError(f"answered {answer.status}")
@@ -137,7 +159,7 @@ def main():
     p.add_argument("--group", choices=list(PAGES), default="dev")
     p.add_argument("--views", type=int, default=2, help="pictures of each page, at different heights")
     p.add_argument("--out", type=Path)
-    p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--workers", type=int, default=1)
     a = p.parse_args()
     out = a.out or Path("work/bench") / f"real-{a.group}.pkl"
     todo = list(enumerate(PAGES[a.group]))

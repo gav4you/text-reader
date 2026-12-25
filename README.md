@@ -69,8 +69,11 @@ What the table does not show:
   were never tried.
 - **18 of the 1,306 emojis** had no drawing to learn from in the part that
   checks names, so for those the reader's first guess stands.
-- **The pages are made up.** They are drawn by a browser, like the training
-  lines, so real pictures can be harder.
+- **The pages are made up,** and on real ones it does less well. On 18 practice
+  pictures of real web pages (4,039 words) it reads 98.6% when clean, a little
+  worse than PP-OCRv6's 99.0%, and 98.0% against 97.8% when blurred. Its main
+  fault there is reading straight quotes as curly ones, which its training text
+  hardly held. `python -m benchmark.real` draws such pages.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -89,6 +92,10 @@ Three small networks and a word list, all run on the processor:
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
+
+Two look-alike pairs are settled by their neighbours: a small l among capitals
+is read as I ("VIl", "FlFA"), except in formulae such as "HCl", and a minus
+between two years as a dash.
 
 On 60 practice pages the word list cut the missed blurred words from 177 to 126
 of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word
