@@ -27,6 +27,7 @@ GAP = 7                     # columns without ink, in a strip 48 high, that part
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
+CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
@@ -162,7 +163,8 @@ def merge(lead, helper, rules, listed=lambda text: None):
 
 
 def tidy(chars):
-    """Settles look-alikes by the characters around them: l and I in "VIl", − and – in "1954−1978", # and $ in "#1,234.50"."""
+    """Settles look-alikes by the characters around them: l and I in "VIl", − and – in "1954−1978", # and $ in "#1,234.50".
+    Puts back the colon that a blur took out of "9:42 PM"."""
     chars = [c for c, after in zip(chars, [*chars[1:], (" ",)]) if (c[0], after[0]) != (".", "…")]     # the "…" already holds that dot
     out = list(chars)
     ends = [-1, *(i for i, c in enumerate(chars) if not (c[0].isascii() and c[0].isalpha())), len(chars)]
@@ -191,6 +193,12 @@ def tidy(chars):
             out[cents] = (".", *out[cents][1:])
     for m in SECONDS.finditer("".join(c[0][0] for c in out)):
         out[m.start(1)] = ('"', *out[m.start(1)][1:])
+    for m in reversed(list(CLOCK.finditer("".join(c[0][0] for c in out)))):        # "942 PM" and an unsure "9.42 PM"
+        i = m.end() - 2
+        if not m[1]:
+            out.insert(i, (":", min(out[i - 1][1], out[i][1]), out[i - 1][3], out[i][2], *out[i][4:]))
+        elif out[i - 1][1] < UNSURE:
+            out[i - 1] = (":", *out[i - 1][1:])
     return out
 
 
