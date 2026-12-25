@@ -16,12 +16,12 @@ REVISION = "fe049fb103f57443fe8840c54ed06b702f3c1de5"
 FILES = ("config.json", "preprocessor_config.json", "model.safetensors")
 
 
-def fetch(folder):
+def fetch(folder, donor=DONOR, revision=REVISION, files=FILES):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    for name in FILES:
+    for name in files:
         if not (folder / name).exists():
-            urllib.request.urlretrieve(DONOR.format(rev=REVISION, name=name), folder / name)
+            urllib.request.urlretrieve(donor.format(rev=revision, name=name), folder / name)
     return folder
 
 

@@ -23,8 +23,9 @@ ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 class Text:
     """Random lines in the styles found on screens."""
 
-    def __init__(self, words, charset, seed=0, emoji=""):
-        self.emoji = emoji
+    def __init__(self, words, charset, seed=0, emoji="", share=0.35):
+        """`share`: how many lines hold an emoji among words. Nearly half as many again hold only emojis."""
+        self.emoji, self.share = emoji, share
         self.words = words
         self.common = [w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 <= len(w) <= 9]
         self.accented = [c for c in charset if c.isalpha() and not c.isascii()]
@@ -70,7 +71,7 @@ class Text:
     def line(self):
         r = self.rng
         kind = r.random()
-        if self.emoji and kind > 0.85:
+        if self.emoji and kind > 1 - 0.43 * self.share:
             return " ".join(r.choice(self.emoji) for _ in range(r.randint(1, 5)))
         if kind < 0.12:
             return self.number()
@@ -92,7 +93,7 @@ class Text:
                 parts[i - 1] += r.choice([":", ",", ";", "."])
             else:
                 parts.insert(i, r.choice(["·", "•", "|", "–", "—", "-", "&", "/", "→", "›", "+", "="]))
-        if self.emoji and r.random() < 0.35:
+        if self.emoji and r.random() < self.share:
             some = "".join(r.choice(self.emoji) for _ in range(r.choice([1, 1, 1, 2, 3])))
             parts.insert(r.choice([0, 0, len(parts), r.randrange(len(parts) + 1)]), some)
         text = " ".join(parts)

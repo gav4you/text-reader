@@ -37,7 +37,9 @@ class Recognizer:
         self.batch_size = batch_size
 
     def __call__(self, crops):
-        """For each crop: its characters as (text, confidence, x0, x1), x as a share of the width."""
+        """For each crop: its characters as (text, confidence, x0, x1, probs), x as a share of the width.
+
+        `probs` holds the highest chance each class reached while the character was read."""
         strips = [strip(c) for c in crops]
         order = sorted(range(len(strips)), key=lambda i: strips[i].shape[1])
         out = [None] * len(strips)
@@ -47,6 +49,6 @@ class Recognizer:
             for j, p in zip(part, probs):
                 width = strips[j].shape[1]
                 steps = -(-width // STEP)
-                out[j] = [(ch, c, a * STEP / width, min(1.0, (b + 1) * STEP / width))
+                out[j] = [(ch, c, a * STEP / width, min(1.0, (b + 1) * STEP / width), p[a:b + 1].max(0))
                           for ch, c, a, b in decode(np.asarray(p[:steps]), self.charset)]
         return out

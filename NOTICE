@@ -8,6 +8,12 @@ Changes: the output layer was cut to this project's characters, rows for new
 characters were added, and all weights were trained further on drawn lines.
 The derived model is textreader/models/latin.onnx.
 
+It also includes a model derived from PP-OCRv6_small_det
+(https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det),
+Copyright (c) PaddlePaddle Authors, licensed under the Apache License 2.0.
+Changes: all weights were trained further on drawn pages so that it marks
+emojis as well as text. The derived model is textreader/models/finder.onnx.
+
 It uses, without including them: RapidOCR (Apache-2.0), which carries the
 PP-OCRv6 small line finder (Apache-2.0); ONNX Runtime (MIT); and Tesseract
 (Apache-2.0).

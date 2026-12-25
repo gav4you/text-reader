@@ -13,10 +13,10 @@ from .fonts import package
 STYLES = ("fluent-emoji-flat", "fluent-emoji", "noto-v1", "fxemoji", "emojione")
 
 
-def load():
+def load(styles=STYLES):
     """{style: {emoji: data URL}}"""
     names, out = {}, {}
-    for style in STYLES:
+    for style in styles:
         files, _, _ = package(f"@iconify-json/{style}")
         icons = json.loads(files["icons.json"])
         if not names:

@@ -200,6 +200,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--group", choices=["dev", "test"], default="dev")
     p.add_argument("--count", type=int, default=20)
+    p.add_argument("--first", type=int, default=0, help="number of the first page, for pages nobody has seen yet")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--out", type=Path)
     p.add_argument("--workers", type=int, default=3)
@@ -209,7 +210,7 @@ def main():
     files, version, licence = package("twemoji-colr-font")                    # training uses Noto Color Emoji
     font = next(v for k, v in files.items() if k.endswith(".woff2"))
     emoji = f'@font-face{{font-family:"Test Emoji";src:url(data:font/woff2;base64,{base64.b64encode(font).decode()})}}'
-    jobs = [(range(i, a.count, a.workers), a.group, a.fonts, icons, emoji) for i in range(a.workers)]
+    jobs = [(range(a.first + i, a.first + a.count, a.workers), a.group, a.fonts, icons, emoji) for i in range(a.workers)]
     with ProcessPoolExecutor(a.workers) as pool:
         pages = sorted((x for part in pool.map(draw, jobs) for x in part), key=lambda x: x["name"])
     out.parent.mkdir(parents=True, exist_ok=True)

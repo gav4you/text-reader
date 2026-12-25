@@ -2,4 +2,4 @@
 from .reader import TextReader, Word
 
 __all__ = ["TextReader", "Word"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

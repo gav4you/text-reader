@@ -4,8 +4,8 @@ Reads the words in screenshots and page designs, and says where each one is.
 It starts from open-source readers and is trained further on lines drawn for
 the purpose, so it can keep learning: new fonts, new symbols, new languages.
 
-It reads English and other Latin-letter text, numbers, symbols and, so far
-weakly, emojis. It does not read Hebrew or other scripts yet.
+It reads English and other Latin-letter text, numbers, symbols and most
+emojis. It does not read Hebrew or other scripts yet.
 
 ## Use it
 
@@ -31,51 +31,73 @@ A picture is read at its own size and at double size, and the two are joined.
 
 ## How well it reads
 
-Scored once, on 20 made-up pages whose fonts, words, icons, photos and emoji
+Scored once, on 40 made-up pages whose fonts, words, icons, photos and emoji
 drawings were kept out of training and out of every choice made along the way.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor
 JPEG. A word counts only if every character is right.
 
-| Picture | Reader | Words right | Words on photos | Emojis | Icons misread as words | Seconds a page |
-|---|---|---|---|---|---|---|
-| clean | **this reader** | 99.9% | 99.5% | 33.9% | 6 of 904 | 20 |
-| clean | this reader, one size | 99.9% | 99.5% | 36.5% | 8 of 904 | 6 |
-| clean | PP-OCRv6 small | 97.7% | 98.6% | 0.5% | 170 of 904 | 7 |
-| clean | PP-OCRv6 at two sizes + Tesseract | 98.6% | 100% | 0.5% | 92 of 904 | 26 |
-| clean | Tesseract | 96.4% | 75.8% | 0% | 338 of 904 | 2 |
-| blurred | **this reader** | 96.3% | 92.9% | 24.3% | 8 of 904 | 19 |
-| blurred | this reader, one size | 96.1% | 92.9% | 23.3% | 8 of 904 | 6 |
-| blurred | PP-OCRv6 small | 92.3% | 94.2% | 0% | 110 of 904 | 7 |
-| blurred | PP-OCRv6 at two sizes + Tesseract | 92.0% | 92.0% | 0% | 92 of 904 | 24 |
-| blurred | Tesseract | 74.2% | 36.3% | 0% | 326 of 904 | 2 |
+| Picture | Reader | Words right | Words on photos | Emojis | Wrong or extra words | Icons misread as words | Seconds a page |
+|---|---|---|---|---|---|---|---|
+| clean | **this reader** | 99.9% | 99.9% | 65.6% | 187 | 10 of 1484 | 17 |
+| clean | this reader, one size | 99.8% | 99.3% | 67.5% | 172 | 10 of 1484 | 5 |
+| clean | its first version | 99.9% | 99.8% | 35.7% | 238 | 16 of 1484 | 15 |
+| clean | PP-OCRv6 small | 96.1% | 98.6% | 0% | 488 | 222 of 1484 | 6 |
+| clean | PP-OCRv6 at two sizes + Tesseract | 97.2% | 98.6% | 0% | 381 | 110 of 1484 | 21 |
+| clean | Tesseract | 94.4% | 60.4% | 0% | 2012 | 512 of 1484 | 2 |
+| blurred | **this reader** | 97.7% | 94.1% | 50.9% | 335 | 8 of 1484 | 15 |
+| blurred | this reader, one size | 97.4% | 93.2% | 49.2% | 355 | 10 of 1484 | 5 |
+| blurred | its first version | 97.0% | 92.7% | 25.3% | 359 | 6 of 1484 | 15 |
+| blurred | PP-OCRv6 small | 92.0% | 92.4% | 0% | 592 | 184 of 1484 | 6 |
+| blurred | PP-OCRv6 at two sizes + Tesseract | 91.8% | 91.1% | 0% | 500 | 116 of 1484 | 19 |
+| blurred | Tesseract | 79.3% | 29.8% | 0% | 2520 | 422 of 1484 | 2 |
 
-There are 3,254 plain words, 364 on photos and 189 with an emoji. Times are on
+There are 6,030 plain words, 1,176 on photos and 585 with an emoji. Times are on
 one processor core. Every number is in `benchmark/results/test.json`.
 
 What the table does not show:
 
-- **On ordinary clean text there is little to win.** PP-OCRv6 missed 76 plain
-  words, but 53 of them share a line with an emoji and about ten are short
-  numbers it turned upside down. The real gains are blurred text, icons taken
-  for words, and lines with emojis.
-- **Emojis are weak.** About two in three are missed or named wrongly, mostly
-  because the line finder, which is not trained here, does not see them.
-- **Words on blurred photos** are no better than PP-OCRv6's.
+- **On ordinary clean text there is little to win.** Most of the clean words
+  PP-OCRv6 misses share a line with an emoji, and some are short numbers it
+  turns upside down. The real gains are blurred text, icons taken for words,
+  and lines with emojis.
+- **One emoji in three is still missed or misnamed,** and half when blurred.
+  Nearly all are found now. The trouble is naming one in a drawing style the
+  reader never saw: the namer gets 99% right on the drawings it was trained on. The
+  test uses Twemoji, which it has not seen, so pages with Google's or
+  Microsoft's emojis should do better, though that was not measured. Apple's
+  were never tried.
+- **18 of the 1,306 emojis** had no drawing to learn from in the part that
+  checks names, so for those the reader's first guess stands.
 - **The pages are made up.** They are drawn by a browser, like the training
   lines, so real pictures can be harder.
-- **Tesseract corrected nothing** as a helper, so it is off by default. It may
+- **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
+
+## How it works
+
+Three small networks, all run on the processor:
+
+1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
+   size and leads, because it is best at ordinary text. A copy trained to
+   notice emojis does it at the picture's own size and fills in.
+2. **The recogniser** reads each line, letters and emojis alike.
+3. **The namer** has a second look at each emoji, in colour. It says which one
+   it is, or that it is an icon and should be left unread.
 
 ## Train it
 
 You need Chromium and Debian's `wamerican` word list. No graphics card is
-needed: the model here took three rounds, about three hours in all, on four
-processor cores.
+needed: everything here was trained on four processor cores.
 
 ```
 pip install -e .[train]
 playwright install chromium                                   # or set CHROMIUM to one you have
 python -m training.fonts                                      # downloads the fonts
+```
+
+The recogniser, about four hours over four rounds:
+
+```
 python -m training.lines --pages 480 --seed 1                 # draws lines into work/train
 python -m training.lines --pages 12 --seed 900 --group dev --out work/dev
 python -m training.train --minutes 60                         # downloads the starting model, writes work/model.pt
@@ -83,16 +105,29 @@ python -m training.export work/model.pt                       # writes the model
 ```
 
 `--start work/model.pt` goes on from an earlier round. `training.blend`
-averages a trained model with its donor, which can win back something the
-training lost. Watch the memory: on Linux, running the training with jemalloc
+averages a trained model with its donor or with an earlier round, which can win
+back something the training lost; the model here is the average of the last two
+rounds. Watch the memory: on Linux, running the training with jemalloc
 (`LD_PRELOAD=libjemalloc.so.2`) keeps it near 3 GB.
 
-Then compare it. Make choices on the `dev` pages only, and keep the `test`
-pages for one final score:
+The line finder and the namer, about an hour each:
+
+```
+python -m training.lines --whole --pages 200 --out work/pages
+python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pages-dev
+python -m training.finder train --minutes 60 && python -m training.finder export
+
+python -m training.namer draw
+python -m training.namer train --minutes 80 && python -m training.namer export
+```
+
+Then compare. Make choices on the `dev` pages only, and draw new `test` pages
+with `--first` for one final score, because pages 0 to 59 have been used:
 
 ```
 python -m benchmark.pages --group dev
 python -m benchmark.run work/bench/dev.pkl --readers ours tesseract ppocr merged
+python -m benchmark.pages --group test --first 60 --count 40
 ```
 
 ## Add a language

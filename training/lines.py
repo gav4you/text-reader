@@ -10,6 +10,7 @@ reader to stay silent on icons.
 import argparse
 import base64
 import html
+import json
 import os
 import pickle
 import random
@@ -88,7 +89,8 @@ def texture(rng, w=640, h=360):
     return "data:image/jpeg;base64," + base64.b64encode(data).decode()
 
 
-def page(rng, text, fonts, icons, art, count=130):
+def page(rng, text, fonts, icons, art, lone=0.10, count=130):
+    """The page, its height and the true text of every marked place: "" for a lone icon, None for one beside words."""
     rows, truth, y = [], [], 4
     photos = [texture(rng), texture(rng), snapshot(rng), snapshot(rng), snapshot(rng)]
     cols = 3
@@ -111,7 +113,7 @@ def page(rng, text, fonts, icons, art, count=130):
         if rng.random() < 0.03:                           # a bare piece of the background
             body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * rng.randint(1, 8)}px;height:{size}px"></span>'
             truth.append("")
-        elif rng.random() < 0.10:
+        elif rng.random() < lone:
             icon = rng.choice(icons)
             body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * 1.3:.0f}px;height:{size * 1.3:.0f}px;color:{css(ink)}">{icon}</span>'
             truth.append("")
@@ -121,20 +123,30 @@ def page(rng, text, fonts, icons, art, count=130):
             spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
             label = line
             shown = html.escape(line)
-            style = rng.choice([None, *art])
-            if style:
-                shown = "".join(f'<img src="{art[style][c]}" style="height:1.15em;vertical-align:-0.2em;margin:0 .04em">' if c in art[style] else c
-                                for c in shown)
             if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
                 head, tail = shown.split(" ", 1)
                 shown = f"<b>{head}</b> {tail}"
+            style = rng.choice([None, *art])
+            if style:
+                # Each line bends its emojis a little, so the shape is learned and not one exact drawing.
+                look = (f"filter:saturate({rng.uniform(0.7, 1.5):.2f}) brightness({rng.uniform(0.85, 1.15):.2f}) contrast({rng.uniform(0.8, 1.3):.2f});"
+                        f"transform:rotate({rng.uniform(-6, 6):.1f}deg) scale({rng.uniform(0.88, 1.08):.2f},{rng.uniform(0.88, 1.08):.2f});"
+                        if rng.random() < 0.6 else "")
+                shown = "".join(f'<img src="{art[style][c]}" style="height:1.15em;vertical-align:-0.2em;margin:0 .04em;{look}">' if c in art[style] else c
+                                for c in shown)
             body = (f'<span class="t" style="font:{rng.choice(["", "", "", "italic "])}{rng.choice(face["weights"])} '
                     f'{size}px \'{face["family"]}\',\'Noto Color Emoji\',sans-serif;letter-spacing:{spacing:.2f}px;color:{css(ink)}">{shown}</span>')
             if rng.random() < 0.12:                       # an icon beside the words is not a letter
-                icon = (f'<span style="flex:none;width:{size}px;height:{size}px;color:{css(ink)};'
+                icon = (f'<span class="t" data-icon="2" style="flex:none;width:{size}px;height:{size}px;color:{css(ink)};'
                         f'margin:0 {rng.uniform(0.2, 0.6) * size:.0f}px">{rng.choice(icons)}</span>')
-                body = icon + body if rng.random() < 0.7 else body + icon
-            truth.append(label)
+                if rng.random() < 0.7:
+                    body = icon + body
+                    truth += [None, label]
+                else:
+                    body += icon
+                    truth += [label, None]
+            else:
+                truth.append(label)
         rows.append(f'<div style="position:absolute;left:{col * 640}px;top:{ys[col]}px;width:620px;height:{height}px;'
                     f'background:{paint};padding-left:14px;box-sizing:border-box;white-space:nowrap;overflow:hidden;'
                     f'display:flex;align-items:center">{body}</div>')
@@ -146,11 +158,12 @@ def page(rng, text, fonts, icons, art, count=130):
 
 
 def draw(job):
-    seed, pages, group, folder, icons, art = job
+    """Lines cut from drawn pages, or with `whole` the pages themselves with the place of every line."""
+    seed, pages, group, folder, icons, art, whole, share, lone = job
     from playwright.sync_api import sync_playwright
     rng = random.Random(seed)
     fonts = load(folder, group)
-    text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJI)
+    text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJI, share)
     out = []
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
@@ -159,15 +172,21 @@ def draw(job):
             view = browser.new_page(viewport={"width": 1920, "height": 1000}, device_scale_factor=scale)
             for _ in range(part):
                 some = rng.sample(fonts, min(8, len(fonts)))
-                body, truth, height = page(rng, text, some, icons, art)
+                body, truth, height = page(rng, text, some, icons, art, lone)
                 view.set_viewport_size({"width": 1920, "height": height + 10})
                 view.set_content(f"<style>{face_css(folder, some)}body{{margin:0;background:#fff}}svg{{width:100%;height:100%}}</style>{body}")
                 view.evaluate("Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]).then(() => true)")
                 shot = cv2.imdecode(np.frombuffer(view.screenshot(), np.uint8), 1)[:, :, ::-1]
+                if whole:
+                    ok, data = cv2.imencode(".png", shot[:, :, ::-1])
+                    rows = [(tuple(v * scale for v in (max(b[0], b[4]), max(b[1], b[5]), min(b[2], b[6]), min(b[3], b[7]))), label)
+                            for label, b in zip(truth, view.evaluate(BOXES))]
+                    out.append((data.tobytes(), rows))
+                    continue
                 for label, b in zip(truth, view.evaluate(BOXES)):
                     x0, y0, x1, y1, px0, py0, px1, py1 = (v * scale for v in b)
-                    if x1 > px1 - 2 or x1 - x0 < 2:
-                        continue                      # cut off or empty
+                    if label is None or x1 > px1 - 2 or x1 - x0 < 2:
+                        continue                      # an icon beside words, cut off, or empty
                     h = y1 - y0
                     if y0 < py0 - 0.15 * h or y1 > py1 + 0.15 * h:
                         continue                      # part of the letters is cut away
@@ -183,7 +202,7 @@ def draw(job):
 
 
 # Icons that show letters, digits or a mark we do want read are left out.
-LETTERED = re.compile(r"letter|number|brand|type|abc|123|sql|png|svg|gif|ico\b|css|html|http|json|xml|pdf|txt|doc|csv|zip|jpg|"
+LETTERED = re.compile(r"letter|number|numeric|roman|brand|type|abc|123|sql|png|svg|gif|ico\b|css|html|http|json|xml|pdf|txt|doc|csv|zip|jpg|"
                       r"bmp|hours|alpha|math|currency|3d|2fa|badge|copyright|registered|trademark|time-duration|rewind|forward|"
                       r"multiplier|wash|binary|rating|case|dollar|euro|pound|yen|bitcoin|coin|cent|text|heading|\b[a-z]\b|\d|"
                       r"arrow|chevron|caret|triangle|plus|minus|check|cross|equal|percent|hash|asterisk|star|circle-|square-|"
@@ -199,6 +218,20 @@ def icon_set(name, keep):
     return [files[k].decode() for k in found]
 
 
+def icon_sets():
+    """Icons to stay silent on: Lucide (ISC), Phosphor and Bootstrap (MIT) and Material Design Icons (Apache-2.0).
+    The benchmark uses another set."""
+    out = icon_set("lucide-static", "icons/")
+    for name in ("ph", "bi", "mdi"):
+        files, _, _ = package(f"@iconify-json/{name}")
+        d = json.loads(files["icons.json"])
+        for k, v in d["icons"].items():
+            if not LETTERED.search(k) and not v.get("hidden"):
+                w, h = v.get("width", d.get("width", 16)), v.get("height", d.get("height", 16))
+                out.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">{v["body"]}</svg>')
+    return out
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--pages", type=int, default=300)
@@ -207,19 +240,22 @@ def main():
     p.add_argument("--out", type=Path, default=Path("work/train"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--emoji", type=float, default=0.35, help="the share of lines with an emoji among the words")
+    p.add_argument("--icons", type=float, default=0.10, help="the share of lone icons, which are to be left unread")
+    p.add_argument("--whole", action="store_true", help="save whole pages, to train the line finder")
     a = p.parse_args()
     t0 = time.time()
-    icons = icon_set("lucide-static", "icons/")        # ISC licence; the benchmark uses another set
+    icons = icon_sets()
     art = emoji_art.load()
     a.out.mkdir(parents=True, exist_ok=True)
     share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
-    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art) for i, n in enumerate(share)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons) for i, n in enumerate(share)]
     total = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, rows in enumerate(pool.map(draw, jobs)):
             (a.out / f"{a.seed}-{i}.pkl").write_bytes(pickle.dumps(rows))
             total += len(rows)
-    print(f"{total} lines in {time.time() - t0:.0f}s")
+    print(f"{total} {'pages' if a.whole else 'lines'} in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

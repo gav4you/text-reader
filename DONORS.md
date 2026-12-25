@@ -7,10 +7,13 @@ Checked 24 December 2026.
 | Donor | What it gives | Licence | In this repository? |
 |---|---|---|---|
 | [PP-OCRv6 small, recogniser](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_safetensors) | The starting network and weights for our model | Apache-2.0 (code and weights) | Yes, changed: `textreader/models/latin.onnx` |
-| [PP-OCRv6 small, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det) | Finds the lines of text | Apache-2.0 | No, installed with RapidOCR |
+| [PP-OCRv6 small, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det) | Finds the lines of text. We use it as it comes, and a copy trained further to notice emojis | Apache-2.0 (code and weights) | The trained copy, yes: `textreader/models/finder.onnx`. The original comes with RapidOCR |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) | Runs the line finder | Apache-2.0 | No, a dependency |
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) | Optional second opinion; reads 100+ languages | Apache-2.0 (code and models) | No, installed separately |
 | [Transformers](https://github.com/huggingface/transformers) | The donor network in PyTorch, for training | Apache-2.0 | No, training only |
+
+The network that takes a second look at emojis (`textreader/models/emoji.onnx`)
+has no donor. It was trained here from nothing, on the emoji drawings below.
 
 Used only to draw training and test pictures, never included here:
 
@@ -19,11 +22,13 @@ Used only to draw training and test pictures, never included here:
 | 59 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and Ubuntu (UFL-1.0) |
 | Noto Color Emoji | Training | OFL-1.1 |
 | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), flat and 3D | Training | MIT |
-| Noto Emoji v1 | Training | Apache-2.0 |
+| Noto Emoji, first and current drawings (the current ones from [Iconify](https://www.npmjs.com/package/@iconify-json/noto)) | Training | Apache-2.0 |
 | [FxEmoji](https://github.com/mozilla/fxemoji) | Training | Apache-2.0 |
 | [EmojiOne 2](https://github.com/joypixels/emojione) | Training | CC-BY-4.0 |
 | [Twemoji font](https://www.npmjs.com/package/twemoji-colr-font) | Testing | OFL-1.1 as published; the drawings are CC-BY-4.0 |
 | [Lucide icons](https://lucide.dev) | Training | ISC |
+| [Phosphor](https://phosphoricons.com) and [Bootstrap](https://icons.getbootstrap.com) icons | Training | MIT |
+| [Material Design Icons](https://pictogrammers.com/library/mdi/) | Training | Apache-2.0 |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
 | Sample photos in scikit-image and scikit-learn | Both, no photo shared | Each has its own open licence, listed in those packages |
