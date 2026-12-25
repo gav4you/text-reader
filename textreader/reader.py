@@ -82,6 +82,21 @@ def merge(lead, helper, rules):
     return out
 
 
+def tidy(chars):
+    """Settles two pairs that look the same by the characters around them: l and I in "VIl", − and – in "1954−1978"."""
+    out = list(chars)
+    ends = [-1, *(i for i, c in enumerate(chars) if not (c[0].isascii() and c[0].isalpha())), len(chars)]
+    for a, b in zip(ends, ends[1:]):
+        word = "".join(c[0] for c in chars[a + 1:b])
+        rest = word.replace("l", "")
+        if "l" in word and rest.isupper() and (len(rest) > 1 or word in ("Il", "Vl", "Xl")):
+            out[a + 1:b] = [("I", *c[1:]) if c[0] == "l" else c for c in chars[a + 1:b]]
+    for i in range(1, len(out) - 1):
+        if out[i][0] == "−" and out[i - 1][0].isalnum() and out[i + 1][0].isalnum():
+            out[i] = ("–", *out[i][1:])
+    return out
+
+
 def split_words(chars):
     """Characters grouped at spaces: (text, confidence, x0, x1). Confidence is the weakest letter's.
 
@@ -139,6 +154,7 @@ class TextReader:
         words = []
         for crop, back, (chars, grid) in zip(crops, backs, self.recognize(crops)):
             h, w = crop.shape[:2]
+            chars = tidy(chars)
             if self.spell:
                 chars = self.spell(chars, grid)
             if self.name:

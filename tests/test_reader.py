@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, merge, split_words
+from textreader.reader import Rules, merge, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -83,6 +83,14 @@ def test_two_opinions_on_an_emoji():
 def test_an_emoji_beside_a_number_is_a_word_of_its_own():
     chars = [("🎵", .9, 0, .2), ("4", .9, .2, .4), (".", .9, .4, .5), ("0", .8, .5, .7), (" ", 1, .7, .8), ("a", .9, .8, 1)]
     assert [w[0] for w in split_words(chars)] == ["🎵", "4.0", "a"]
+
+
+def test_look_alikes_are_settled_by_their_neighbours():
+    def read(text):
+        return "".join(c[0] for c in tidy([(c, .9, 0, 1) for c in text]))
+
+    assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
+    assert read("Al is Ill, all well −5") == "Al is Ill, all well −5"
 
 
 def test_the_unlisted_pages_hold_no_plain_words():

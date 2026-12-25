@@ -5,7 +5,8 @@ _EMOJI = set(EMOJI)
 
 
 def clean(text):
-    return text.replace("\ufe0f", "").replace("\ufe0e", "").strip()
+    """Without what can't be seen: which kind of emoji sign it is, and whether "..." is one character or three."""
+    return text.replace("\ufe0f", "").replace("\ufe0e", "").replace("…", "...").strip()
 
 
 def centre_in(a, b, pad=2):
