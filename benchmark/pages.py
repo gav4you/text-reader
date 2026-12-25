@@ -4,7 +4,11 @@ Fonts, words, icons and emoji drawings here are never used in training. The
 true words and boxes come from the page itself. Photos are the sample photos
 that ship with scikit-image and scikit-learn.
 
-    python -m benchmark.pages --group test --count 24 --out work/bench/test
+    python -m benchmark.pages --group test --count 24 --out work/bench/test.pkl
+
+With `--words unlisted` the pages hold no plain dictionary words, only what a
+word list doesn't know and could spoil: names, invented words, "we'll",
+"sign-up", "PayBridge", "API" and addresses.
 """
 import argparse
 import base64
@@ -29,9 +33,14 @@ WORDS_JS = r"""() => {
   for (let n; (n = walk.nextNode());) {
     const e = n.parentElement;
     if (['STYLE', 'SCRIPT'].includes(e.tagName)) continue;
-    for (const m of n.textContent.matchAll(/\S+/g)) {
-      const r = document.createRange();
-      r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+    const span = (at, end) => { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, end); return r; };
+    const found = [...n.textContent.matchAll(/\S+/g)].flatMap(m => {      // a word broken at a hyphen is two words
+      const tops = [...span(m.index, m.index + m[0].length).getClientRects()].map(b => b.top);
+      return Math.max(...tops) - Math.min(...tops) < 5 ? [m]
+        : [...m[0].matchAll(/[^-]*-|[^-]+$/g)].map(k => Object.assign([k[0]], {index: m.index + k.index}));
+    });
+    for (const m of found) {
+      const r = span(m.index, m.index + m[0].length);
       const b = r.getBoundingClientRect(), box = e.closest('[data-clip]')?.getBoundingClientRect();
       if (b.width < 1 || b.right > innerWidth || b.bottom > innerHeight) continue;
       if (box && (b.right > box.right + 1 || b.bottom > box.bottom + 1)) continue;
@@ -61,11 +70,37 @@ def photo(name):
     return "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", img)[1]).decode()
 
 
+def capital(word):
+    """"word" as "Word". What has capitals or marks of its own stays as it is."""
+    return word.capitalize() if word.isalpha() and word.islower() else word
+
+
+def unlisted(words, seed=0, count=6000):
+    """Made from held-out `words`, but none of it a plain word."""
+    r = random.Random(seed)
+    plain = sorted({w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 < len(w) < 8})
+    names = sorted({w for w in words if w.isascii() and w.isalpha() and w.istitle() and 2 < len(w) < 11 and w.lower() not in set(plain)})
+    starts, vowels, ends = "b br ch d dr f fl g gr k kl l m n p pr r s sh st t tr v w z".split(), "a e i o u ai ea oo io".split(), ["", "", *"nrlxmst", "ck"]
+    short = ("I'll we'll he'll she'll they'll you'll I'd we'd he'd she'd it's let's what's who's that's we're you're they're "
+             "isn't don't won't can't aren't didn't doesn't hasn't wasn't I've we've you've").split()
+
+    def one():
+        a, b = r.choice(plain), r.choice(plain)
+        return r.choice([
+            lambda: r.choice(names), lambda: r.choice(names), lambda: r.choice(names),
+            lambda: "".join(r.choice(starts) + r.choice(vowels) + r.choice(ends) for _ in range(r.choice([1, 2, 2, 3]))).capitalize(),
+            lambda: r.choice(short), lambda: f"{a}-{b}", lambda: a.capitalize() + b.capitalize(), lambda: r.choice("ie") + a.capitalize(),
+            lambda: "".join(r.choice("ABCDEFGHIKLMNOPRSTUVW") for _ in range(r.choice([2, 3, 3, 4]))),
+            lambda: r.choice([f"{a}.com", f"{a}@{b}.org", f"@{a}{b}"]),
+        ])()
+    return sorted({one() for _ in range(count)})
+
+
 class Maker:
-    def __init__(self, seed, faces, icons, photos, words):
+    def __init__(self, seed, faces, icons, photos, words, any_word=False):
         self.r = r = random.Random(seed)
         self.icons, self.photos = icons, photos
-        self.plain = [w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 < len(w) < 11]
+        self.plain = words if any_word else [w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 < len(w) < 11]
         self.body, self.head = r.choice(faces), r.choice(faces)
         self.dark = r.random() < 0.35
         self.accent = r.choice(["#2563eb", "#0f9d76", "#d9480f", "#9333ea", "#be123c", "#0e7490", "#ca8a04"])
@@ -75,11 +110,11 @@ class Maker:
     def words(self, n, style=""):
         ws = [self.r.choice(self.plain) for _ in range(n)]
         if style == "title":
-            ws = [w.capitalize() for w in ws]
+            ws = [capital(w) for w in ws]
         elif style == "upper":
-            ws = [w.upper() for w in ws]
+            ws = [w.upper() if w.isalpha() else w for w in ws]
         else:
-            ws[0] = ws[0].capitalize()
+            ws[0] = capital(ws[0])
         return " ".join(ws)
 
     def fact(self):
@@ -175,15 +210,17 @@ def soften(img):
 
 
 def draw(job):
-    seeds, group, folder, icons, emoji = job
+    seeds, group, folder, icons, emoji, kind = job
     from playwright.sync_api import sync_playwright
     faces, photos = load(folder, group), [photo(n) for n in PHOTOS[group]]
     words, out = dictionary(held=True), []
     half = [w for i, w in enumerate(sorted(set(words))) if i % 2 == (group == "test")]     # dev and test words differ too
+    if kind == "unlisted":
+        half = unlisted(half)
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
         for seed in seeds:
-            maker = Maker(f"{group}-{seed}", faces, icons, photos, half)
+            maker = Maker(f"{group}-{seed}", faces, icons, photos, half, kind == "unlisted")
             width, height = SIZES[seed % len(SIZES)]
             view = browser.new_page(viewport={"width": width, "height": height})
             css = face_css(folder, [maker.body, maker.head]) + emoji
@@ -201,6 +238,7 @@ def main():
     p.add_argument("--group", choices=["dev", "test"], default="dev")
     p.add_argument("--count", type=int, default=20)
     p.add_argument("--first", type=int, default=0, help="number of the first page, for pages nobody has seen yet")
+    p.add_argument("--words", choices=["plain", "unlisted"], default="plain")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--out", type=Path)
     p.add_argument("--workers", type=int, default=3)
@@ -210,7 +248,7 @@ def main():
     files, version, licence = package("twemoji-colr-font")                    # training uses Noto Color Emoji
     font = next(v for k, v in files.items() if k.endswith(".woff2"))
     emoji = f'@font-face{{font-family:"Test Emoji";src:url(data:font/woff2;base64,{base64.b64encode(font).decode()})}}'
-    jobs = [(range(a.first + i, a.first + a.count, a.workers), a.group, a.fonts, icons, emoji) for i in range(a.workers)]
+    jobs = [(range(a.first + i, a.first + a.count, a.workers), a.group, a.fonts, icons, emoji, a.words) for i in range(a.workers)]
     with ProcessPoolExecutor(a.workers) as pool:
         pages = sorted((x for part in pool.map(draw, jobs) for x in part), key=lambda x: x["name"])
     out.parent.mkdir(parents=True, exist_ok=True)
