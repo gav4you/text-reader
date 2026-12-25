@@ -66,6 +66,8 @@ class Text:
         """A made-up word with one or two accents, as other Latin languages have them."""
         r = self.rng
         w = r.choice([self.invented().capitalize(), self.invented(), r.choice(self.common), r.choice(self.common).capitalize()])
+        if r.random() < 0.1:
+            return r.choice("ØÅÖÉÆ") + w.lower()
         for _ in range(r.choice([1, 1, 2])):
             at = [i for i, c in enumerate(w) if c in self.variants]
             if at:
@@ -92,6 +94,7 @@ class Text:
             lambda: f"{r.randint(1, 99)}{dash}{r.randint(1, 99)}", lambda: r.choice(ROMAN), lambda: f"{w().capitalize()} {r.choice(ROMAN)}",
             lambda: f"[{r.randint(1, 99)}]", lambda: f"{w()}.[{r.randint(1, 99)}][{r.randint(1, 99)}]", lambda: f"[{w()}]", lambda: f"{r.randint(1, 99)}+",
             lambda: "#" + "".join(r.choice("0123456789abcdef") for _ in range(6)), lambda: f"({w()}) {w()}", lambda: f"({w()}, {w()})",
+            lambda: f"({r.choice('abcdefr')}. {year()})", lambda: f"({r.choice('abcdefr')}. {year()}) {w()}", lambda: f"{w()}{r.choice(['...', '…', '....'])} {w()}",
         ])()
 
     def word(self):
@@ -122,6 +125,12 @@ class Text:
             lambda: f"+{r.randint(1, 99)} {r.randint(100, 999)} {r.randint(100, 999)} {r.randint(1000, 9999)}",
             lambda: f"{r.choice(DAYS)} {r.randint(1, 31)}", lambda: f"{r.randint(1, 99)}°",
         ])()
+
+    def badge(self):
+        """The few characters on a coloured pill: a count, or one short word."""
+        r = self.rng
+        n = r.choice([r.randint(1, 9), r.randint(1, 9), r.randint(10, 99), r.randint(100, 999)])
+        return r.choice([str(n), str(n), f"{n}+", f"+{n}", f"{n}%", r.choice(self.common).capitalize(), r.choice(self.common).upper()])
 
     def odd(self):
         r, w = self.rng, self.word

@@ -32,7 +32,7 @@ SIZES = [10, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 16, 16, 17, 18,
 
 BOXES = """() => [...document.querySelectorAll('.t')].map(e => {
   const g = document.createRange(); g.selectNodeContents(e);
-  const b = (e.dataset.icon ? e : g).getBoundingClientRect(), p = e.parentElement.getBoundingClientRect();
+  const b = (e.dataset.icon ? e : g).getBoundingClientRect(), p = e.closest('div').getBoundingClientRect();
   return [b.left, b.top, b.right, b.bottom, p.left, p.top, p.right, p.bottom];
 })"""
 
@@ -127,9 +127,11 @@ def page(rng, text, fonts, icons, art, lone, files, count=130):
             body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * 1.3:.0f}px;height:{size * 1.3:.0f}px;color:{css(ink)}">{icon}</span>'
             truth.append("")
         else:
-            line = text.line()[:60]
+            pill = rng.random() < 0.05                    # small bold letters on a coloured pill
+            line = text.badge() if pill else text.line()[:60]
             face = rng.choice(fonts)
             spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
+            gap = rng.uniform(-0.06, 0.25) * size if rng.random() < 0.25 else 0   # words closer or wider apart than usual
             label = line
             shown = html.escape(line)
             if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
@@ -143,8 +145,16 @@ def page(rng, text, fonts, icons, art, lone, files, count=130):
                         if rng.random() < 0.6 else "")
                 shown = "".join(f'<img src="{art[style][c]}" style="height:1.15em;vertical-align:-0.2em;margin:0 .04em;{look}">' if c in art[style] else c
                                 for c in shown)
+            if pill:
+                size = rng.choice([9, 10, 10, 11, 11, 12, 13])
+                strong = [rng.randrange(150, 256), rng.randrange(90), rng.randrange(120)]
+                rng.shuffle(strong)
+                ink = [255] * 3
             body = (f'<span class="t" style="font:{rng.choice(["", "", "", "italic "])}{rng.choice(face["weights"])} '
-                    f'{size}px \'{face["family"]}\',\'Noto Color Emoji\',sans-serif;letter-spacing:{spacing:.2f}px;color:{css(ink)}">{shown}</span>')
+                    f'{size}px \'{face["family"]}\',\'Noto Color Emoji\',sans-serif;letter-spacing:{spacing:.2f}px;word-spacing:{gap:.2f}px;color:{css(ink)}">{shown}</span>')
+            if pill:
+                body = (f'<span style="background:{css(strong)};border-radius:{rng.choice([3, 6, 99])}px;'
+                        f'padding:{rng.uniform(0, 0.25) * size:.1f}px {rng.uniform(0.25, 0.7) * size:.1f}px">{body}</span>')
             if rng.random() < 0.12:                       # an icon beside the words is not a letter
                 icon = (f'<span class="t" data-icon="2" style="flex:none;width:{size}px;height:{size}px;color:{css(ink)};'
                         f'margin:0 {rng.uniform(0.2, 0.6) * size:.0f}px">{rng.choice(icons)}</span>')
