@@ -89,12 +89,16 @@ Four networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
-   notice emojis does it at the picture's own size and fills in.
+   notice emojis does it at the picture's own size and fills in. Lines too faint
+   to be sure of only count where nothing else was read.
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw curly quotes or a dash. That is about a quarter of the lines.
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
+   Where the up to four readings of a word (two sizes, two recognisers) still
+   differ, each is tried on every strip the word was read from, and the one that
+   fits them all best wins ([evidence.py](textreader/evidence.py)).
 4. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread.
 5. **The word list** settles letters the recogniser is unsure of: a doubtful

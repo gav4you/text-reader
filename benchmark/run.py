@@ -82,7 +82,7 @@ def read_all(job):
         readings = recipe[n]()
         words = readings[0] if n in ("tesseract", "ppocr", "ppocr-2x") else _ours.combine(readings)
         out[n] = ([(w.text, w.box) for w in words], sum(times[k] for k in uses[n]))
-    return out, parts
+    return out, {k: list(v) for k, v in parts.items()}
 
 
 def main():

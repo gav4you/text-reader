@@ -5,8 +5,9 @@ from PIL import Image, ImageDraw, ImageFont
 from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
+from textreader.evidence import Strip, may_replace, weigh
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
+from textreader.reader import Reading, Rules, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -266,3 +267,62 @@ def test_a_lone_digit_is_not_reported_twice():
 
 def test_the_first_recogniser_settles_o_and_zero():
     assert settle([("H2O", 0.8, 0, 1)], [("H20", 0.99, 0, 1)])[0][0] == "H2O"
+    assert settle([("so", 0.8, 0, 1)], [("s0", 0.99, 0, 1)])[0][0] == "so"
+
+
+def one_word(scale, larger, *readings, height=16, width=80):
+    """A strip of one word in the middle of a page's line, on which each text has the given chance."""
+    charset = "abcdefghijklmnopqrstuvwxyz@-. "
+    probs = np.full((30, len(charset) + 1), 1e-5)
+    probs[:, 0] = 1
+    for text, chance in readings:
+        for i, c in enumerate(text):
+            probs[2 * i + 1, charset.index(c) + 1] = chance
+            probs[2 * i + 1, 0] = 1e-5
+    text, sure = max(readings, key=lambda r: r[1])
+    size = height * scale, width * scale
+    return Strip.of(probs, [(text, sure, 0.0, 1.0)], np.eye(3), size, scale, larger)
+
+
+def test_the_text_that_fits_all_strips_best_wins():
+    charset, word = "abcdefghijklmnopqrstuvwxyz@-. ", Word("grodx", (0, 0, 80, 16), .96)
+    strips = [one_word(2, False, ("grodx", .96), ("groox", .04)), one_word(2, True, ("groox", .92), ("grodx", .001)),
+              one_word(1, False, ("groox", .7), ("grodx", .3)), one_word(1, True, ("groox", .98), ("grodx", .001))]
+    assert [w.text for w in weigh([word], strips, charset)] == ["groox"]
+    assert weigh([word], strips[:1], charset) == [word]                                         # nobody read anything else
+    assert weigh([word], [strips[0], one_word(1, False, ("groox", .6), ("grodx", .4))], charset) == [word]              # not much better
+    assert weigh([word], strips, charset, skip=lambda text: True) == [word]
+
+
+def test_two_words_that_are_parts_of_one_come_back_once():
+    charset = "abcdefghijklmnopqrstuvwxyz@-. "
+    lead = [Word("sites@", (0, 0, 42, 16), .6), Word("catfs.org", (40, 0, 80, 16), .6)]
+    found = weigh(lead, [one_word(1, True, ("sites@calfs.org", .9))], charset)
+    assert [w.text for w in found] == ["sites@calfs.org"]
+
+
+@pytest.mark.parametrize("old, new, may", [
+    ("Mirand", "Miranda", True), ("51,143.35", "$1,143.35", True), ("FC0:", "FCO:", True), ("oafishones.", "oafish-ones.", True), (")1662", "1662", True),
+    ("FCO:", "FC0:", False), ("AI", "Al", False), ("@home", "ahome", False), ("9:42", "942", False), ("unkind-", "unkind", False),
+    ("peruvian", "peruvian_", False), ("67%", "−67%", False), ("that's", "that'", False), ("Log", "Login", False), ("errand", "erxand", False),
+    ("erxand", "errand", True), ("HDR", "™", False)])
+def test_what_the_fit_may_decide(old, new, may):
+    lists = Speller(Recognizer().charset).lists
+    assert may_replace(old, new, lists) is may
+
+
+def test_a_faint_line_only_fills_an_empty_place():
+    reader = TextReader(threads=1)
+    lead = Reading([Word("Total", (0, 0, 50, 16), .99)], faint=[Word("Tota1", (0, 0, 50, 16), .99), Word("lasting", (100, 0, 150, 16), .7),
+                                                              Word("🚀", (200, 0, 216, 16), .99), Word("7h", (240, 0, 256, 16), .6)])
+    assert [w.text for w in reader.combine([lead, Reading()])] == ["Total", "lasting"]
+
+
+def test_the_line_finder_tells_clear_lines_from_faint_ones():
+    page = Image.new("RGB", (400, 120), "white")
+    ImageDraw.Draw(page).text((20, 40), "Plain words here", fill="black", font=ImageFont.load_default(28))
+    reader = TextReader(threads=1)
+    clear, faint = reader.find_lines(np.asarray(page), 1)
+    finder = reader.finders[1].text_det
+    assert (len(clear), len(faint)) == (1, 0) and finder.scores[0] > .5
+    assert reader.find_lines(np.full((100, 100, 3), 255, np.uint8), 1)[0] == []
