@@ -19,8 +19,10 @@ import torch.nn.functional as F
 from textreader.image import HEIGHT, STEP, batch, strip
 from textreader.recognizer import decode
 
-from .charset import LATIN
+from .charset import EMOJI, LATIN
 from .donor import extend, from_donor
+
+EMOJIS = frozenset(EMOJI)
 
 
 def load(folder):
@@ -176,6 +178,7 @@ def main():
     p.add_argument("--start", help="a saved model to go on from; the donor when left out")
     p.add_argument("--out", default="work/model.pt")
     p.add_argument("--minutes", type=float, default=40)
+    p.add_argument("--emoji", type=float, default=1, help="the share of the lines with an emoji to use")
     p.add_argument("--batch", type=int, default=24)
     p.add_argument("--rate", type=float, default=6e-4)
     p.add_argument("--threads", type=int, default=3)
@@ -188,7 +191,8 @@ def main():
     else:
         model, new = from_donor(a.donor, LATIN)
         print(f"{len(LATIN)} characters, {len(new)} of them new to the donor", flush=True)
-    rows = [r for d in a.data for r in load(d)]
+    rng = random.Random(a.seed)
+    rows = [r for d in a.data for r in load(d) if rng.random() < a.emoji or EMOJIS.isdisjoint(r[2])]
     dev = load(a.dev)[:500]
     print(f"{len(rows)} training lines, {len(dev)} development lines", flush=True)
     dev = dict(clean=dev, blurred=blurred(dev))
