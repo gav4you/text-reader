@@ -137,6 +137,16 @@ back something the training lost; the model here is the average of the last two
 rounds. Watch the memory: on Linux, running the training with jemalloc
 (`LD_PRELOAD=libjemalloc.so.2`) keeps it near 3 GB.
 
+The larger recogniser is trained the same way from a larger donor, on the same
+lines, in rounds of one to two hours. Its numbers are saved with 16 bits, which
+halves the file:
+
+```
+python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 105 --out work/large.pt
+python -m training.blend work/large.pt --with work/earlier.pt --donor work/medium --out work/larger.pt
+python -m training.export work/larger.pt --half --donor work/medium --out textreader/models/latin-large.onnx
+```
+
 The line finder and the namer, about an hour each:
 
 ```
