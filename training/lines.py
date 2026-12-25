@@ -178,11 +178,11 @@ def page(rng, text, fonts, icons, art, lone, files, count=130):
 
 def draw(job):
     """Lines cut from drawn pages, or with `whole` the pages themselves with the place of every line."""
-    seed, pages, group, folder, icons, art, whole, share, lone, files = job
+    seed, pages, group, folder, icons, art, whole, share, lone, files, marks = job
     from playwright.sync_api import sync_playwright
     rng = random.Random(seed)
     fonts = load(folder, group)
-    text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJI, share)
+    text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJI, share, marks)
     out = []
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
@@ -262,6 +262,7 @@ def main():
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--emoji", type=float, default=0.35, help="the share of lines with an emoji among the words")
     p.add_argument("--icons", type=float, default=0.10, help="the share of lone icons, which are to be left unread")
+    p.add_argument("--marks", type=float, default=0.02, help="the share of words with an apostrophe or a range of numbers")
     p.add_argument("--whole", action="store_true", help="save whole pages, to train the line finder")
     a = p.parse_args()
     t0 = time.time()
@@ -269,7 +270,7 @@ def main():
     art = emoji_art.load()
     a.out.mkdir(parents=True, exist_ok=True)
     share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
-    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos)) for i, n in enumerate(share)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos), a.marks) for i, n in enumerate(share)]
     total = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, rows in enumerate(pool.map(draw, jobs)):
