@@ -2,10 +2,11 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, merge, split_words
+from textreader.reader import Rules, merge, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -77,6 +78,31 @@ def test_two_opinions_on_an_emoji():
     icon = combine(np.array([[.98, .01, .01]]), np.array([[.99, .01]]))
     emoji = combine(np.array([[.02, .50, .48]]), np.array([[.05, .90]]))
     assert icon.argmax() == 0 and emoji.argmax() == 2
+
+
+def test_an_emoji_beside_a_number_is_a_word_of_its_own():
+    chars = [("🎵", .9, 0, .2), ("4", .9, .2, .4), (".", .9, .4, .5), ("0", .8, .5, .7), (" ", 1, .7, .8), ("a", .9, .8, 1)]
+    assert [w[0] for w in split_words(chars)] == ["🎵", "4.0", "a"]
+
+
+def test_look_alikes_are_settled_by_their_neighbours():
+    def read(text):
+        return "".join(c[0] for c in tidy([(c, .9, 0, 1) for c in text]))
+
+    assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
+    assert read("World War Il.") == "World War II."
+    for text in ("the opera Il Trovatore", "Al is Ill, all well −5", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs"):
+        assert read(text) == text
+
+
+def test_the_unlisted_pages_hold_no_plain_words():
+    words = unlisted(["cabin", "river", "stone", "Naomi", "Oslo"], count=400)
+    assert not {"cabin", "river", "stone"} & set(words) and {"Naomi", "we'll", "river-stone", "RiverStone"} <= set(words)
+
+
+def test_a_dropped_word_does_not_hide_a_sure_one():
+    lead, helper = [Word("diet📢💂", (0, 0, 60, 20), 0.2)], [Word("diet", (0, 0, 28, 20), 1.0)]
+    assert [w.text for w in merge(lead, helper, Rules())] == ["diet"]
 
 
 def test_a_window_is_square_even_at_the_edge():

@@ -61,6 +61,10 @@ def _has_emoji(text):
     return any(ord(c) > 0x2300 for c in text)
 
 
+def _is_emoji(char):
+    return _has_emoji(char) and char not in "⌘▲▼▶★☆✓✕"
+
+
 def merge(lead, helper, rules):
     """The leading words, with unsure ones replaced and empty places filled by the helper."""
     out = []
@@ -73,6 +77,7 @@ def merge(lead, helper, rules):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
             w = max([w, *same], key=lambda h: h.confidence)
         out.append(w)
+    out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
         wanted = h.confidence >= rules.fill and sum(c.isalnum() for c in h.text) >= 2
         wanted = wanted or h.confidence >= rules.emoji and _has_emoji(h.text)
@@ -81,15 +86,35 @@ def merge(lead, helper, rules):
     return out
 
 
+def tidy(chars):
+    """Settles two pairs that look the same by the characters around them: l and I in "VIl", − and – in "1954−1978"."""
+    out = list(chars)
+    ends = [-1, *(i for i, c in enumerate(chars) if not (c[0].isascii() and c[0].isalpha())), len(chars)]
+    for a, b in zip(ends, ends[1:]):
+        word = "".join(c[0] for c in chars[a + 1:b])
+        rest = word.replace("l", "")
+        formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
+        before = "".join(c[0] for c in chars[:a + 1]).split(" ")
+        second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
+        if "l" in word and rest.isupper() and (len(rest) > 1 or word in ("Vl", "Xl") or second) and not formula:
+            out[a + 1:b] = [("I", *c[1:]) if c[0] == "l" else c for c in chars[a + 1:b]]
+    for i in range(2, len(out) - 2):
+        if out[i][0] == "−" and all(out[k][0].isdigit() for k in (i - 2, i - 1, i + 1, i + 2)):
+            out[i] = ("–", *out[i][1:])
+    return out
+
+
 def split_words(chars):
-    """Characters grouped at spaces: (text, confidence, x0, x1). Confidence is the weakest letter's."""
+    """Characters grouped at spaces: (text, confidence, x0, x1). Confidence is the weakest letter's.
+
+    An emoji is a word of its own, also right beside a letter or digit."""
     words, run = [], []
     for c in [*chars, (" ", 1.0, 1.0, 1.0)]:
-        if c[0].isspace():
-            if run:
-                words.append(("".join(r[0] for r in run), min(r[1] for r in run), run[0][2], run[-1][3]))
+        pair = run and (run[-1][0], c[0])
+        if run and (c[0].isspace() or any(_is_emoji(a) and b.isalnum() for a, b in (pair, pair[::-1]))):
+            words.append(("".join(r[0] for r in run), min(r[1] for r in run), run[0][2], run[-1][3]))
             run = []
-        else:
+        if not c[0].isspace():
             run.append(c)
     return words
 
@@ -136,6 +161,7 @@ class TextReader:
         words = []
         for crop, back, (chars, grid) in zip(crops, backs, self.recognize(crops)):
             h, w = crop.shape[:2]
+            chars = tidy(chars)
             if self.spell:
                 chars = self.spell(chars, grid)
             if self.name:
