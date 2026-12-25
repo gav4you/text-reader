@@ -73,6 +73,7 @@ def merge(lead, helper, rules):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
             w = max([w, *same], key=lambda h: h.confidence)
         out.append(w)
+    out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
         wanted = h.confidence >= rules.fill and sum(c.isalnum() for c in h.text) >= 2
         wanted = wanted or h.confidence >= rules.emoji and _has_emoji(h.text)
@@ -82,14 +83,16 @@ def merge(lead, helper, rules):
 
 
 def split_words(chars):
-    """Characters grouped at spaces: (text, confidence, x0, x1). Confidence is the weakest letter's."""
+    """Characters grouped at spaces: (text, confidence, x0, x1). Confidence is the weakest letter's.
+
+    An emoji is a word of its own, also right beside a letter or digit."""
     words, run = [], []
     for c in [*chars, (" ", 1.0, 1.0, 1.0)]:
-        if c[0].isspace():
-            if run:
-                words.append(("".join(r[0] for r in run), min(r[1] for r in run), run[0][2], run[-1][3]))
+        pair = run and (run[-1][0], c[0])
+        if run and (c[0].isspace() or any(_has_emoji(a) and b.isalnum() for a, b in (pair, pair[::-1]))):
+            words.append(("".join(r[0] for r in run), min(r[1] for r in run), run[0][2], run[-1][3]))
             run = []
-        else:
+        if not c[0].isspace():
             run.append(c)
     return words
 

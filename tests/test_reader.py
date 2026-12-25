@@ -79,6 +79,16 @@ def test_two_opinions_on_an_emoji():
     assert icon.argmax() == 0 and emoji.argmax() == 2
 
 
+def test_an_emoji_beside_a_number_is_a_word_of_its_own():
+    chars = [("🎵", .9, 0, .2), ("4", .9, .2, .4), (".", .9, .4, .5), ("0", .8, .5, .7), (" ", 1, .7, .8), ("a", .9, .8, 1)]
+    assert [w[0] for w in split_words(chars)] == ["🎵", "4.0", "a"]
+
+
+def test_a_dropped_word_does_not_hide_a_sure_one():
+    lead, helper = [Word("diet📢💂", (0, 0, 60, 20), 0.2)], [Word("diet", (0, 0, 28, 20), 1.0)]
+    assert [w.text for w in merge(lead, helper, Rules())] == ["diet"]
+
+
 def test_a_window_is_square_even_at_the_edge():
     crop = np.zeros((30, 100, 3), np.uint8)
     assert {window(crop, x).shape for x in (0, 50, 100)} == {(40, 40, 3)}
