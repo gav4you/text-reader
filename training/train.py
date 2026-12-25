@@ -114,7 +114,9 @@ def check(model, rows):
     for at in range(0, len(order), 32):
         part = [rows[i] for i in order[at:at + 32]]
         strips = [strip(cut(r)) for r in part]
-        probs = model(torch.from_numpy(batch(strips))).softmax(-1).numpy()
+        with torch.autocast("cpu", torch.bfloat16):          # some donors are far slower without
+            probs = model(torch.from_numpy(batch(strips)))
+        probs = probs.float().softmax(-1).numpy()
         for r, s, p in zip(part, strips, probs):
             text = "".join(c[0] for c in decode(p[:-(-s.shape[1] // STEP)], model.charset)).strip()
             if r[2]:

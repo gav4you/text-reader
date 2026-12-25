@@ -7,6 +7,7 @@ from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
 from textreader.reader import Rules, merge, split_words
 from textreader.recognizer import Recognizer, decode
+from textreader.spelling import Speller
 from training.fonts import GROUPS
 from training.words import DICTIONARY, dictionary
 
@@ -91,3 +92,48 @@ def test_the_namer_knows_the_recognisers_emojis_and_drops_a_plain_shape():
     probs = np.full(len(recognize.charset) + 1, 1e-4, np.float32)
     chars = [("a", .9, 0, .2, probs), ("🚗", .9, .4, .6, probs)]
     assert [c[0] for c in name(crop, chars)] == ["a", " "]
+
+
+def seen(text, charset, doubt=()):
+    """What the recogniser would give for `text`; `doubt` maps a place to (other letter, its chance)."""
+    index, rows = {c: i for i, c in enumerate(charset, 1)}, []
+    for at, c in enumerate(text):
+        row = np.full(len(charset) + 1, 1e-6)
+        row[index[c]] = 1.0
+        if at in doubt:
+            other, chance = doubt[at]
+            row[index[other]], row[index[c]] = chance, 1 - chance
+        rows += [row, np.eye(len(charset) + 1)[0] + 1e-6]
+    grid = np.array(rows)
+    return [(c, conf, a / len(grid), (b + 1) / len(grid), None, a, b) for c, conf, a, b in decode(grid, charset)], grid
+
+
+def test_a_doubtful_letter_is_settled_by_the_word_list():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:"
+    spell = Speller(charset)
+
+    def read(*a):
+        return "".join(c[0] for c in spell(*seen(*a)))
+
+    assert read("the canvoys, left", charset, {5: ("o", 0.2)}) == "the convoys, left"
+    assert read("CANVOYS", charset, {1: ("O", 0.2)}) == "CONVOYS"
+    assert read("canvoys", charset) == "canvoys"                                            # read without doubt
+    assert read("Shephards", charset, {5: ("e", 0.2)}) == "Shepherds"
+    assert read("Quorvik Zorblat", charset, {9: ("a", 0.2)}) == "Quorvik Zorblat"           # no listed word fits
+    assert read("the buttan is", charset, {8: ("o", 0.4)}) == "the button is"               # a double letter
+    assert spell([], np.zeros((0, len(charset) + 1))) == []
+
+
+def test_the_word_list_leaves_names_and_marked_words_alone():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:'-0123456789"
+    spell = Speller(charset)
+    # The other letter always gives a listed word, and the picture leaves some room for it.
+    for text, doubt in (("we'll meet", {2: ("l", 0.1)}), ("my e-mail", {4: ("m", 0.1)}), ("API", {2: ("T", 0.1)}),
+                        ("iPhone", {1: ("p", 0.1)}), ("Chaim", {4: ("n", 0.1)}), ("Dana", {3: ("e", 0.1)})):
+        assert "".join(c[0] for c in spell(*seen(text, charset, doubt))) == text
+
+
+def test_a_settled_word_is_no_surer_than_the_picture():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ "
+    chars = Speller(charset)(*seen("canvoys", charset, {1: ("o", 0.2)}))
+    assert "".join(c[0] for c in chars) == "convoys" and max(c[1] for c in chars) < 0.9

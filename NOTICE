@@ -14,6 +14,11 @@ Copyright (c) PaddlePaddle Authors, licensed under the Apache License 2.0.
 Changes: all weights were trained further on drawn pages so that it marks
 emojis as well as text. The derived model is textreader/models/finder.onnx.
 
+It includes the English word list of Letterpress
+(https://github.com/lorenbrichter/Words), dedicated to the public domain under
+CC0 1.0, as textreader/words/en.txt.xz, taken from the npm package
+an-array-of-english-words (MIT).
+
 It uses, without including them: RapidOCR (Apache-2.0), which carries the
 PP-OCRv6 small line finder (Apache-2.0); ONNX Runtime (MIT); and Tesseract
 (Apache-2.0).
