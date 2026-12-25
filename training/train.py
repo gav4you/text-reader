@@ -4,6 +4,7 @@
     python -m training.train --start work/model.pt --data work/more --minutes 40
 """
 import argparse
+import copy
 import math
 import pickle
 import random
@@ -200,12 +201,13 @@ def main():
     peak = [g["lr"] for g in opt.param_groups]
     data = torch.utils.data.DataLoader(Lines(rows, model.charset, a.batch, 10 ** 7, a.seed), batch_size=None,
                                        num_workers=1, prefetch_factor=6)
+    steady = copy.deepcopy(model)                          # a running average of the weights, which reads better than the last ones
     start, best, told, total, seen = time.time(), 1.0, 0, 0.0, 0
     for step, (image, target, length, count) in enumerate(data):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
             break
-        warm = min(1, (step + 1) / 100)
+        warm = min(1, (step + 1) / 300)
         for g, lr in zip(opt.param_groups, peak):
             g["lr"] = lr * warm * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * done)))
         model.eval()                                       # keep the donor's batch statistics
@@ -217,19 +219,21 @@ def main():
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
         opt.step()
+        with torch.no_grad():
+            torch._foreach_lerp_(list(steady.parameters()), list(model.parameters()), max(1 / (step + 1), 0.004))
         total, seen = total + loss.item(), seen + 1
         if done >= told:
             told += 0.1
-            error, words = judge(model, dev)
+            error, words = judge(steady, dev)
             if error < best:
                 best = error
-                save(model, a.out)
+                save(steady, a.out)
             print(f"{done:4.0%} step {step} loss {total / seen:.3f} {words}", flush=True)
             total = seen = 0
-    error, words = judge(model, dev)
+    error, words = judge(steady, dev)
     print("after", words, flush=True)
     if error <= best:
-        save(model, a.out)
+        save(steady, a.out)
 
 
 if __name__ == "__main__":
