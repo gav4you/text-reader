@@ -226,3 +226,9 @@ def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, c
 def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
     assert settle([("dunkedadrugs.org", 0.99, 0, 1)], [("dunked@drugs.org", 0.6, 0, 1)])[0][0] == "dunked@drugs.org"
     assert settle([("I", 0.6, 0, 1)], [("|", 0.9, 0, 1)])[0][0] == "I"
+
+
+@pytest.mark.parametrize("read, meant", [("59°54'48°N", "59°54'48\"N"), ("10°44'20“ E", "10°44'20\" E"), ("20° and 30°", "20° and 30°"),
+                                         ("59°54'48\"N", "59°54'48\"N")])
+def test_the_seconds_of_a_place_on_the_map(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant

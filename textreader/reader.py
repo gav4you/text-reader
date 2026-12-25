@@ -26,6 +26,7 @@ UNSURE = 0.95               # a line with a letter below this is read again. Set
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
+SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 RUNNER_UP = {"@": 0.01, "I": 0.005}         # letters that really are an a or a bar stay well below these
@@ -126,6 +127,8 @@ def tidy(chars):
             for k in range(i, cents):
                 out[k] = (",", *out[k][1:]) if out[k][0] == mark else out[k]
             out[cents] = (".", *out[cents][1:])
+    for m in SECONDS.finditer("".join(c[0][0] for c in out)):
+        out[m.start(1)] = ('"', *out[m.start(1)][1:])
     return out
 
 

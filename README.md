@@ -33,7 +33,8 @@ A picture is read at its own size and at double size, and the two are joined.
 
 Scored once, on 40 made-up pages whose fonts, words, icons, photos and emoji
 drawings were kept out of training and out of every choice made along the way.
-It was scored before the word list (below) was added, so it is without it.
+It was scored with version 0.2, before the word list and the larger recogniser
+(both below) were added, so it is without them.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor
 JPEG. A word counts only if every character is right.
 
@@ -69,12 +70,16 @@ What the table does not show:
   were never tried.
 - **18 of the 1,306 emojis** had no drawing to learn from in the part that
   checks names, so for those the reader's first guess stands.
-- **The pages are made up,** and on real ones it does less well. On 18 practice
-  pictures of real web pages (4,039 words) it reads 98.6% when clean, a little
-  worse than PP-OCRv6's 98.9%, and 98.0% against 97.8% when blurred. It also
-  reports more wrong or extra words there (386 against 294 when clean). Its main
-  fault there is reading straight quotes as curly ones, which its training text
-  hardly held. `python -m benchmark.real` draws such pages.
+- **The pages are made up,** and real ones are harder. On 18 practice pictures
+  of real web pages (4,039 words) this version reads 99.7% when clean, against
+  PP-OCRv6's 99.0%, and 99.1% against 97.8% when blurred. These pictures were
+  looked at while improving the reader, so expect a little less on pages of
+  your own. It also reports more wrong or extra words there (349 against 294
+  when clean), though more than half of those that only it reports are arrows
+  and dots between links, which are there but not in the answers, or round
+  buttons read as an emoji. `python -m benchmark.real` draws such pages.
+- **It is slow:** about 22 seconds on one processor core for such a page, against
+  5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
