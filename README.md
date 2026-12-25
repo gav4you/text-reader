@@ -71,7 +71,8 @@ What the table does not show:
   checks names, so for those the reader's first guess stands.
 - **The pages are made up,** and on real ones it does less well. On 18 practice
   pictures of real web pages (4,039 words) it reads 98.6% when clean, a little
-  worse than PP-OCRv6's 99.0%, and 98.0% against 97.8% when blurred. Its main
+  worse than PP-OCRv6's 98.9%, and 98.0% against 97.8% when blurred. It also
+  reports more wrong or extra words there (386 against 294 when clean). Its main
   fault there is reading straight quotes as curly ones, which its training text
   hardly held. `python -m benchmark.real` draws such pages.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
