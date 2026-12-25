@@ -95,7 +95,8 @@ of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word
 on those pages is in the list, so real pages will gain less. And a name can be
 turned into the word it resembles: on small blurred lines of 153 names, brands
 and abbreviations picked after the settings were fixed, it broke 5 words that
-had been read right ("Quito" became "Quite") and repaired 14, out of 4,059.
+had been read right ("Quito" became "Quite") and repaired 14, out of 4,059. On 12 practice pages
+full of such words it changed one miss of 1,967.
 
 ## Train it
 
@@ -142,6 +143,9 @@ python -m benchmark.pages --group dev
 python -m benchmark.run work/bench/dev.pkl --readers ours tesseract ppocr merged
 python -m benchmark.pages --group test --first 60 --count 40
 ```
+
+`--words unlisted` draws pages of names, invented words, "we'll", "sign-up",
+"PayBridge", "API" and addresses instead, which a word list can't help with.
 
 ## Add a language
 

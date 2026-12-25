@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
@@ -82,6 +83,11 @@ def test_two_opinions_on_an_emoji():
 def test_an_emoji_beside_a_number_is_a_word_of_its_own():
     chars = [("🎵", .9, 0, .2), ("4", .9, .2, .4), (".", .9, .4, .5), ("0", .8, .5, .7), (" ", 1, .7, .8), ("a", .9, .8, 1)]
     assert [w[0] for w in split_words(chars)] == ["🎵", "4.0", "a"]
+
+
+def test_the_unlisted_pages_hold_no_plain_words():
+    words = unlisted(["cabin", "river", "stone", "Naomi", "Oslo"], count=400)
+    assert not {"cabin", "river", "stone"} & set(words) and {"Naomi", "we'll", "river-stone", "RiverStone"} <= set(words)
 
 
 def test_a_dropped_word_does_not_hide_a_sure_one():
