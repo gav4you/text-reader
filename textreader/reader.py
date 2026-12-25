@@ -29,15 +29,17 @@ LISTED = 0.5                # where two readings differ, one that is a listed wo
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
 CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
+WILL = re.compile(r"\b(?:[Il]|you|s?he|it|we|they|that|there|who|what)['’]([1lI|]{2})(?![\w|])", re.I)          # "they'11"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
 INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")
-RANGE = re.compile(r"(?<![\w-])[(\[]?\d+(-)\d+(?![\w-])")       # but not 2026-12-25
+QUOTED = re.compile(r"(?<![^\W\d_])'|'(?![^\W\d_])")       # as in f'hello', where the first one isn't an apostrophe
+RANGE = re.compile(r"(?<![\w-])[(\[]?(?!(?:\d{3}|\d{5})-\d{4}\b)\d+(-)\d+(?![\w-])")       # but not 2026-12-25, nor 555-1234
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.04, "’": 0.16}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08, "’": 0.16, "'": 0.125}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
@@ -202,6 +204,11 @@ def tidy(chars):
             for k in range(i, cents):
                 out[k] = (",", *out[k][1:]) if out[k][0] == mark else out[k]
             out[cents] = (".", *out[cents][1:])
+    for m in WILL.finditer("".join(c[0][0] for c in out)):
+        for k in (m.start(1), m.start(1) + 1):
+            out[k] = ("l", *out[k][1:])
+        if out[m.start()][0] == "l":                                          # "l'll"
+            out[m.start()] = ("I", *out[m.start()][1:])
     for m in SECONDS.finditer("".join(c[0][0] for c in out)):
         out[m.start(1)] = ('"', *out[m.start(1)][1:])
     for m in reversed(list(CLOCK.finditer("".join(c[0][0] for c in out)))):        # "942 PM" and an unsure "9.42 PM"
@@ -229,15 +236,20 @@ def split_words(chars):
 
 
 def curl(lines, charset):
-    """Makes the apostrophes inside words typeset ("it’s") when those of the whole page say so together.
+    """Makes the apostrophes inside words of a page all typeset ("it’s") or all plain, when they agree well enough.
 
     A page uses one kind, and even the larger recogniser is too shy with the typeset one on its own."""
-    typeset = charset.index("’") + 1
-    inner = [(line, m.start() + 1) for line in lines for m in INSIDE.finditer("".join(c[0][0] for c in line))]
-    if len(inner) < 5 or np.median([line[k][4][typeset] / line[k][1] for line, k in inner]) < RUNNER_UP["’"]:
+    typeset, inner = charset.index("’") + 1, []
+    for line in lines:
+        for word in re.finditer(r"\S+", "".join(c[0][0] for c in line)):
+            if not QUOTED.search(word.group()):
+                inner += [(line, word.start() + m.start() + 1) for m in INSIDE.finditer(word.group())]
+    if len(inner) < 5:
         return
-    for line, k in inner:
-        line[k] = ("’", *line[k][1:])
+    chance = np.median([line[k][4][typeset] / line[k][1] for line, k in inner])
+    mark = "’" if chance >= RUNNER_UP["’"] else "'" if chance < RUNNER_UP["'"] else None
+    for line, k in inner if mark else []:
+        line[k] = (mark, *line[k][1:])
 
 
 def second_guess(chars, charset):

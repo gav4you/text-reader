@@ -93,7 +93,7 @@ Four networks and a word list, all run on the processor:
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
-   numbers. That is about a third of the lines.
+   numbers. That is a quarter to a third of the lines on real pages.
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
 4. **The namer** has a second look at each emoji, in colour. It says which one
@@ -116,12 +116,14 @@ Some look-alikes are settled by their neighbours:
 - A minus between two years becomes a dash, "#" before an amount of money "$",
   and the last mark of 59°54'48"N a double quote.
 - A hyphen between two numbers ("9-17") becomes a dash if the recogniser gave the
-  dash some chance.
+  dash some chance, but not in "555-1234" or "90210-1234". In typewriter fonts with
+  long hyphens other numbers can get a dash by mistake.
+- In "they'11" the two ones become letters.
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
-  look much alike. When a page has five or more, they decide together. On 9 practice
-  pages full of typeset ones that raised the words read right from 376 to 583 of
-  598, and from 119 to 443 when blurred, and it changed none on the same pages with
-  plain ones. Pages with fewer are often read with plain ones instead.
+  look much alike. When a page has five or more, they decide together. On 16 practice
+  pages full of them the reader gets 961 of 993 typeset words and 978 of 994
+  plain ones right, and 760 and 932 when blurred. A page that mixes both kinds comes
+  out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it.

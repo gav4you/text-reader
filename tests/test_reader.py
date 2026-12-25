@@ -253,6 +253,12 @@ def test_a_reading_with_an_at_sign_or_an_i_beats_one_with_an_a_or_a_bar():
     assert settle([("I", 0.6, 0, 1)], [("|", 0.9, 0, 1)])[0][0] == "I"
 
 
+@pytest.mark.parametrize("read, meant", [("they'11 go", "they'll go"), ("l'1l", "I'll"), ("She’I1", "She’ll"), ("we'11.", "we'll."),
+                                         ("class of '11", "class of '11"), ("rock'11", "rock'11"), ("it'112", "it'112")])
+def test_a_contraction_ends_in_letters(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
 @pytest.mark.parametrize("read, meant", [("59°54'48°N", "59°54'48\"N"), ("10°44'20“ E", "10°44'20\" E"), ("20° and 30°", "20° and 30°"),
                                          ("59°54'48\"N", "59°54'48\"N")])
 def test_the_seconds_of_a_place_on_the_map(read, meant):
@@ -282,6 +288,7 @@ def test_typeset_marks_send_a_line_to_the_second_recogniser():
 
 
 @pytest.mark.parametrize("read, at, chance, meant", [("1990-2022", 4, .1, "1990–2022"), ("1990-2022", 4, .01, "1990-2022"),
+                                                     ("555-1234", 3, .9, "555-1234"), ("90210-1234", 5, .9, "90210-1234"),
                                                      ("2026-12-25", 4, .1, "2026-12-25"), ("sign-up", 4, .1, "sign-up")])
 def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance, meant):
     charset = "@I–"
@@ -289,8 +296,10 @@ def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance,
     assert "".join(c[0] for c in second_guess(chars, charset)) == meant
 
 
-@pytest.mark.parametrize("chances, meant", [((.3, .3, .2, .05, .05), "it’s"), ((.3, .3, .1, .05, .05), "it's"), ((.9,) * 4, "it's")])
-def test_the_apostrophes_of_a_page_decide_together_whether_they_are_typeset(chances, meant):
-    lines = [[(c, 1.0, 0, 1, [0, 0, chance if c == "'" else 0]) for c in "it's"] for chance in chances]
+@pytest.mark.parametrize("read, chances, meant", [
+    ("it's", (.3, .3, .2, .05, .05), "it’s"), ("it’s", (.3, .1, .1, .05, .05), "it's"), ("it’s", (.14,) * 5, "it’s"),
+    ("it's", (.9,) * 4, "it's"), ("f'it'", (.9,) * 5, "f'it'")])
+def test_the_apostrophes_of_a_page_decide_together_which_kind_they_are(read, chances, meant):
+    lines = [[(c, 1.0, 0, 1, [0, 0, chance if c in "'’" else 0]) for c in read] for chance in chances]
     curl(lines, "'’")
     assert ["".join(c[0] for c in line) for line in lines] == [meant] * len(lines)
