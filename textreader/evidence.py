@@ -7,7 +7,9 @@ strips, and the one that fits them best together wins. What the recognisers ofte
 confuse, and what the word list says, stays as the rules in reader.py left it.
 """
 import re
+import unicodedata
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import cv2
 import numpy as np
@@ -17,7 +19,7 @@ from .spelling import NEVER, UNFIT, fit
 
 LARGER = 2.0        # the larger recogniser's say, against 1 for the small one
 WORST = 12.0        # one strip can't speak against a text more than this, in natural logs of chance
-MARGIN = 4.0        # another text must fit this much better than the one it replaces
+MARGIN = 6.0        # another text must fit this much better than the one it replaces
 SURE = 0.5          # and have been read at least this surely once
 OUTSIDE = 0.3       # how far a word may stick out of a strip, in line heights
 FLOOR = 1e-5
@@ -52,11 +54,16 @@ class Strip:
         full[:, kept] = np.maximum(probs[a:b], FLOOR)
         return np.log(full)
 
+    @cached_property
+    def there(self):
+        """The matrix from the page to the crop, and the box on the page around the crop."""
+        return np.linalg.inv(self.back), self.box(0.0, 1.0)
+
     def place(self, box):
         """Where a box of the page lies on the strip: its ends and its middle height, as shares."""
         x0, y0, x1, y1 = (v * self.scale for v in box)
         middle = np.float32([[[x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]]])
-        (a, c), (b, d) = cv2.perspectiveTransform(middle, np.linalg.inv(self.back))[0]
+        (a, c), (b, d) = cv2.perspectiveTransform(middle, self.there[0])[0]
         h, w = self.size
         return a / w, b / w, (c + d) / 2 / h
 
@@ -69,6 +76,8 @@ class Strip:
 
     def reading(self, box):
         """This strip's words at a box, and where the room for them starts and ends. None when it has none."""
+        if not _inside(box, self.there[1]):
+            return None
         x0, x1, y = self.place(box)
         if not 0.15 < y < 0.85 or max(-x0, x1 - 1) * self.size[1] / self.size[0] > OUTSIDE:
             return None
@@ -91,13 +100,32 @@ def _core(text):
     return re.sub(r"^[\W_]+|[\W_]+$", "", text)
 
 
+def _round(text):
+    """A text with every o as a capital, and every zero too."""
+    return text.translate(LOOKS).replace("0", "O").upper()
+
+
+def _accents(text):
+    """How many letters carry an accent or a stroke."""
+    return sum(c in "øØłŁıđĐ" or len(unicodedata.normalize("NFD", c)) > 1 for c in text)
+
+
+def in_marks_of(old, new):
+    """A text with the apostrophes, quotes and dashes of the one it replaces: which kind they are was settled for the page."""
+    for plain in "'\"-":
+        kinds = [c for c in old if c.translate(LOOKS) == plain]
+        if len(kinds) == sum(c.translate(LOOKS) == plain for c in new):
+            kinds = iter(kinds)
+            new = "".join(next(kinds) if c.translate(LOOKS) == plain else c for c in new)
+    return new
+
+
 def may_replace(old, new, listed):
     """Whether the fit may decide between two texts, or a rule has already done so better."""
     if not any(c.isalnum() for c in new) or old.translate(LOOKS) == new.translate(LOOKS):
         return False
-    zeros = old.count("0") - new.count("0")
-    if zeros and old.replace("0", "O").upper() == new.replace("0", "O").upper() and (zeros < 0 or sum(c.isalpha() for c in old) < 2):
-        return False                                # the larger recogniser takes an o for a zero; "10" has no O
+    if old.count("0") != new.count("0") and _round(old) == _round(new):
+        return False                                # an o and a zero look the same: "0x1ABE" and "FCO"
     if _core(new).lower() in UNFIT:
         return False
     if "@" in old and "@" not in new:
@@ -109,6 +137,8 @@ def may_replace(old, new, listed):
         return False                                # but it does leave specks at the ends
     if new[-1] in "'’" and old.startswith(new):
         return False                                # "that's" cut in two
+    if len(new) == len(old) and _accents(new) < _accents(old) and not all(listed(w) for w in new.split()):
+        return False                                # nor does it add an accent, except to a listed word: "Łukasz", but "fungi"
     if old.isalpha() and listed(old) is not False and old in new:
         return False                                # "Log in" and "Login"
     return not all(listed(w) for w in old.split()) or all(listed(w) for w in new.split())
@@ -164,5 +194,6 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
             out.append(word)
             continue
         _, s, here = list(texts.values())[best]
-        out += [replace(word, text=w[0], box=s.box(w[2], w[3]), confidence=w[1]) for w in here]
+        new = in_marks_of(word.text, list(texts)[best]).split(" ")
+        out += [replace(word, text=t, box=s.box(w[2], w[3]), confidence=w[1], source=f"model@{s.scale}x") for t, w in zip(new, here)]
     return out

@@ -89,8 +89,7 @@ Four networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
-   notice emojis does it at the picture's own size and fills in. Lines too faint
-   to be sure of only count where nothing else was read.
+   notice emojis does it at the picture's own size and fills in.
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
