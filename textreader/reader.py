@@ -27,7 +27,7 @@ GAP = 7                     # columns without ink, in a strip 48 high, that part
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
-BAR = re.compile(r"(?<!\S)\|(?= [a-z])")
+BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 RUNNER_UP = {"@": 0.01, "I": 0.005}         # letters that really are an a or a bar stay well below these
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
@@ -109,6 +109,8 @@ def tidy(chars):
         after = "".join(c[0] for c in chars[b:b + 2])
         if word == "Al" and not after[-1:].isupper() and after[:1] != ".":       # "AI tools", "AI-made", but "Al Green", "et Al."
             out[a + 2] = ("I", *out[a + 2][1:])
+        if word == "l" and (a < 0 or chars[a][0] == " ") and after[:1] in (" ", ""):          # "l already"
+            out[a + 1] = ("I", *out[a + 1][1:])
         formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
         second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
@@ -150,9 +152,11 @@ def second_guess(chars, charset):
         k = max((k for k in range(m.start() + 1, m.end(1)) if text[k] == "a"), key=lambda k: chars[k][4][at], default=None)
         if k and chars[k][4][at] >= RUNNER_UP["@"]:
             out[k] = ("@", *chars[k][1:])
-    for m in BAR.finditer(text):
-        if chars[m.start()][4][i] >= RUNNER_UP["I"]:
-            out[m.start()] = ("I", *chars[m.start()][1:])
+    for m in reversed(list(BAR.finditer(text))):
+        k = m.start()
+        if chars[k][4][i] >= RUNNER_UP["I"]:
+            glued = [] if text[k + 1] == " " else [(" ", 1.0, *chars[k][3:4] * 2, *chars[k][4:])]
+            out[k:k + 1] = [("I", *chars[k][1:]), *glued]
     return out
 
 

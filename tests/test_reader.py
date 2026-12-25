@@ -89,6 +89,7 @@ def test_look_alikes_are_settled_by_their_neighbours():
     def read(text):
         return "".join(c[0] for c in tidy([(c, .9, 0, 1) for c in text]))
 
+    assert read("give | l already, l'eau") == "give | I already, l'eau"
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
     assert read("Al-made Al tools by Al.…") == "AI-made AI tools by AI…"
@@ -215,7 +216,7 @@ def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, meant
 @pytest.mark.parametrize("read, at, other, chance, meant", [
     ("dunkedadrugs.org", 6, "@", .02, "dunked@drugs.org"), ("dunkedadrugs.org", 6, "@", .001, "dunkedadrugs.org"),
     ("dunkedadrugs", 6, "@", .02, "dunkedadrugs"), ("give | already", 5, "I", .02, "give I already"),
-    ("give | already", 5, "I", .001, "give | already"), ("Home | About", 5, "I", .02, "Home | About")])
+    ("give | already", 5, "I", .001, "give | already"), ("give |already", 5, "I", .02, "give I already"), ("Home | About", 5, "I", .02, "Home | About")])
 def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, chance, meant):
     charset = "@I"
     chars = [(c, 1.0, 0, 1, [0, *(chance if (k, o) == (at, other) else 0 for o in charset)]) for k, c in enumerate(read)]
