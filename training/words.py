@@ -87,14 +87,14 @@ class Text:
             parts = [p[:1].upper() + p[1:] for p in parts]
         elif style < 0.77:
             parts = [p.upper() for p in parts]
-        if n > 1 and r.random() < 0.30:
+        if n > 1 and r.random() < 0.40:
             i = r.randrange(1, n)
-            if r.random() < 0.5:
-                parts[i - 1] += r.choice([":", ",", ";", "."])
+            if r.random() < 0.6:
+                parts[i - 1] += r.choice([":", ",", ";", ";", ".", "!", "?"])
             else:
                 parts.insert(i, r.choice(["·", "•", "|", "–", "—", "-", "&", "/", "→", "›", "+", "="]))
         if self.emoji and r.random() < self.share:
             some = "".join(r.choice(self.emoji) for _ in range(r.choice([1, 1, 1, 2, 3])))
             parts.insert(r.choice([0, 0, len(parts), r.randrange(len(parts) + 1)]), some)
         text = " ".join(parts)
-        return text + r.choice(["", "", "", "", ".", "!", "?", "...", ":", " →", " ›"])
+        return text + r.choice(["", "", "", "", ".", "!", "?", "...", ":", ";", ";", ",", " →", " ›"])

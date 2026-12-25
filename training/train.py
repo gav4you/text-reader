@@ -26,11 +26,33 @@ def load(folder):
     return [row for f in sorted(Path(folder).glob("*.pkl")) for row in pickle.loads(f.read_bytes())]
 
 
+def jpeg(img, rng, low, high):
+    return cv2.imdecode(cv2.imencode(".jpg", img[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, rng.randint(low, high)])[1], 1)[:, :, ::-1]
+
+
+def soft(img, h, rng):
+    """A blurry copy, as when a whole picture was shrunk, enlarged and saved again. `h` is the height of the text."""
+    H, W = img.shape[:2]
+    s = rng.uniform(max(0.5, min(0.85, 9 / h)), 0.95)
+    small = cv2.resize(img, (max(4, round(W * s)), max(4, round(H * s))),
+                       interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_AREA, cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
+    img = cv2.resize(small, (W, H), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
+    return jpeg(img, rng, 30, 90) if rng.random() < 0.8 else img
+
+
 def cut(row, rng=None):
     """One line cropped the way the line finder crops it; with `rng`, moved and worn at random."""
     data, (x0, y0, x1, y1), label = row
     img = cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1]
     h = y1 - y0
+    if rng is not None:                                    # worn before it is cropped, like a page
+        wear = rng.random()
+        if wear < 0.50:
+            img = soft(img, h, rng)
+        elif wear < 0.62:
+            img = cv2.GaussianBlur(img, (0, 0), rng.uniform(0.3, max(0.6, 0.05 * h)))
+        elif wear < 0.74:
+            img = jpeg(img, rng, 35, 92)
     grow = [0.05, 0.05, 0.05, 0.05] if rng is None else [
         rng.uniform(-0.08, 0.30), rng.uniform(-0.12, 0.25), rng.uniform(-0.08, 0.30), rng.uniform(-0.12, 0.25)]
     if not label and rng is not None:
@@ -42,18 +64,7 @@ def cut(row, rng=None):
     img = np.ascontiguousarray(img[b:d, a:c])
     if rng is None:
         return img
-    H, W = img.shape[:2]
-    if rng.random() < 0.45 and H > 12:                     # shrunk and enlarged again
-        s = rng.uniform(max(0.5, 9 / H), 0.95)
-        img = cv2.resize(img, (max(4, int(W * s)), max(8, int(H * s))),
-                         interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_LINEAR]))
-        img = cv2.resize(img, (W, H), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
-    if rng.random() < 0.15:
-        img = cv2.GaussianBlur(img, (0, 0), rng.uniform(0.3, 0.05 * H if H > 12 else 0.6))
-    if rng.random() < 0.40:
-        ok, data = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, rng.randint(35, 92)])
-        img = cv2.imdecode(data, 1)
-    if rng.random() < 0.30:                                # read from an enlarged copy
+    if rng.random() < 0.50:                                # read from an enlarged copy
         img = cv2.resize(img, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     if rng.random() < 0.10:
         noise = np.random.default_rng(rng.randrange(2 ** 32)).normal(0, rng.uniform(2, 10), img.shape)
@@ -61,6 +72,15 @@ def cut(row, rng=None):
     if rng.random() < 0.05:
         img = 255 - img
     return img
+
+
+def blurred(rows):
+    """Blurry copies of lines, the same ones every time."""
+    out = []
+    for i, (data, box, label) in enumerate(rows):
+        img = soft(cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1], box[3] - box[1], random.Random(i))
+        out.append((cv2.imencode(".png", img[:, :, ::-1])[1].tobytes(), box, label))
+    return out
 
 
 class Lines(torch.utils.data.Dataset):
@@ -85,6 +105,8 @@ class Lines(torch.utils.data.Dataset):
             img = cut(self.rows[i], rng)
             label = [self.index[c] for c in self.rows[i][2] if c in self.index]
             s = strip(img)
+            if rng.random() < 0.40:                        # wider or narrower letters
+                s = cv2.resize(s, (max(HEIGHT, int(s.shape[1] * rng.uniform(0.8, 1.4))), HEIGHT))
             if s.shape[1] // STEP < len(label) + 2:
                 s = cv2.resize(s, ((len(label) * 2 + 2) * STEP, HEIGHT))
             strips.append(s)
@@ -114,7 +136,9 @@ def check(model, rows):
     for at in range(0, len(order), 32):
         part = [rows[i] for i in order[at:at + 32]]
         strips = [strip(cut(r)) for r in part]
-        probs = model(torch.from_numpy(batch(strips))).softmax(-1).numpy()
+        with torch.autocast("cpu", torch.bfloat16):          # the medium donor is a hundred times slower without
+            probs = model(torch.from_numpy(batch(strips)))
+        probs = probs.float().softmax(-1).numpy()
         for r, s, p in zip(part, strips, probs):
             text = "".join(c[0] for c in decode(p[:-(-s.shape[1] // STEP)], model.charset)).strip()
             if r[2]:
@@ -123,6 +147,13 @@ def check(model, rows):
             else:
                 icons, quiet = icons + 1, quiet + (not text)
     return dict(lines_right=right / max(1, lines), char_error=wrong / max(1, chars), icons_silent=quiet / max(1, icons))
+
+
+def judge(model, dev):
+    """The check on clean and on blurred lines, for the log, and the mean character error."""
+    both = {k: check(model, rows) for k, rows in dev.items()}
+    error = sum(v["char_error"] for v in both.values()) / len(both)
+    return error, " | ".join(k + " " + " ".join(f"{n} {x:.4f}" for n, x in v.items()) for k, v in both.items())
 
 
 def save(model, path):
@@ -159,7 +190,8 @@ def main():
     rows = [r for d in a.data for r in load(d)]
     dev = load(a.dev)[:500]
     print(f"{len(rows)} training lines, {len(dev)} development lines", flush=True)
-    print("before", check(model, dev), flush=True)
+    dev = dict(clean=dev, blurred=blurred(dev))
+    print("before", judge(model, dev)[1], flush=True)
 
     model.to(memory_format=torch.channels_last)
     head = list(model.head.parameters())
@@ -188,15 +220,15 @@ def main():
         total, seen = total + loss.item(), seen + 1
         if done >= told:
             told += 0.1
-            now = check(model, dev)
-            if now["char_error"] < best:
-                best = now["char_error"]
+            error, words = judge(model, dev)
+            if error < best:
+                best = error
                 save(model, a.out)
-            print(f"{done:4.0%} step {step} loss {total / seen:.3f}", {k: round(v, 4) for k, v in now.items()}, flush=True)
+            print(f"{done:4.0%} step {step} loss {total / seen:.3f} {words}", flush=True)
             total = seen = 0
-    now = check(model, dev)
-    print("after", now, flush=True)
-    if now["char_error"] <= best:
+    error, words = judge(model, dev)
+    print("after", words, flush=True)
+    if error <= best:
         save(model, a.out)
 
 

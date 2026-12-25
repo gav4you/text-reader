@@ -19,7 +19,8 @@ Used only to draw training and test pictures, never included here:
 
 | Material | Used for | Licence |
 |---|---|---|
-| 59 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and Ubuntu (UFL-1.0) |
+| 252 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and the three Ubuntu families (UFL-1.0) |
+| 471 photos from [Lorem Picsum](https://picsum.photos) | Training | [Unsplash licence](https://unsplash.com/license) |
 | Noto Color Emoji | Training | OFL-1.1 |
 | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), flat and 3D | Training | MIT |
 | Noto Emoji, first and current drawings (the current ones from [Iconify](https://www.npmjs.com/package/@iconify-json/noto)) | Training | Apache-2.0 |

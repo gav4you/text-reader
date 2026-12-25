@@ -19,7 +19,27 @@ GROUPS = {
         dm-sans manrope karla fira-sans ibm-plex-sans noto-sans public-sans plus-jakarta-sans outfit
         figtree lexend urbanist cabin barlow quicksand archivo merriweather playfair-display lora
         pt-serif source-serif-4 crimson-text eb-garamond libre-baskerville roboto-slab bitter
-        fira-code source-code-pro ibm-plex-mono roboto-mono oswald roboto-condensed ubuntu""",
+        fira-code source-code-pro ibm-plex-mono roboto-mono oswald roboto-condensed ubuntu
+        afacad akatab alegreya alegreya-sans aleo amiri andada-pro andika anek-latin anonymous-pro
+        archivo-narrow arimo arsenal arvo assistant atkinson-hyperlegible atkinson-hyperlegible-mono azeret-mono b612
+        b612-mono bai-jamjuree barlow-condensed barlow-semi-condensed baskervville be-vietnam-pro besley blinker
+        bodoni-moda brawler bricolage-grotesque brygada-1918 cabin-condensed cairo cantarell cardo carlito cascadia-code
+        castoro catamaran chakra-petch charis-sil chivo chivo-mono commissioner cormorant-garamond courier-prime cousine
+        crimson-pro cuprum darker-grotesque david-libre domine economica encode-sans encode-sans-condensed epilogue
+        familjen-grotesk faustina finlandica fira-mono fira-sans-condensed frank-ruhl-libre fraunces fredoka funnel-sans
+        gantari geist geist-mono gelasio gentium-book-plus geologica golos-text google-sans-code gothic-a1 gudea halant
+        hanken-grotesk hepta-slab host-grotesk ibm-plex-sans-condensed ibm-plex-serif inria-sans inria-serif
+        instrument-sans intel-one-mono inter inter-tight istok-web jetbrains-mono josefin-sans josefin-slab jost judson
+        kameron kanit khand kode-mono kreon krub lato league-spartan lekton libre-bodoni libre-caslon-text lilex literata
+        livvic lusitana m-plus-1 m-plus-1-code m-plus-rounded-1c magra maitree manuale martel martian-mono maven-pro
+        merriweather-sans mitr monda mukta neuton news-cycle newsreader niramit nobile noticia-text nunito-sans
+        old-standard-tt onest oxygen palanquin pathway-extreme petrona philosopher piazzolla play playfair pontano-sans
+        prompt proza-libre pt-sans pt-sans-caption pt-sans-narrow puritan quattrocento quattrocento-sans radio-canada
+        rajdhani rasa readex-pro recursive reddit-mono reddit-sans rethink-sans roboto-serif rokkitt rosario ruda saira
+        saira-condensed sarabun sarala scada schibsted-grotesk sen share signika sintony sofia-sans
+        sofia-sans-condensed sometype-mono sono spline-sans spline-sans-mono stix-two-text syne tajawal taviraj tinos
+        tomorrow trispace ubuntu-mono ubuntu-sans vazirmatn victor-mono volkhov vollkorn wix-madefor-text
+        yantramanav yrsa ysabeau zalando-sans""",
     # The development pages choose settings; the test pages are scored once at the end.
     "dev": "asap heebo titillium-web noto-serif space-mono kumbh-sans",
     "test": """hind red-hat-display sora spectral zilla-slab inconsolata exo-2 albert-sans overpass
