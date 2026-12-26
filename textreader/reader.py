@@ -10,13 +10,16 @@ corrected nothing on the development pages and added wrong words.
 """
 import re
 import shutil
+import unicodedata
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 import cv2
 import numpy as np
 
 from .evidence import INNER, Strip, disputed, weigh
-from .image import crop_quad, strip
+from .finder import LARGE, find
+from .image import crop_quad, strip, turn
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import MARKS, Speller
@@ -25,7 +28,14 @@ SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
 SHRUNK = (0.5, 0.25)      # in photographs both finders can lose text about 80 pixels tall, all of it, so it is looked for smaller too
+CLEAR = 32                # lines at least this tall gain nothing from doubling a large picture, which takes most of the time
 TALL = 20                 # the least height of a line in a shrunken picture. Smaller lines are the other readings' to read
+SPREAD = 1.7                # letters further from each other than this, in line heights, are no word but a table or a keyboard
+WEEK = "SMTWTFSSMTWTFSS"
+CERTAIN = 0.98              # an accent this sure is really there
+LOANED = set("éèêïñçüö")     # but these are common in English text too: "café"
+UPRIGHT = 1.5               # a line this many times taller than wide is also read as one that runs up or down
+DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
@@ -50,6 +60,7 @@ RANGE = re.compile(r"(?<![\w-])[(\[]?(?!(?:\d{3}|\d{5})-\d{4}\b)\d+(-)\d+(?![\w-
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
+AMOUNT = re.compile(r"[$€£]?\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d\d)?")      # a number that the leading finder may cut at a comma
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
@@ -132,7 +143,8 @@ def _plain(text):
 
 
 def regroup(lead, helper, rules, listed):
-    """Mends the leader's words that are cut or run together, where the helper has them as listed words: "Willpo er", "dittosseppy"."""
+    """Mends the leader's words that are cut or run together, where the helper has them as listed words: "Willpo er", "dittosseppy".
+    So too amounts that lost a part, which would be read as another amount."""
     lead = list(lead)
     good = [h for h in helper if h.confidence >= rules.keep and listed(h.text)]
     for h in good:
@@ -140,6 +152,12 @@ def regroup(lead, helper, rules, listed):
         if len(cut) > 1 and any(listed(w.text) is False for w in cut):
             span = (min(w.box[0] for w in cut), h.box[1], max(w.box[2] for w in cut), h.box[3])
             if _within(h.box, span) > 0.8:
+                lead[lead.index(cut[0])] = h
+                lead = [w for w in lead if w not in cut]
+    for h in helper:
+        if h.confidence >= rules.sure and AMOUNT.fullmatch(h.text):                 # "35" and "5,000", or only ",000", for "35,000"
+            cut = [w for w in lead if _within(w.box, h.box) > 0.7]
+            if cut and all(w.text != h.text and w.text in h.text for w in cut):
                 lead[lead.index(cut[0])] = h
                 lead = [w for w in lead if w not in cut]
     for w in [w for w in lead if listed(w.text) is False and _plain(w.text)]:
@@ -209,6 +227,59 @@ def merge(lead, helper, rules, listed=lambda text: None):
         if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):
             out.append(h)
     return out
+
+
+def gather(words):
+    """Letters set far apart, as in "M E N U" on a sign or a heading, joined to words where the gaps between them are even."""
+    def loose(w):
+        return w.text in "⭕|" or len(w.text) <= 2 and w.text.isalnum() and w.text == w.text.upper()
+
+    def beside(a, b):
+        high = min(a.box[3] - a.box[1], b.box[3] - b.box[1])
+        return (abs(a.box[1] + a.box[3] - b.box[1] - b.box[3]) < 0.5 * high
+                and max(a.box[3] - a.box[1], b.box[3] - b.box[1]) < 1.5 * high and -0.2 * high < b.box[0] - a.box[2] < 2.5 * high)
+
+    left, runs = sorted(filter(loose, words), key=lambda w: w.box[0]), []
+    for w in left:
+        run = next((r for r in runs if beside(r[-1], w)), None)
+        runs.append([w]) if run is None else run.append(w)
+    whole = {}                                                # the first letter of each new word, and the word
+    gone = set()
+    for run in runs:
+        if len(run) < 4 or sum(len(w.text) for w in run) > 1.5 * len(run) or not any(w.text.isalpha() for w in run):
+            continue
+        high = float(np.median([w.box[3] - w.box[1] for w in run]))
+        half = [(w.box[2] - w.box[0]) / len(w.text) / 2 for w in run]
+        steps = [(b.box[0] + q - a.box[2] + p) / high for (a, p), (b, q) in pairwise(zip(run, half))]      # from middle to middle, as
+        usual = float(np.median(steps))                                            # a letter's box can be a thin line
+        if usual > SPREAD:
+            continue
+        parts = [[run[0]]]
+        for w, step in zip(run[1:], steps):
+            parts.append([w]) if step > 1.35 * usual else parts[-1].append(w)
+        for part in parts:
+            text = "".join(w.text for w in part).replace("⭕", "O").replace("|", "I")
+            if len(part) < 3 or text in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" or text in WEEK or not text.isalpha() and not text.isdigit():
+                continue
+            box = np.array([w.box for w in part])
+            whole[id(part[0])] = Word(text, (*map(float, box[:, :2].min(0)), *map(float, box[:, 2:].max(0))),
+                                      min(w.confidence for w in part), part[0].source)
+            gone.update(id(w) for w in part[1:])
+    return [whole.get(id(w), w) for w in words if id(w) not in gone]
+
+
+def plainer(words, listed):
+    """Unsure accents taken off again on a page without sure ones: poor print makes "TEBRÁU" of "TEBRAU"."""
+    def bare(text):
+        return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+
+    odd = [w for w in words if bare(w.text) != unicodedata.normalize("NFD", w.text)]
+    if sum(w.confidence >= CERTAIN for w in odd) > len(words) / 100:
+        return words
+    swap = {id(w): replace(w, text=bare(w.text)) for w in odd if w.confidence < CERTAIN
+            and (w.confidence < 0.85 and len(words) >= 20
+                 or listed(bare(w.text)) and not listed(w.text) and not LOANED & set(w.text.lower()))}
+    return [swap.get(id(w), w) for w in words]
 
 
 def tidy(chars):
@@ -436,6 +507,8 @@ class TextReader:
 
     def find_lines(self, image, scale=1):
         """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
+        if image.shape[0] * image.shape[1] > LARGE:
+            return [np.asarray(b, np.float32) for b in find(self.finders[scale], image[:, :, ::-1])]
         found = self.finders[scale](image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
@@ -444,14 +517,14 @@ class TextReader:
         chars = tidy(second_guess(chars, self.recognize.charset))
         return respace(self.spell(chars, grid), crop, self.spell.lists) if self.spell else respace(chars, crop)
 
-    def read_once(self, image, scale=1):
-        """One reading of the whole picture at one size."""
+    def read_once(self, image, scale=1, quads=None):
+        """One reading of the whole picture at one size. `quads`: its lines, if they are known."""
         big = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale,
                                                   interpolation=cv2.INTER_CUBIC)
-        crops = [crop_quad(big, quad) for quad in self.find_lines(big, scale)]
+        crops = [crop_quad(big, quad) for quad in (self.find_lines(big, scale) if quads is None else quads)]
         crops = [c for c in crops if min(c[0].shape[:2]) >= 4]
         lines = self.recognize([crop for crop, _ in crops])
-        again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
+        again = [i for i, (chars, _) in enumerate(lines) if self.second and (not chars or look_again(chars))]
         seconds = dict(zip(again, self.second([crops[i][0] for i in again]) if again else []))
         curl([chars for chars, _ in seconds.values()], self.recognize.charset)
         out = Reading()
@@ -463,27 +536,40 @@ class TextReader:
             out.strips.append(Strip.of(grid, line, back, crop.shape[:2], scale, False, crop))
             if i in seconds:
                 other = split_words(self.correct(*seconds[i], crop))
+                if not chars and not (len(other) == 1 and other[0][0] in DIGITS):       # the first often leaves out a lone digit
+                    continue
                 out.strips.append(Strip.of(seconds[i][1], other, back, crop.shape[:2], scale, True, crop))
-                line = settle(line, other, self.listed)
+                line = settle(line, other, self.listed) if chars else other
             out += [Word(text, out.strips[-1].box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line]
         return out
 
-    def read_large(self, image, scale, known=()):
-        """The words in large letters, which the finders can miss, read from a picture made smaller. Only fills gaps.
-        Lines that `known` words already cover are skipped."""
+    def read_gaps(self, image, scale, known=(), quads=None):
+        """The words of lines that the `known` words don't cover, at the picture's own size or smaller: both finders can
+        miss large letters. Lines that run up or down are read too. `quads`: the lines at that size, if they are known."""
         def missed(quad):
             box = (*quad.min(axis=0) / scale, *quad.max(axis=0) / scale)
             return sum(w.box[2] - w.box[0] for w in known if _centre_in(w.box, box)) < 0.6 * (box[2] - box[0])
 
-        small = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        crops = [crop_quad(small, quad) for quad in self.find_lines(small, scale) if missed(quad)]
+        def lines(crops, recognize):
+            for (crop, back), (chars, grid) in zip(crops, recognize([crop for crop, _ in crops]) if crops else []):
+                line = [w for w in split_words(self.correct(chars, grid, crop)) if not _has_emoji(w[0])]
+                strip = Strip.of(grid, line, back, crop.shape[:2], scale, False, crop)
+                yield [Word(text, strip.box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line]
+
+        def sure(line):
+            return sum(len(w.text) for w in line if w.confidence >= self.rules.fill and sum(map(str.isalnum, w.text)) >= 2)
+
+        small = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        crops = [crop_quad(small, quad) for quad in (self.find_lines(small, scale) if quads is None else quads) if missed(quad)]
         crops = [c for c in crops if min(c[0].shape[:2]) >= TALL]
-        out = []
-        for (crop, back), (chars, grid) in zip(crops, self.recognize([crop for crop, _ in crops]) if crops else []):
-            line = split_words(self.correct(chars, grid, crop))
-            strip = Strip.of(grid, line, back, crop.shape[:2], scale, False, crop)
-            out += [Word(text, strip.box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line if not _has_emoji(text)]
-        return out
+        out = list(lines(crops, self.recognize))
+        tall = [i for i, (crop, _) in enumerate(crops) if crop.shape[0] >= UPRIGHT * crop.shape[1]]
+        turned = list(lines([turn(*crops[i], way) for i in tall for way in (1, -1)], self.second or self.recognize))
+        for i, *ways in zip(tall, turned[::2], turned[1::2]):
+            best = max(ways, key=sure)
+            if sure(best) > max(2, sure(out[i])):              # a lone 1 is tall as well
+                out[i] = [w for w in best if w.confidence >= self.rules.fill]
+        return [w for line in out for w in line]
 
     def read_tesseract(self, image, lang="eng"):
         import pytesseract
@@ -501,8 +587,14 @@ class TextReader:
 
     def readings(self, image):
         """Every reading, the leading one first. The largest size leads."""
-        out = [self.read_once(image, s) for s in sorted(self.scales, reverse=True)]
-        out += [self.read_large(image, s, out[0]) for s in SHRUNK if min(image.shape[:2]) * s >= 2 * TALL]
+        first, *others = sorted(self.scales, reverse=True)
+        quads = self.find_lines(image, first) if first > 1 else []         # the leading finder, at normal size
+        single = (first > 1 and image.shape[0] * image.shape[1] * first ** 2 > LARGE and quads
+                  and min(np.linalg.norm(q[0] - q[3]) for q in quads) >= CLEAR)
+        out = [self.read_once(image, 1, quads) if single else self.read_once(image, first)]
+        out += [self.read_once(image, s) for s in others]
+        out.append(self.read_gaps(image, 1, out[0], quads))
+        out += [self.read_gaps(image, s, out[0]) for s in SHRUNK if min(image.shape[:2]) * s >= 2 * TALL]
         if self.tesseract:
             out.append(self.read_tesseract(image))
         return out
@@ -517,7 +609,7 @@ class TextReader:
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
             strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
-        return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
+        return [replace(w, confidence=round(w.confidence, 4)) for w in plainer(gather(lead), self.listed)]
 
     def read(self, image):
         """The words in an RGB picture (a Pillow image or a uint8 array)."""

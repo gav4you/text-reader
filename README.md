@@ -25,6 +25,8 @@ for word in reader.read(Image.open("page.png")):
 ```
 
 A picture is read at its own size and at double size, and the two are joined.
+A picture above 3 megapixels is only doubled if it holds letters small enough
+to gain from it, so a 12-megapixel photo takes about 1.2 GB of memory.
 `TextReader(scales=(1,))` reads once and takes about a third of the time.
 `TextReader(tesseract=True)`, or `--tesseract`, also asks
 [Tesseract](https://github.com/tesseract-ocr/tesseract) if it is installed.
@@ -105,7 +107,10 @@ Four networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
-   notice emojis does it at the picture's own size and fills in.
+   notice emojis does it at the picture's own size and fills in. Large letters
+   are also looked for at the picture's own, half and quarter size, and a line
+   that runs up or down is turned before it is read. Large pictures go through
+   in pieces ([finder.py](textreader/finder.py)).
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
@@ -133,6 +138,9 @@ Some look-alikes are settled by their neighbours:
 - A lone "|" before a small letter, and the l of "Al tools", become I only if the
   recogniser gave I some chance. In many fonts the two look the same, so the
   first name Al now and then turns into "AI".
+- Letters set far apart, as in "M E N U", are joined if the gaps are even.
+- On a page without any sure accents, an unsure one goes: poor print makes
+  "TEBRÁU" of "TEBRAU".
 - An a becomes "@" in what looks like an address ("teamasite.org"), if "@" had
   some chance.
 - A minus between two years becomes a dash, "#" before an amount of money "$",
