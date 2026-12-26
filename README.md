@@ -86,8 +86,8 @@ What the table does not show:
   your own. It also reports more wrong or extra words there (320 against 294
   when clean), though about three in ten are arrows, dots and other signs, which
   are there but not in the answers. `python -m benchmark.real` draws such pages.
-- **It is slow:** about 20 seconds on one processor core for such a page, against
-  5 for PP-OCRv6, and a few more where there are many emojis. `scales=(1,)` and
+- **It is slow:** about 25 seconds on one processor core for such a page, against
+  5 for PP-OCRv6. `scales=(1,)` and
   `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
