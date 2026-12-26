@@ -68,11 +68,12 @@ What the table does not show:
   | 60 or 20 practice pages | Clean | Blurred | Before, clean | Before, blurred |
   |---|---|---|---|---|
   | Google's Noto, which it learned from | 98.2% | 94.8% | 93.4% | 85.6% |
-  | Twemoji, never shown to it here (60 pages) | 84.1% | 67.8% | 61.2% | 46.7% |
+  | Twemoji, never shown to it here (60 pages) | 83.2% | 68.9% | 61.2% | 46.7% |
   | Toss Face, never shown to it here | 64.9% | 55.0% | 41.7% | 32.8% |
   | OpenMoji, never shown to it here | 61.3% | 36.5% | 31.4% | 14.8% |
 
-  These are practice pages, which were looked at along the way. The network it
+  These are practice pages, which were looked at along the way. The Twemoji row is
+  measured with the present recognisers, the others with the ones just before. The network it
   starts from learned from two billion web pictures, and **nobody can say whether
   Twemoji was among them,** so the scores on styles "never shown to it here" may
   flatter it. Most of what is left is naming: a face, animal or vehicle taken for
@@ -83,13 +84,13 @@ What the table does not show:
   of real web pages (4,039 words) this version reads 99.8% when clean, against
   PP-OCRv6's 98.9%, and 99.3% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (328 against 294
+  your own. It also reports more wrong or extra words there (325 against 294
   when clean), though more than half of those that only it reports are arrows
   and dots between links, which are there but not in the answers, or round
   buttons read as an emoji. `python -m benchmark.real` draws such pages.
 - **Codes, addresses and foreign names are harder than ordinary words.** On nine
-  practice pages of only those (2,303 words) it reads 97.1% when clean and 86.5%
-  when blurred. The version before had 92.9% and 78.6%. Foreign names with
+  practice pages of only those (2,303 words) it reads 97.0% when clean and 87.7%
+  when blurred. The version before had 94.2% and 81.2%. Foreign names with
   accents are the worst: when blurred, one in three is wrong. Those pages were drawn from
   the same made-up kinds of words as the training lines and used to choose the settings, so
   expect less elsewhere. `training.lines --codes` draws lines of such words.
@@ -143,7 +144,7 @@ Some look-alikes are settled by their neighbours:
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
   look much alike. When a page has five or more, they decide together, and the fewer there
   are, the surer they must be. On 16 practice pages full of them the reader gets 988 of
-  993 typeset words and 991 of 994 plain ones right, and 912 and 957 when blurred. A page that mixes both kinds comes
+  993 typeset words and 992 of 994 plain ones right, and 913 and 962 when blurred. A page that mixes both kinds comes
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
