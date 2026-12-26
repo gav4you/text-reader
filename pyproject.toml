@@ -26,7 +26,7 @@ packages = ["textreader", "emojireader"]
 
 [tool.setuptools.package-data]
 textreader = ["models/*.onnx", "words/*.xz"]
-emojireader = ["model.onnx", "emojis.txt"]
+emojireader = ["model.onnx", "finder.onnx", "emojis.txt"]
 
 [tool.ruff]
 line-length = 160

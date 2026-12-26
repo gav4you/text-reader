@@ -1,4 +1,4 @@
-"""Says which emoji a picture shows, or that it shows none (ONNX, CPU)."""
+"""Finds the emojis in a picture and says which they are (ONNX, CPU)."""
 import json
 from pathlib import Path
 from typing import NamedTuple
@@ -9,13 +9,18 @@ import onnxruntime as ort
 
 HERE = Path(__file__).parent
 MODEL = HERE / "model.onnx"
+FINDER = HERE / "finder.onnx"
 EMOJIS = (HERE / "emojis.txt").read_text(encoding="utf-8").strip()
 FILLS = 0.8        # an emoji's share of the square it is judged in, about as in training
+STEP = 4           # the finder answers for squares of this many pixels
+SURE = 0.3         # and marks an emoji from here on. Set on the development pages
+KEEP = 0.2         # a named emoji is reported from this confidence on. Set there too
 
 
 class Emoji(NamedTuple):
     text: str | None          # None: an icon, a word or nothing
     confidence: float
+    box: tuple | None = None  # left, top, right, bottom
 
 
 def square(picture, x, y, size, side):
@@ -27,11 +32,34 @@ def square(picture, x, y, size, side):
     return cv2.resize(part, (side, side), interpolation=cv2.INTER_AREA if size > side else cv2.INTER_CUBIC)
 
 
+def overlap(a, b):
+    """The shared part of two boxes, of all they cover together."""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
+
+
+def boxes_of(marks, sure=SURE):
+    """The finder's answer as (box, chance) pairs, surest first: each point that beats its neighbours and overlaps no surer one."""
+    peak = marks[0]
+    top = (peak >= sure) & (peak >= cv2.dilate(peak, np.ones((3, 3), np.uint8)))
+    out = []
+    for i, j in sorted(zip(*np.nonzero(top)), key=lambda at: -peak[at]):
+        _, w, h, x, y = marks[:, i, j]
+        x, y = (j + x) * STEP, (i + y) * STEP
+        box = tuple(float(v) for v in (x - w / 2, y - h / 2, x + w / 2, y + h / 2))
+        if all(overlap(box, other) < 0.4 for other, _ in out):
+            out.append((box, float(peak[i, j])))
+    return out
+
+
 class EmojiReader:
-    def __init__(self, model=MODEL, threads=0):
+    def __init__(self, model=MODEL, threads=0, finder=FINDER):
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads
         self.session = ort.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
+        self.finder = ort.InferenceSession(str(finder), options, providers=["CPUExecutionProvider"]) if finder else None
         meta = self.session.get_modelmeta().custom_metadata_map
         self.emojis = json.loads(meta["emojis"])
         self.known = frozenset(json.loads(meta["known"]))        # it has seen drawings of these
@@ -44,11 +72,29 @@ class EmojiReader:
         x = np.stack([square(picture, *at, self.side) for at in places]).transpose(0, 3, 1, 2).astype(np.float32) / 255
         return np.concatenate([self.session.run(None, {"image": x[i:i + batch]})[0] for i in range(0, len(x), batch)])
 
-    def name(self, picture, boxes=None):
-        """An `Emoji` for each (left, top, right, bottom) in an RGB picture. Without boxes, the whole picture is one."""
+    def name(self, picture, boxes=None, sure=None):
+        """An `Emoji` for each (left, top, right, bottom) in an RGB picture. Without boxes, the whole picture is one.
+        `sure`: for each box, how sure it is already that an emoji is there."""
         picture = np.asarray(picture)
         if boxes is None:
             boxes = [(0, 0, picture.shape[1], picture.shape[0])]
         places = [((a + c) / 2, (b + d) / 2, max(1, round(max(c - a, d - b) / FILLS))) for a, b, c, d in boxes]
-        best = [(int(p.argmax()), float(p.max())) for p in self.chances(picture, places)]
-        return [Emoji(self.emojis[k - 1] if k else None, sure) for k, sure in best]
+        out = []
+        for box, p, known in zip(boxes, self.chances(picture, places), sure or [0] * len(boxes)):
+            p[0] *= 1 - known
+            k = int(p.argmax())
+            out.append(Emoji(self.emojis[k - 1] if k else None, float(p[k] / p.sum()), tuple(box)))
+        return out
+
+    def find(self, picture):
+        """Where the emojis in an RGB picture are, as (box, chance) pairs."""
+        h, w = picture.shape[:2]
+        whole = cv2.copyMakeBorder(picture, 0, -h % 32, 0, -w % 32, cv2.BORDER_REPLICATE)
+        marks = self.finder.run(None, {"image": whole.transpose(2, 0, 1)[None].astype(np.float32) / 255})[0][0]
+        return [(tuple(float(np.clip(v, 0, most)) for v, most in zip(box, (w, h, w, h))), sure) for box, sure in boxes_of(marks)]
+
+    def read(self, picture):
+        """The emojis in an RGB picture (a Pillow image or a uint8 array), in no particular order."""
+        picture = np.asarray(picture.convert("RGB") if hasattr(picture, "convert") else picture)
+        found = self.find(picture)
+        return [e for e in self.name(picture, [box for box, _ in found], [sure for _, sure in found]) if e.text and e.confidence >= KEEP]

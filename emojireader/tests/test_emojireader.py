@@ -6,7 +6,7 @@ import pytest
 
 from emojireader import EMOJIS, EmojiReader
 from emojireader.benchmark.pages import png, style_font
-from emojireader.reader import square
+from emojireader.reader import boxes_of, square
 
 
 @pytest.fixture(scope="module")
@@ -48,3 +48,17 @@ def test_pictures_become_a_font(tmp_path):
     font, have = style_font(str(tmp_path))
     strike = ttlib.TTFont(io.BytesIO(font))["sbix"].strikes[128]
     assert have == ["❤"] and strike.glyphs["u2764"].imageData == png(data.tobytes(), 128)
+
+
+def test_marks_become_boxes_once():
+    marks = np.zeros((5, 20, 20), np.float32)
+    marks[1:3], marks[3:] = 20, 0.5
+    marks[0, 5, 5], marks[0, 5, 7], marks[0, 12, 12], marks[0, 2, 15] = 0.9, 0.6, 0.5, 0.1
+    assert boxes_of(marks) == [((12.0, 12.0, 32.0, 32.0), pytest.approx(0.9)), ((40.0, 40.0, 60.0, 60.0), pytest.approx(0.5))]
+
+
+def test_it_finds_an_emoji_on_a_page(reader):
+    page = np.full((210, 300, 3), 250, np.uint8)
+    page[50:74, 100:124] = heart(24)
+    found, = reader.read(page)
+    assert found.text in "❤♥" and all(abs(a - b) < 6 for a, b in zip(found.box, (102, 52, 122, 72)))

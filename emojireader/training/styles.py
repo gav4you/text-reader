@@ -2,7 +2,7 @@
 
 Styles used for training, with their licences:
 Noto, Noto of 2020 and Noto v1 (Apache-2.0), Blobmoji (Apache-2.0), Fluent Emoji
-flat, 3D and "modern" (MIT), FxEmoji (Apache-2.0), EmojiOne 2 and its successor
+flat, coloured, 3D and "modern" (MIT), FxEmoji (Apache-2.0), EmojiOne 2 and its successor
 EmojiTwo, Streamline and Xero Emoji (CC BY 4.0). Three With Icons sets and
 Iconito (MIT) are coloured icons, used where one has an emoji's name.
 Twemoji, OpenMoji and Toss Face are kept for the benchmark and never trained on.
@@ -19,12 +19,12 @@ from ..reader import EMOJIS as EMOJI
 
 STYLES = ("fluent-emoji-flat", "fluent-emoji", "noto-v1", "fxemoji", "emojione")          # what the recogniser learns from
 MORE = ("noto", "streamline-emojis", "blob", "noto-2020", "fluent-modern", "emojitwo",      # and the namer as well
-        "xero-emoji", "withicons-anime", "withicons-soft3d", "withicons-kawaii", "iconito")
+        "xero-emoji", "withicons-anime", "withicons-soft3d", "withicons-kawaii", "iconito", "fluent-3d")
 EMOJITWO = "https://codeload.github.com/EmojiTwo/emojitwo/tar.gz/refs/heads/master"
 
 
-def data_url(svg):
-    return "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+def data_url(data, kind="svg+xml"):
+    return f"data:image/{kind};base64," + base64.b64encode(data).decode()
 
 
 def by_code(files, pattern):
@@ -33,7 +33,7 @@ def by_code(files, pattern):
     for path, data in files.items():
         m = re.fullmatch(pattern, path, re.I)
         if m and chr(int(m[1], 16)) in EMOJI:
-            out[chr(int(m[1], 16))] = data_url(data)
+            out[chr(int(m[1], 16))] = data_url(data, "webp" if path.endswith("webp") else "svg+xml")
     return out
 
 
@@ -44,6 +44,7 @@ def numbered(style):
         return by_code(files, r"svg/([0-9a-f]+)(?:-fe0f)?\.svg")
     name, version, pattern = {"blob": ("@svgmoji/blob", "2.0.0", r"svg/([0-9a-f]+)(?:-fe0f)?\.svg"),
                               "noto-2020": ("@svgmoji/noto", "2.0.0", r"svg/([0-9a-f]+)(?:-fe0f)?\.svg"),
+                              "fluent-3d": ("@lobehub/fluent-emoji-3d", "1.1.0", r"assets/([0-9a-f]+)(?:-fe0f)?\.webp"),
                               "fluent-modern": ("@lobehub/fluent-emoji-modern", "1.0.0", r"assets/([0-9a-f]+)(?:-fe0f)?\.svg")}[style]
     return by_code(package(name, version)[0], pattern)
 
@@ -52,7 +53,7 @@ def load(styles=STYLES):
     """{style: {emoji: data URL}}"""
     names, out = {}, {}
     for style in styles:
-        if style in ("blob", "noto-2020", "fluent-modern", "emojitwo"):
+        if style in ("blob", "noto-2020", "fluent-modern", "fluent-3d", "emojitwo"):
             out[style] = numbered(style)
             continue
         files, _, _ = package(f"@iconify-json/{style}")

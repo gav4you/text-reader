@@ -6,10 +6,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 from benchmark.pages import unlisted
 from benchmark.score import score
+from emojireader import Emoji
 from textreader import TextReader, Word
+from textreader.emojis import place
 from textreader.evidence import Strip, disputed, in_marks_of, may_replace, weigh
 from textreader.namer import Namer, combine
 from textreader.reader import (
+    _is_emoji,
     Reading,
     Rules,
     curl,
@@ -119,6 +122,23 @@ def test_two_emojis_cut_apart_at_one_size_are_taken_whole_from_the_other():
     word, other = Word("bee", left.box, 0.99), Word("🦊🐸", pair.box, 0.6)
     assert whole_emojis([word], [pair], Rules()) == [word]
     assert whole_emojis([left], [other], Rules()) == [left]                      # the leader is surer, and saw another emoji
+
+
+def test_found_emojis_take_their_place_among_the_words():
+    def put(words, found):
+        out = place(words, found, lambda *w: Word(*w), _is_emoji)
+        return [w.text for w in sorted(out, key=lambda w: w.box[0])]
+
+    def at(x, text, w=20):
+        return Emoji(text, 0.9, (x, 0, x + w, 20))
+
+    deal, both = Word("Deal", (0, 0, 40, 20), 0.99), Word("🐝🐺", (50, 0, 100, 20), 0.9)
+    assert put([deal, both], [at(50, "🐝"), at(80, "🦊")]) == ["Deal", "🐝", "🦊"]                    # a space between them
+    assert put([deal], [at(50, "🐝"), at(71, "🦊")]) == ["Deal", "🐝🦊"]
+    assert put([deal, both], [at(52, "🐝")]) == ["Deal", "🐝", "🐺"]                                 # what only the line has stays
+    assert put([deal, Word("TOP", (50, 5, 68, 15), 0.9)], [at(49, "🔝", 22)]) == ["Deal", "🔝"]
+    assert put([Word("–", (50, 5, 68, 15), 0.9)], [at(49, "➖", 22)]) == ["–"]
+    assert put([Word("celebrate", (0, 0, 90, 20), 0.9)], [at(35, "🎉")]) == ["celebrate", "🎉"]
 
 
 def test_two_opinions_on_an_emoji():

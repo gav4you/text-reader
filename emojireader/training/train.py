@@ -47,7 +47,7 @@ from training.lines import LETTERED, icon_sets, snapshot
 from training.words import Text, dictionary
 
 from ..reader import EMOJIS, MODEL
-from . import styles
+from . import others, styles
 
 EMOJI = list(EMOJIS)
 DONOR = "convnext_base.clip_laion2b_augreg"
@@ -60,7 +60,7 @@ WORD = 288         # words at this width
 # An emoji may be mirrored unless its name says that a side, a letter or a number matters.
 SIDED = """left right clock thirty moon arrow button sign pointing speech quarter crescent musical note symbol mark input aries taurus
 gemini cancer leo virgo libra scorpi sagittarius capricorn aquarius pisces ophiuchus keycap number calendar hundred abc om wheel yin
-play rewind forward reverse squared japanese link letter currency dollar euro pound yen atm wc chart question new free soon top end
+medal play rewind forward reverse squared japanese link letter currency dollar euro pound yen atm wc chart question new free soon top end
 back on- bubble trade copyright register fleur peace fist menorah star-and cross hammer-and-sickle pencil magnifying""".split()
 
 
@@ -108,6 +108,8 @@ def draw(a):
             label += [EMOJI.index(e) + 1 for e, ok in zip(keep, seen) if ok]
         size = f"svg{{width:{ART - 12}px;height:{ART - 12}px}}"
         icons = sheet(page, icon_sets() + more_icons(rng), ART, ART, size)[..., 3]
+        plain = [f'<img src="{u}" style="width:{ART}px;height:{ART}px;object-fit:contain">' for u in others.coloured(rng)]
+        plain = sheet(page, plain + [others.widget(rng, ART * 0.9) for _ in range(1500)], ART, ART)
         text = []
         for _ in range(60):
             some = rng.sample(faces, 3)
@@ -117,7 +119,7 @@ def draw(a):
         browser.close()
     photos = [cv2.imdecode(np.frombuffer(base64.b64decode(snapshot(rng).split(",")[1]), np.uint8), 1)[:, :, ::-1] for _ in range(60)]
     a.data.parent.mkdir(parents=True, exist_ok=True)
-    a.data.write_bytes(pickle.dumps(dict(art=np.concatenate(art), label=np.array(label), icons=icons,
+    a.data.write_bytes(pickle.dumps(dict(art=np.concatenate(art), label=np.array(label), icons=icons, plain=plain,
                                          text=np.concatenate(text), photos=np.stack(photos))))
 
 
@@ -194,6 +196,9 @@ class Views(torch.utils.data.IterableDataset):
             if r.random() < 0.1:
                 a = a * r.uniform(0.55, 1)
             return np.concatenate([colour * a, a], 2).astype(np.float32)
+        if what == -1 and r.random() < 0.4:             # a logo, a flag, a button: coloured, but no emoji
+            t = self.d["plain"][r.integers(len(self.d["plain"]))].astype(np.float32) / 255
+            return np.concatenate([t[..., :3] * t[..., 3:], t[..., 3:]], 2)
         if what == -1:
             mask = self.d["icons"][r.integers(len(self.d["icons"]))]
         else:

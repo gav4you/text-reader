@@ -18,6 +18,7 @@ import numpy as np
 from emojireader import EmojiReader
 from emojireader.reader import MODEL as EMOJI_MODEL
 
+from .emojis import place
 from .evidence import INNER, Strip, disputed, weigh
 from .image import crop_quad, strip
 from .namer import Namer
@@ -400,9 +401,10 @@ def settle(first, second, listed=lambda text: None):
 
 
 class Reading(list):
-    """The words of one reading, with the strips they were read from."""
-    def __init__(self, words=(), strips=()):
+    """The words of one reading, with the strips they were read from and the emojis found in the whole picture."""
+    def __init__(self, words=(), strips=(), emojis=()):
         super().__init__(words)
+        self.emojis = list(emojis)
         self.strips = list(strips)
 
 
@@ -410,14 +412,15 @@ class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
                  finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
-        size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
+        size, None for PP-OCRv6's own. `namer`: None to do without the emoji reader. `language`: the word list
         that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
         self.second = Recognizer(second, threads) if second else None
         if self.second and self.second.charset != self.recognize.charset:
             raise ValueError("the two recognisers must know the same characters")
-        self.name = Namer(self.recognize.charset, EmojiReader(namer, threads)) if namer else None
+        self.emojis = EmojiReader(namer, threads) if namer else None
+        self.name = Namer(self.recognize.charset, self.emojis) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
         self.listed = self.spell.lists if self.spell else lambda text: None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
@@ -453,7 +456,7 @@ class TextReader:
         again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
         seconds = dict(zip(again, self.second([crops[i][0] for i in again]) if again else []))
         curl([chars for chars, _ in seconds.values()], self.recognize.charset)
-        out = Reading()
+        out = Reading(emojis=self.emojis.read(image) if self.emojis and scale == min(self.scales) else ())
         for i, ((crop, back), (chars, grid)) in enumerate(zip(crops, lines)):
             chars = self.correct(chars, grid, crop)
             if self.name:
@@ -498,6 +501,7 @@ class TextReader:
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
             strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
+        lead = place(lead, [e for r in readings for e in getattr(r, "emojis", ())], lambda *w: Word(*w, "emojis"), _is_emoji)
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def read(self, image):
