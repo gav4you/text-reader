@@ -24,6 +24,8 @@ from .spelling import MARKS, Speller
 SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
+SHRUNK = (0.5, 0.25)      # in photographs both finders can lose text about 80 pixels tall, all of it, so it is looked for smaller too
+TALL = 20                 # the least height of a line in a shrunken picture. Smaller lines are the other readings' to read
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
@@ -423,8 +425,8 @@ class TextReader:
                                     "Global.use_cls": False, "Global.use_rec": False,
                                     "Det.model_path": str(f) if f else None,
                                     "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1})
-                for f in {finders.get(s) for s in scales}}
-        self.finders = {s: made[finders.get(s)] for s in scales}
+                for f in {finders.get(s) for s in (*scales, *SHRUNK)}}
+        self.finders = {s: made[finders.get(s)] for s in (*scales, *SHRUNK)}
         self.scales = scales
         self.rules = rules
         found = shutil.which("tesseract") is not None
@@ -466,6 +468,23 @@ class TextReader:
             out += [Word(text, out.strips[-1].box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line]
         return out
 
+    def read_large(self, image, scale, known=()):
+        """The words in large letters, which the finders can miss, read from a picture made smaller. Only fills gaps.
+        Lines that `known` words already cover are skipped."""
+        def missed(quad):
+            box = (*quad.min(axis=0) / scale, *quad.max(axis=0) / scale)
+            return sum(w.box[2] - w.box[0] for w in known if _centre_in(w.box, box)) < 0.6 * (box[2] - box[0])
+
+        small = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        crops = [crop_quad(small, quad) for quad in self.find_lines(small, scale) if missed(quad)]
+        crops = [c for c in crops if min(c[0].shape[:2]) >= TALL]
+        out = []
+        for (crop, back), (chars, grid) in zip(crops, self.recognize([crop for crop, _ in crops]) if crops else []):
+            line = split_words(self.correct(chars, grid, crop))
+            strip = Strip.of(grid, line, back, crop.shape[:2], scale, False, crop)
+            out += [Word(text, strip.box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line if not _has_emoji(text)]
+        return out
+
     def read_tesseract(self, image, lang="eng"):
         import pytesseract
         grey = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
@@ -483,6 +502,7 @@ class TextReader:
     def readings(self, image):
         """Every reading, the leading one first. The largest size leads."""
         out = [self.read_once(image, s) for s in sorted(self.scales, reverse=True)]
+        out += [self.read_large(image, s, out[0]) for s in SHRUNK if min(image.shape[:2]) * s >= 2 * TALL]
         if self.tesseract:
             out.append(self.read_tesseract(image))
         return out

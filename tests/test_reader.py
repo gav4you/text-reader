@@ -479,3 +479,16 @@ def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
 @pytest.mark.parametrize("read, meant", [("Richarď's", "Richard's"), ("Roberť’s", "Robert’s"), ("loď", "loď"), ("ťuk", "ťuk")])
 def test_an_apostrophe_is_not_read_into_the_letter_before_it_too(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_large_letters_that_both_sizes_miss_are_read_from_a_smaller_picture():
+    img = Image.new("RGB", (900, 400), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((40, 40), "TOTAL 31.000", fill="black", font=ImageFont.load_default(size=100))
+    draw.text((40, 300), "small print", fill="black", font=ImageFont.load_default(size=20))
+    reader = TextReader(tesseract=False)
+    find = reader.find_lines
+    reader.find_lines = lambda image, scale=1: [] if scale >= 1 else find(image, scale)         # as on a photographed receipt
+    assert [w.text for w in reader.read(img)] == ["TOTAL", "31.000"]
+    reader.find_lines = find
+    assert sorted(w.text for w in reader.read(img)) == ["31.000", "TOTAL", "print", "small"]
