@@ -32,6 +32,7 @@ A picture is read at its own size and at double size, and the two are joined.
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
+The last rule for spaces in addresses (below) came later and isn't in these numbers.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
 
@@ -171,10 +172,10 @@ Some look-alikes are settled by their neighbours:
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
-- A number that stands clearly apart from the word before it is parted from it.
+- A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
 - A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
-  letters of that line. In "Dec 26 2026" a real space can be just as narrow, so a
+  letters of that line. Inside a web or e-mail address the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
   row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
 - "Ialready" becomes "I already" when the I stands apart and the rest is a listed word.
   Names like Ireland and Iran are on a short list of exceptions; one that isn't there could
