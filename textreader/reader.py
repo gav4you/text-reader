@@ -4,7 +4,8 @@ Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
 detector: it is best at ordinary text. At the smaller one by the copy we trained
 to notice emojis too. A small, quick recogniser reads every line. A larger one
 reads the lines it is unsure of again, and a small network of its own has a
-second look at every emoji. Tesseract is an optional helper, off unless asked for: it
+second look at every emoji. Where the readings of a word differ, all the
+strips it was read from are asked again (evidence.py). Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
 import re
@@ -14,6 +15,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
+from .evidence import INNER, Strip, disputed, weigh
 from .image import crop_quad, strip
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
@@ -38,7 +40,6 @@ RANGE = re.compile(r"(?<![\w-])[(\[]?(?!(?:\d{3}|\d{5})-\d{4}\b)\d+(-)\d+(?![\w-
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
-INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08, "’": 0.16, "'": 0.125}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
@@ -340,6 +341,8 @@ def settle(first, second, listed=lambda text: None):
             out += [((w if v[1] < 0.5 else v)[0], max(w[1], v[1]), *w[2:]) for w, v in zip(a, b)]
         elif [w[0].replace("0", "O") for w in a] == [w[0].replace("0", "O") for w in b]:
             out += a                      # the second takes the O of "H2O" for a zero
+        elif [w[0] for w in a] == [w[0].replace("0", "o") for w in b] and not any(c.isdigit() for w in a for c in w[0]):
+            out += a                      # and the o of "so"
         elif [w[0].translate(MISTAKEN) for w in a] == [w[0].translate(MISTAKEN) for w in b]:
             out += b if sum(w[0].count("@") + w[0].count("I") for w in b) > sum(w[0].count("@") + w[0].count("I") for w in a) else a
         else:
@@ -350,6 +353,13 @@ def settle(first, second, listed=lambda text: None):
             else:
                 out += b if sure[1] > sure[0] else a
     return out
+
+
+class Reading(list):
+    """The words of one reading, with the strips they were read from."""
+    def __init__(self, words=(), strips=()):
+        super().__init__(words)
+        self.strips = list(strips)
 
 
 class TextReader:
@@ -365,6 +375,7 @@ class TextReader:
             raise ValueError("the two recognisers must know the same characters")
         self.name = Namer(self.recognize.charset, namer, threads) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
+        self.listed = self.spell.lists if self.spell else lambda text: None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
                                     "Global.use_cls": False, "Global.use_rec": False,
                                     "Det.model_path": str(f) if f else None,
@@ -392,31 +403,25 @@ class TextReader:
         """One reading of the whole picture at one size."""
         big = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale,
                                                   interpolation=cv2.INTER_CUBIC)
-        crops, backs = [], []
-        for quad in self.find_lines(big, scale):
-            crop, back = crop_quad(big, quad)
-            if crop.shape[0] >= 4 and crop.shape[1] >= 4:
-                crops.append(crop)
-                backs.append(back)
-        lines = self.recognize(crops)
+        crops = [crop_quad(big, quad) for quad in self.find_lines(big, scale)]
+        crops = [c for c in crops if min(c[0].shape[:2]) >= 4]
+        lines = self.recognize([crop for crop, _ in crops])
         again = [i for i, (chars, _) in enumerate(lines) if self.second and look_again(chars)]
-        seconds = dict(zip(again, self.second([crops[i] for i in again]) if again else []))
+        seconds = dict(zip(again, self.second([crops[i][0] for i in again]) if again else []))
         curl([chars for chars, _ in seconds.values()], self.recognize.charset)
-        words = []
-        for i, (crop, back, (chars, grid)) in enumerate(zip(crops, backs, lines)):
-            h, w = crop.shape[:2]
+        out = Reading()
+        for i, ((crop, back), (chars, grid)) in enumerate(zip(crops, lines)):
             chars = self.correct(chars, grid, crop)
             if self.name:
                 chars = self.name(crop, chars)
             line = split_words(chars)
+            out.strips.append(Strip.of(grid, line, back, crop.shape[:2], scale, False, crop))
             if i in seconds:
-                line = settle(line, split_words(self.correct(*seconds[i], crop)), *([self.spell.lists] if self.spell else []))
-            for text, conf, x0, x1 in line:
-                corners = np.float32([[[x0 * w, 0], [x1 * w, 0], [x1 * w, h], [x0 * w, h]]])
-                p = cv2.perspectiveTransform(corners, back)[0] / scale
-                box = (*map(float, p.min(0)), *map(float, p.max(0)))
-                words.append(Word(text, box, conf, f"model@{scale}x"))
-        return words
+                other = split_words(self.correct(*seconds[i], crop))
+                out.strips.append(Strip.of(seconds[i][1], other, back, crop.shape[:2], scale, True, crop))
+                line = settle(line, other, self.listed)
+            out += [Word(text, out.strips[-1].box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line]
+        return out
 
     def read_tesseract(self, image, lang="eng"):
         import pytesseract
@@ -442,9 +447,14 @@ class TextReader:
     def combine(self, readings):
         lead, *helpers = readings
         for helper in helpers:
-            lead = merge(lead, helper, self.rules, *([self.spell.lists] if self.spell else []))
-        return [replace(w, confidence=round(w.confidence, 4)) for w in lead
-                if w.confidence >= self.rules.keep]
+            lead = merge(lead, helper, self.rules, self.listed)
+        lead = [w for w in lead if w.confidence >= self.rules.keep]
+        strips = [s for r in readings for s in getattr(r, "strips", ())]
+        again = disputed(lead, strips, _has_emoji) if self.second else []
+        for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
+            strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
+        lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
+        return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def read(self, image):
         """The words in an RGB picture (a Pillow image or a uint8 array)."""
