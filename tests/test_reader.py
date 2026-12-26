@@ -6,7 +6,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.namer import Namer, combine, window
-from textreader.reader import Rules, curl, look_again, merge, part_numbers, second_guess, settle, split_words, tidy
+from textreader.reader import Rules, curl, look_again, merge, respace, second_guess, settle, split_words, tidy
 from textreader.recognizer import Recognizer, decode
 from textreader.spelling import Speller
 from training.fonts import GROUPS
@@ -233,7 +233,7 @@ def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, apart
         crop[10:38, x:x + 16] = ink
         chars.append((c, 1.0, x / 120, (x + 16) / 120))
         x += 16 + space
-    assert "".join(c[0] for c in part_numbers(chars, crop)) == meant
+    assert "".join(c[0] for c in respace(chars, crop)) == meant
 
 
 @pytest.mark.parametrize("read, at, other, chance, meant", [
@@ -305,9 +305,39 @@ def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance,
 
 
 @pytest.mark.parametrize("read, chances, meant", [
-    ("it's", (.3, .3, .2, .05, .05), "it’s"), ("it’s", (.3, .1, .1, .05, .05), "it's"), ("it’s", (.14,) * 5, "it’s"),
+    ("it's", (.7, .7, .65, .05, .05), "it’s"), ("it’s", (.3, .1, .1, .05, .05), "it's"), ("it's", (.45,) * 5, "it's"), ("it's", (.45,) * 9, "it’s"),
     ("it's", (.9,) * 4, "it's"), ("f'it'", (.9,) * 5, "f'it'")])
 def test_the_apostrophes_of_a_page_decide_together_which_kind_they_are(read, chances, meant):
     lines = [[(c, 1.0, 0, 1, [0, 0, chance if c in "'’" else 0]) for c in read] for chance in chances]
     curl(lines, "'’")
     assert ["".join(c[0] for c in line) for line in lines] == [meant] * len(lines)
+
+
+@pytest.mark.parametrize("read, gap, meant", [("67 15", 4, "6715"), ("67 15", 14, "67 15"), ("t: //", 4, "t://"), ("k/ ab", 4, "k/ab"), ("ab cd", 4, "ab cd")])
+def test_a_false_space_goes_out_of_a_number_or_an_address(read, gap, meant):
+    crop = np.full((48, 160, 3), 255, np.uint8)
+    chars, x = [], 0
+    for c in read:
+        width = gap - 3 if c == " " else 16
+        if c != " ":
+            crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / 160, (x + width) / 160))
+        x += width + (0 if c == " " else 3)
+    assert "".join(c[0] for c in respace(chars, crop)) == meant
+
+
+@pytest.mark.parametrize("read, gap, meant", [("Ialready", 12, "I already"), ("Ialready", 5, "Ialready"), ("Illness", 12, "Illness"), ("Ikea", 12, "Ikea")])
+def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
+    crop = np.full((48, 200, 3), 255, np.uint8)
+    chars, x = [], 0
+    for k, c in enumerate(read):
+        crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / 200, (x + 16) / 200))
+        x += 16 + (gap if k == 0 else 3)
+    listed = {"already": True, "Ialready": False, "llness": False, "Illness": True, "kea": False, "Ikea": True}.get
+    assert "".join(c[0] for c in respace(chars, crop, listed)) == meant
+
+
+@pytest.mark.parametrize("read, meant", [("Richarď's", "Richard's"), ("Roberť’s", "Robert’s"), ("loď", "loď"), ("ťuk", "ťuk")])
+def test_an_apostrophe_is_not_read_into_the_letter_before_it_too(read, meant):
+    assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
