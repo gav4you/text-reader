@@ -84,10 +84,11 @@ What the table does not show:
   PP-OCRv6's 98.9%, and 99.2% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
   your own. It also reports more wrong or extra words there (320 against 294
-  when clean), though many of them are arrows,
-  flags and dots between links, which are there but not in the answers. `python -m benchmark.real` draws such pages.
+  when clean), though about three in ten are arrows, dots and other signs, which
+  are there but not in the answers. `python -m benchmark.real` draws such pages.
 - **It is slow:** about 20 seconds on one processor core for such a page, against
-  5 for PP-OCRv6, and a few more where there are many emojis. `scales=(1,)` and `second=None` each make it faster.
+  5 for PP-OCRv6, and a few more where there are many emojis. `scales=(1,)` and
+  `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -104,6 +105,10 @@ Four networks and a word list, all run on the processor:
    numbers. That is a quarter to a third of the lines on real pages.
    The surer reading of each word wins, and a listed word is preferred to one
    that isn't. `TextReader(second=None)` does without it.
+   Where the up to four readings of a word (two sizes, two recognisers) still
+   differ, the larger recogniser also reads the lines it hasn't seen yet. Each
+   reading is then tried on every strip the word was read from, and the one that
+   fits them all best wins ([evidence.py](textreader/evidence.py)).
 4. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread. It starts from the
    picture half of OpenCLIP, which had learned from web pictures what a tiger or

@@ -6,12 +6,13 @@
     python -m training.namer train --start work/head.pt --minutes 100
     python -m training.namer blend --start work/head.pt             # back towards the donor by three tenths
     cp work/namer.pt work/first.pt
-    python -m training.namer train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96
+    python -m training.namer train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96 --seed 1
     python -m training.namer blend --start work/first.pt
     python -m training.namer export --side 96
 
-The model here was made this way, except that half of what the first blend took from the donor came from an
-earlier, shorter training, and that the second round had more drawings and icons than the first.
+The model here was made this way, except that the first round went on from a 20-minute training at `--rate 1e-4`,
+that the first blend took half of the donor's share from that one, and that the second round had more drawings
+and icons than the first.
 
 The recogniser reads whole lines and has few numbers to spare for 1,306 coloured
 pictures. This network sees one emoji at a time, in colour, and may also answer
