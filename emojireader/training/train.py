@@ -1,14 +1,14 @@
 """Trains the network that names an emoji once the reader has found one.
 
-    python -m training.namer draw                                   # pictures of emojis, icons and words, about 5 minutes
-    python -m training.namer head                                   # fits only the last layer to the donor, about 5 minutes
+    python -m emojireader.training.train draw                                   # pictures of emojis, icons and words, about 5 minutes
+    python -m emojireader.training.train head                                   # fits only the last layer to the donor, about 5 minutes
     cp work/namer.pt work/head.pt
-    python -m training.namer train --start work/head.pt --minutes 100
-    python -m training.namer blend --start work/head.pt             # back towards the donor by three tenths
+    python -m emojireader.training.train train --start work/head.pt --minutes 100
+    python -m emojireader.training.train blend --start work/head.pt             # back towards the donor by three tenths
     cp work/namer.pt work/first.pt
-    python -m training.namer train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96 --seed 1
-    python -m training.namer blend --start work/first.pt
-    python -m training.namer export --side 96
+    python -m emojireader.training.train train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96 --seed 1
+    python -m emojireader.training.train blend --start work/first.pt
+    python -m emojireader.training.train export --side 96
 
 The model here was made this way, except that the first round went on from a 20-minute training at `--rate 1e-4`,
 that the first blend took half of the donor's share from that one, and that the second round had more drawings
@@ -40,17 +40,16 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from textreader.namer import NAMER
+from training.charset import LATIN
+from training.fonts import face_css, package
+from training.fonts import load as load_fonts
+from training.lines import LETTERED, icon_sets, snapshot
+from training.words import Text, dictionary
 
-from . import emoji as emoji_art
-from .charset import EMOJI as ALL
-from .charset import LATIN
-from .fonts import face_css, package
-from .fonts import load as load_fonts
-from .lines import LETTERED, icon_sets, snapshot
-from .words import Text, dictionary
+from ..reader import EMOJIS, MODEL
+from . import styles
 
-EMOJI = list(ALL)
+EMOJI = list(EMOJIS)
 DONOR = "convnext_base.clip_laion2b_augreg"
 
 ICONS = ("ri", "solar", "carbon", "heroicons", "iconoir", "mingcute", "ion", "fluent", "hugeicons", "game-icons", "streamline", "fa7-solid", "tdesign")
@@ -100,7 +99,7 @@ def draw(a):
         browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
         page = browser.new_page(viewport={"width": 1536, "height": 12 * ART})
         art, label = [], []
-        for style, pictures in emoji_art.load(emoji_art.STYLES + emoji_art.MORE).items():
+        for style, pictures in styles.load(styles.STYLES + styles.MORE).items():
             keep = [e for e in EMOJI if e in pictures]
             tiles = sheet(page, [f'<img src="{pictures[e]}" style="width:{ART}px;height:{ART}px;object-fit:contain">' for e in keep], ART, ART)
             seen = tiles[..., 3].reshape(len(tiles), -1).max(1) > 60
@@ -434,7 +433,7 @@ def main():
     p.add_argument("--model", default="work/namer.pt")
     p.add_argument("--start", help="a saved model to go on from")
     p.add_argument("--share", type=float, default=0.7, help="blend: how much of the trained model to keep, the rest from --start")
-    p.add_argument("--out", type=Path, default=NAMER)
+    p.add_argument("--out", type=Path, default=MODEL)
     p.add_argument("--minutes", type=float, default=60)
     p.add_argument("--batch", type=int, default=128)
     p.add_argument("--rate", type=float, default=2e-4)

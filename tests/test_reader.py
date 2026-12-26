@@ -8,7 +8,7 @@ from benchmark.pages import unlisted
 from benchmark.score import score
 from textreader import TextReader, Word
 from textreader.evidence import Strip, disputed, in_marks_of, may_replace, weigh
-from textreader.namer import Namer, combine, window
+from textreader.namer import Namer, combine
 from textreader.reader import (
     Reading,
     Rules,
@@ -154,12 +154,6 @@ def test_the_unlisted_pages_hold_no_plain_words():
 def test_a_dropped_word_does_not_hide_a_sure_one():
     lead, helper = [Word("diet📢💂", (0, 0, 60, 20), 0.2)], [Word("diet", (0, 0, 28, 20), 1.0)]
     assert [w.text for w in merge(lead, helper, Rules())] == ["diet"]
-
-
-def test_a_window_is_square_even_at_the_edge():
-    crop = np.zeros((30, 100, 3), np.uint8)
-    assert {window(crop, x, 64).shape for x in (0, 50, 100)} == {(64, 64, 3)}
-    assert window(np.zeros((30, 10, 3), np.uint8), 5, 64).shape == (64, 64, 3)
 
 
 def test_the_namer_knows_the_recognisers_emojis_and_drops_a_plain_shape():

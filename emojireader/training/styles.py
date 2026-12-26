@@ -13,8 +13,9 @@ import json
 import re
 import tarfile
 
-from .charset import EMOJI
-from .fonts import get, package
+from training.fonts import get, package
+
+from ..reader import EMOJIS as EMOJI
 
 STYLES = ("fluent-emoji-flat", "fluent-emoji", "noto-v1", "fxemoji", "emojione")          # what the recogniser learns from
 MORE = ("noto", "streamline-emojis", "blob", "noto-2020", "fluent-modern", "emojitwo",      # and the namer as well

@@ -3,8 +3,8 @@
 Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
 detector: it is best at ordinary text. At the smaller one by the copy we trained
 to notice emojis too. A small, quick recogniser reads every line. A larger one
-reads the lines it is unsure of again, and a small network of its own has a
-second look at every emoji. Where the readings of a word differ, all the
+reads the lines it is unsure of again, and the emoji reader (emojireader/) has
+a second look at every emoji. Where the readings of a word differ, all the
 strips it was read from are asked again (evidence.py). Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
@@ -15,9 +15,12 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
+from emojireader import EmojiReader
+from emojireader.reader import MODEL as EMOJI_MODEL
+
 from .evidence import INNER, Strip, disputed, weigh
 from .image import crop_quad, strip
-from .namer import NAMER, Namer
+from .namer import Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import MARKS, Speller
 
@@ -405,7 +408,7 @@ class Reading(list):
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER, language="en", second=SECOND):
+                 finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
         that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without."""
@@ -414,7 +417,7 @@ class TextReader:
         self.second = Recognizer(second, threads) if second else None
         if self.second and self.second.charset != self.recognize.charset:
             raise ValueError("the two recognisers must know the same characters")
-        self.name = Namer(self.recognize.charset, namer, threads) if namer else None
+        self.name = Namer(self.recognize.charset, EmojiReader(namer, threads)) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
         self.listed = self.spell.lists if self.spell else lambda text: None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,

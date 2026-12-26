@@ -62,7 +62,7 @@ What the table does not show:
   PP-OCRv6 misses share a line with an emoji, and some are short numbers it
   turns upside down. The real gains are blurred text, icons taken for words,
   and lines with emojis.
-- **Emojis have got better since, but are far from done.** The namer (below) was
+- **Emojis have got better since, but are far from done.** The emoji reader (below) was
   replaced after that test. How well it does depends on who drew the emoji:
 
   | 60 or 20 practice pages | Clean | Blurred | Before, clean | Before, blurred |
@@ -116,10 +116,9 @@ Four networks and a word list, all run on the processor:
    differ, the larger recogniser also reads the lines it hasn't seen yet. Each
    reading is then tried on every strip the word was read from, and the one that
    fits them all best wins ([evidence.py](textreader/evidence.py)).
-4. **The namer** has a second look at each emoji, in colour. It says which one
-   it is, or that it is an icon and should be left unread. It starts from the
-   picture half of OpenCLIP, which had learned from web pictures what a tiger or
-   a trumpet looks like, however it is drawn. It is the largest file here.
+4. **The emoji reader** has a second look at each emoji, in colour. It says which one
+   it is, or that it is an icon and should be left unread. It is an engine of its
+   own, with its own folder, model, tests and training: [emojireader/](emojireader/README.md).
 5. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
@@ -223,10 +222,7 @@ python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pag
 python -m training.finder train --minutes 60 && python -m training.finder export
 ```
 
-The namer, about four hours. The commands are at the top of `training/namer.py`.
-Two things mattered most there: starting from a network that already knew
-pictures, and moving the trained one part of the way back to where it started,
-which cost nothing on known drawing styles and won some on new ones.
+The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).
 
 Then compare. Make choices on the `dev` pages only, and draw new `test` pages
 with `--first` for one final score, because pages 0 to 59 have been used:

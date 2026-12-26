@@ -1,0 +1,50 @@
+import io
+
+import cv2
+import numpy as np
+import pytest
+
+from emojireader import EMOJIS, EmojiReader
+from emojireader.benchmark.pages import png, style_font
+from emojireader.reader import square
+
+
+@pytest.fixture(scope="module")
+def reader():
+    return EmojiReader(threads=2)
+
+
+def heart(size=64):
+    y, x = (np.mgrid[:size, :size] - size / 2) / (size * 0.36)
+    shape = (x ** 2 + (-y) ** 2 - 1) ** 3 - x ** 2 * (-y) ** 3 < 0
+    return np.where(shape[..., None], (221, 46, 68), 255).astype(np.uint8)
+
+
+def test_the_list_has_every_emoji_once_and_the_model_knows_them(reader):
+    assert len(set(EMOJIS)) == len(EMOJIS) == 1306
+    assert reader.emojis == list(EMOJIS) and reader.known <= set(EMOJIS)
+
+
+def test_a_square_is_whole_even_at_the_edge():
+    picture = np.arange(30 * 100 * 3, dtype=np.uint32).reshape(30, 100, 3).astype(np.uint8)
+    assert {square(picture, x, y, 30, 64).shape for x in (0, 50, 100) for y in (0, 15, 30)} == {(64, 64, 3)}
+    assert square(np.zeros((30, 10, 3), np.uint8), 5, 15, 30, 64).shape == (64, 64, 3)
+    assert (square(picture, 50, 15, 30, 30) == picture[:, 35:65]).all()
+
+
+def test_it_names_a_heart_and_says_no_to_nothing(reader):
+    picture = np.full((100, 300, 3), 255, np.uint8)
+    picture[18:82, 40:104] = heart()
+    named, empty = reader.name(picture, [(40, 18, 104, 82), (200, 18, 264, 82)])
+    assert named.text in "❤♥" and named.confidence > 0.5 and empty.text is None
+    assert reader.name(picture, []) == []
+
+
+def test_pictures_become_a_font(tmp_path):
+    ttlib = pytest.importorskip("fontTools.ttLib")
+    ok, data = cv2.imencode(".png", heart()[:, :40])
+    assert ok and cv2.imdecode(np.frombuffer(png(data.tobytes(), 32), np.uint8), -1).shape == (32, 32, 4)
+    (tmp_path / "2764.png").write_bytes(data.tobytes())
+    font, have = style_font(str(tmp_path))
+    strike = ttlib.TTFont(io.BytesIO(font))["sbix"].strikes[128]
+    assert have == ["❤"] and strike.glyphs["u2764"].imageData == png(data.tobytes(), 128)

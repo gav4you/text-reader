@@ -12,7 +12,7 @@ Checked 24 and 25 December 2026.
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) | Runs the line finder | Apache-2.0 | No, a dependency |
 | [Letterpress word list](https://github.com/lorenbrichter/Words) | English words, to settle unsure letters | CC0-1.0 (public domain) | Yes, its words of 3 to 24 letters, taken from the npm copy `an-array-of-english-words` (MIT): `textreader/words/en.txt.xz` |
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) | Optional second opinion; reads 100+ languages | Apache-2.0 (code and models) | No, installed separately |
-| [OpenCLIP ConvNeXt-Base](https://huggingface.co/laion/CLIP-convnext_base_w-laion2B-s13B-b82K-augreg), its picture half, from [timm's copy](https://huggingface.co/timm/convnext_base.clip_laion2b_augreg) | The starting network and weights for the namer, which takes a second look at emojis | MIT (timm's copy: Apache-2.0) | Yes, changed: `textreader/models/emoji.onnx` |
+| [OpenCLIP ConvNeXt-Base](https://huggingface.co/laion/CLIP-convnext_base_w-laion2B-s13B-b82K-augreg), its picture half, from [timm's copy](https://huggingface.co/timm/convnext_base.clip_laion2b_augreg) | The starting network and weights for the emoji reader, which takes a second look at emojis | MIT (timm's copy: Apache-2.0) | Yes, changed: `emojireader/model.onnx` |
 | [timm](https://github.com/huggingface/pytorch-image-models) | That network in PyTorch, for training | Apache-2.0 | No, training only |
 | [Transformers](https://github.com/huggingface/transformers) | The donor network in PyTorch, for training | Apache-2.0 | No, training only |
 
@@ -52,7 +52,7 @@ did not publish ([their paper](https://arxiv.org/abs/2606.13108) calls it
 in-house). The licence lets us use and change the weights. Nobody outside can
 check what the pictures behind them were.
 
-The namer's donor learned from two billion pictures found on the web (LAION-2B)
+The emoji reader's donor learned from two billion pictures found on the web (LAION-2B)
 with their captions. We never train on Twemoji, OpenMoji or Toss Face, but
 nobody can say whether some of their drawings were among those pictures. So
 the scores on "unseen" styles may flatter it, by how much we can't know.
