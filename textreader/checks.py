@@ -88,8 +88,10 @@ def receipt(words):
         if COUNT.search(label) and kind != "line":
             kind = ""
         lines.append((kind, *amounts[-1]))
-    find = lambda k, a=0, b=None: [n for n, (kind, v, _) in list(enumerate(lines))[a:b] if kind == k and v]
-    term = lambda n, sign: (sign * abs(lines[n][1]), lines[n][2], sign)
+    def find(k, a=0, b=None):
+        return [n for n, (kind, v, _) in list(enumerate(lines))[a:b] if kind == k and v]
+    def term(n, sign):
+        return (sign * abs(lines[n][1]), lines[n][2], sign)
     out = []
     totals, cash, change = find("total"), find("cash"), find("change")
     if totals and len(cash) == 1 and len(change) == 1:

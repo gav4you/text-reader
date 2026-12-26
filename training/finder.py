@@ -32,7 +32,7 @@ import torch.nn.functional as F
 
 from textreader.reader import FINDER
 
-from .blur import camera
+from .blur import camera, disc
 from .charset import EMOJI
 from .donor import fetch
 
@@ -167,7 +167,10 @@ def train(a):
         model.load_state_dict(torch.load(a.start, weights_only=True))
     pages, dev = load(a.data), [decode(x) for x in load(a.dev)][::2]
     marked = [look(teacher, img) for img, _ in dev]
-    print(f"{len(pages)} pages; before", check(model, dev, marked), flush=True)
+    far = [(cv2.filter2D(img, -1, disc(0.3 * np.median([b[3] - b[1] for b, t in rows if t]))), rows) for img, rows in dev] if a.camera else []
+    def report():
+        return (check(model, dev, marked), *([{"out of focus": check(model, far, marked)}] if far else []))
+    print(f"{len(pages)} pages; before", *report(), flush=True)
     for m in (teacher, model):
         m.to(memory_format=torch.channels_last)
     opt = torch.optim.AdamW(model.parameters(), lr=a.rate, weight_decay=0.01)
@@ -194,10 +197,10 @@ def train(a):
         if done >= told:
             told += 0.1
             torch.save(model.state_dict(), a.out)
-            print(f"{done:4.0%} step {step} loss {total / seen:.3f}", check(model, dev, marked), flush=True)
+            print(f"{done:4.0%} step {step} loss {total / seen:.3f}", *report(), flush=True)
             total = seen = 0
     torch.save(model.state_dict(), a.out)
-    print("after", check(model, dev, marked), flush=True)
+    print("after", *report(), flush=True)
 
 
 class Plain(torch.nn.Module):
