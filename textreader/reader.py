@@ -20,6 +20,7 @@ from .image import crop_quad, strip
 from .namer import NAMER, Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import MARKS, Speller
+from .turn import turned_back, turns_needed
 
 SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
@@ -405,10 +406,11 @@ class Reading(list):
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER, language="en", second=SECOND):
+                 finders=FINDERS, namer=NAMER, language="en", second=SECOND, turn=True):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
-        that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without."""
+        that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without.
+        `turn`: whether to turn a picture that lies on its side or stands on its head before reading it."""
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
         self.second = Recognizer(second, threads) if second else None
@@ -424,6 +426,7 @@ class TextReader:
                 for f in {finders.get(s) for s in scales}}
         self.finders = {s: made[finders.get(s)] for s in scales}
         self.scales = scales
+        self.turn = turn
         self.rules = rules
         found = shutil.which("tesseract") is not None
         if tesseract and not found:
@@ -498,6 +501,8 @@ class TextReader:
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def read(self, image):
-        """The words in an RGB picture (a Pillow image or a uint8 array)."""
+        """The words in an RGB picture (a Pillow image or a uint8 array). Their boxes are places in the picture as it was given."""
         image = np.asarray(image.convert("RGB") if hasattr(image, "convert") else image)
-        return self.combine(self.readings(image))
+        turns = turns_needed(image, lambda picture: self.find_lines(picture, max(self.scales)), self.recognize) if self.turn else 0
+        words = self.combine(self.readings(np.ascontiguousarray(np.rot90(image, turns))))
+        return [replace(w, box=turned_back(w.box, turns, image.shape)) for w in words] if turns else words

@@ -478,3 +478,57 @@ def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
 @pytest.mark.parametrize("read, meant", [("Richarď's", "Richard's"), ("Roberť’s", "Robert’s"), ("loď", "loď"), ("ťuk", "ťuk")])
 def test_an_apostrophe_is_not_read_into_the_letter_before_it_too(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_a_turned_picture_is_read_the_right_way_up():
+    from textreader.turn import turned_back, turns_needed
+    image = Image.new("RGB", (420, 160), "white")
+    font = ImageFont.load_default(24)
+    for i, line in enumerate(("The invoice was paid", "Quarterly report 2026", "Meeting notes attached")):
+        ImageDraw.Draw(image).text((20, 15 + 45 * i), line, "black", font)
+    upright = np.asarray(image)
+    reader = TextReader(namer=None, second=None)
+    want = {w.text: w.box for w in reader.read(upright)}
+    assert {"invoice", "Quarterly", "2026", "attached"} <= set(want)
+    for quarter in (1, 2, 3):
+        turned = np.ascontiguousarray(np.rot90(upright, quarter))
+        assert turns_needed(turned, lambda p: reader.find_lines(p, 2), reader.recognize) == 4 - quarter
+        words = {w.text: w.box for w in reader.read(turned)}
+        assert set(words) == set(want)
+        for text, box in words.items():                         # the boxes are places in the turned picture
+            back = turned_back(box, quarter, upright.shape)      # turning it by `quarter` made it, so this undoes that
+            assert np.allclose(back, want[text], atol=3)
+
+
+def test_a_picture_without_text_is_not_turned():
+    from textreader.turn import turns_needed
+    reader = TextReader(namer=None, second=None)
+    noise = np.random.default_rng(0).integers(0, 255, (300, 200, 3), np.uint8)
+    for picture in (np.full((300, 200, 3), 255, np.uint8), noise):
+        assert turns_needed(picture, lambda p: reader.find_lines(p, 2), reader.recognize) == 0
+
+
+def page_of(*rows):
+    return [Word(t, (90 * j, 40 * i, 90 * j + 80, 40 * i + 30), 0.99) for i, row in enumerate(rows) for j, t in enumerate(row.split())]
+
+
+def test_a_receipt_confirms_its_sums_and_points_at_a_wrong_digit():
+    from textreader.checks import check
+    rows = ["Tea 1 15,000", "Rice 2 24,400", "Subtotal 39,400", "Tax 3,940", "Total 43,340", "Cash 50,000", "Change 6,660"]
+    assert {c.kind: c.holds for c in check(page_of(*rows))} == {"change": True, "total": True, "lines": True}
+    words = page_of(*[r.replace("24,400", "21,400") for r in rows])
+    wrong = [c for c in check(words) if not c.holds]
+    assert [c.kind for c in wrong] == ["lines"] and "21,400" in {words[i].text for i in wrong[0].doubtful}
+    # A till that rounds, a missing line or a discount without a name is no wrong digit.
+    for change in (("43,340", "43,341"), ("Tax 3,940", "Tax 1,000")):
+        assert all(c.holds for c in check(page_of(*[r.replace(*change) for r in rows[:5]])))
+
+
+def test_check_digits_put_a_misread_number_in_doubt():
+    from textreader.checks import check
+    good = {"card": "4111 1111 1111 1111", "book": "978-0-306-40615-7", "iban": "GB82 WEST 1234 5698 7654 32"}
+    for kind, text in good.items():
+        assert [(c.kind, c.holds) for c in check(page_of("Number " + text))] == [(kind, True)]
+        words = page_of("Number " + text.replace("1", "7", 1).replace("306", "806"))
+        assert [(c.kind, c.holds, len(c.doubtful)) for c in check(words)] == [(kind, False, len(text.split()))]
+    assert check(page_of("Order 1234 5678 9012", "Call 555 123 4567")) == []
