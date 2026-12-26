@@ -68,11 +68,12 @@ What the table does not show:
   | 60 or 20 practice pages | Clean | Blurred | Before, clean | Before, blurred |
   |---|---|---|---|---|
   | Google's Noto, which it learned from | 98.2% | 94.8% | 93.4% | 85.6% |
-  | Twemoji, never shown to it here (60 pages) | 84.1% | 67.8% | 61.2% | 46.7% |
+  | Twemoji, never shown to it here (60 pages) | 83.2% | 68.9% | 61.2% | 46.7% |
   | Toss Face, never shown to it here | 64.9% | 55.0% | 41.7% | 32.8% |
   | OpenMoji, never shown to it here | 61.3% | 36.5% | 31.4% | 14.8% |
 
-  These are practice pages, which were looked at along the way. The network it
+  These are practice pages, which were looked at along the way. The Twemoji row is
+  measured with the present recognisers, the others with the ones just before. The network it
   starts from learned from two billion web pictures, and **nobody can say whether
   Twemoji was among them,** so the scores on styles "never shown to it here" may
   flatter it. Most of what is left is naming: a face, animal or vehicle taken for
@@ -80,15 +81,21 @@ What the table does not show:
   can't be told from the picture at all, like ➖ from a dash or a black flag on
   a black page. Apple's emojis were never tried.
 - **The pages are made up,** and real ones are harder. On 18 practice pictures
-  of real web pages (4,039 words) this version reads 99.7% when clean, against
-  PP-OCRv6's 98.9%, and 99.2% against 97.8% when blurred. These pictures were
+  of real web pages (4,039 words) this version reads 99.8% when clean, against
+  PP-OCRv6's 98.9%, and 99.3% against 97.8% when blurred. These pictures were
   looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (320 against 294
-  when clean), though about three in ten are arrows, dots and other signs, which
-  are there but not in the answers. `python -m benchmark.real` draws such pages.
+  your own. It also reports more wrong or extra words there (325 against 294
+  when clean), though more than half of those that only it reports are arrows
+  and dots between links, which are there but not in the answers, or round
+  buttons read as an emoji. `python -m benchmark.real` draws such pages.
+- **Codes, addresses and foreign names are harder than ordinary words.** On nine
+  practice pages of only those (2,303 words) it reads 97.0% when clean and 87.7%
+  when blurred. The version before had 94.2% and 81.2%. Foreign names with
+  accents are the worst: when blurred, one in three is wrong. Those pages were drawn from
+  the same made-up kinds of words as the training lines and used to choose the settings, so
+  expect less elsewhere. `training.lines --codes` draws lines of such words.
 - **It is slow:** about 25 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. `scales=(1,)` and
-  `second=None` each make it faster.
+  5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -135,15 +142,22 @@ Some look-alikes are settled by their neighbours:
   long hyphens other numbers can get a dash by mistake.
 - In "they'11" the two ones become letters, and in "Ox1ABE" the O a zero.
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
-  look much alike. When a page has five or more, they decide together. On 16 practice
-  pages full of them the reader gets 961 of 993 typeset words and 978 of 994
-  plain ones right, and 760 and 932 when blurred. A page that mixes both kinds comes
+  look much alike. When a page has five or more, they decide together, and the fewer there
+  are, the surer they must be. On 16 practice pages full of them the reader gets 988 of
+  993 typeset words and 992 of 994 plain ones right, and 913 and 962 when blurred. A page that mixes both kinds comes
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it.
+- A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
+  recogniser was unsure of it and it is hardly wider than the widest gap between two
+  letters of that line. In "Dec 26 2026" a real space can be just as narrow, so a
+  row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
+- "Ialready" becomes "I already" when the I stands apart and the rest is a listed word.
+  Names like Ireland and Iran are on a short list of exceptions; one that isn't there could
+  be parted. "Richarď's" becomes "Richard's", and so would a real "Loď's" lose its accent.
 
-On 60 practice pages the word list cut the missed blurred words from 177 to 126
+With the first models, on 60 practice pages, the word list cut the missed blurred words from 177 to 126
 of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word
 on those pages is in the list, so real pages will gain less. And a name can be
 turned into the word it resembles: on small blurred lines of 153 names, brands
@@ -173,8 +187,8 @@ python -m training.export work/model.pt                       # writes the model
 
 `--start work/model.pt` goes on from an earlier round. `training.blend`
 averages a trained model with its donor or with an earlier round, which can win
-back something the training lost; the model here is the average of the last two
-rounds. Watch the memory: on Linux, running the training with jemalloc
+back something the training lost; both models here
+are such averages. Watch the memory: on Linux, running the training with jemalloc
 (`LD_PRELOAD=libjemalloc.so.2`) keeps it near 3 GB.
 
 The larger recogniser is trained the same way from a larger donor, on the same
@@ -187,6 +201,18 @@ because it read nearly all of those as plain ones:
 python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 105 --out work/large.pt
 python -m training.blend work/large.pt --with work/earlier.pt --donor work/medium --out work/larger.pt
 python -m training.export work/larger.pt --half --donor work/medium --out textreader/models/latin-large.onnx
+```
+
+Both were then trained for another round or two on lines with many codes, addresses and
+foreign names, which they read worst. The recogniser forgets whatever such lines
+lack: a round with few emojis halved the mistakes in codes and lost a quarter of the
+emojis that had been right. So give it both kinds, and score every kind of page after
+each round:
+
+```
+python -m training.lines --pages 420 --seed 97 --codes 0.18 --marks 0.07 --emoji 0.04 --icons 0.06 --out work/codes
+python -m training.lines --pages 300 --seed 98 --codes 0.10 --marks 0.05 --emoji 0.40 --icons 0.10 --out work/emojis
+python -m training.train --start work/model.pt --data work/codes work/emojis --rate 3e-4 --minutes 100 --out work/next.pt
 ```
 
 The line finder, about an hour:

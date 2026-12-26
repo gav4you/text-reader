@@ -26,6 +26,8 @@ ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 BARE = {"ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "ħ": "h", "ı": "i", "æ": "a", "Æ": "A", "œ": "o", "Œ": "O", "ß": "s"}
 ROMAN = "II III IV VI VII VIII IX XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI III. IV. II. MCMXC".split()
 TAILS = "com com com org net io co app dev".split()
+OFTEN = "éèêëàâäáãåæçíìîïñóòôöõøœúùûüýßłńśźżąęćčšžřěğşıÉÈÀÄÅÆÇÖØÓÜÚŁŚŻČŠŽİ"           # what the larger languages use
+ENDINGS = "co.uk de fr no se nl pl es it ch eu us ca edu gov info ly me tv ai".split()
 SHORT = ("I'll we'll you'll he'd they're don't isn't can't won't it's that's I'm I've we've o'clock y'all let's what's who's you're "
          "didn't doesn't aren't wasn't couldn't").split()
 STARTS = "b bl br c ch cl cr d dr f fl fr g gl gr h j k kl kr l m n p pl pr qu r s sh sk sl sm sn sp st str t th tr v w wh y z".split()
@@ -36,10 +38,11 @@ ENDS = ["", "", "", *"b ck d ff g k l ll lt m mp n nd ng nk nt p r rd rl rn rt s
 class Text:
     """Random lines in the styles found on screens."""
 
-    def __init__(self, words, charset, seed=0, emoji="", share=0.35, marks=0.02):
+    def __init__(self, words, charset, seed=0, emoji="", share=0.35, marks=0.02, codes=0.03):
         """`share`: how many lines hold an emoji among words. Nearly half as many again hold only emojis.
-        `marks`: how many words have an apostrophe or are a range of numbers."""
-        self.emoji, self.share, self.marks = emoji, share, marks
+        `marks`: how many words have an apostrophe or are a range of numbers.
+        `codes`: how many are a code, an address, an exact number or a word with accents."""
+        self.emoji, self.share, self.marks, self.codes = emoji, share, marks, codes
         self.words = words
         self.common = [w for w in words if w.isascii() and w.isalpha() and w.islower() and 2 <= len(w) <= 9]
         self.accented = [c for c in charset if c.isalpha() and not c.isascii()]
@@ -75,7 +78,8 @@ class Text:
             at = [i for i, c in enumerate(w) if c in self.variants]
             if at:
                 i = r.choice(at)
-                w = w[:i] + r.choice(self.variants[w[i]]) + w[i + 1:]
+                often = [c for c in self.variants[w[i]] if c in OFTEN]
+                w = w[:i] + r.choice(often if often and r.random() < 0.6 else self.variants[w[i]]) + w[i + 1:]
         return w
 
     def quoted(self):
@@ -98,6 +102,30 @@ class Text:
             lambda: f"{r.choice(MONTHS)} {r.randint(1, 15)}{dash}{r.randint(16, 31)}",
         ])()
 
+    def coded(self):
+        """What no word list helps with: codes, addresses, exact numbers, and words with accents."""
+        r = self.rng
+        some = lambda letters, low, high: "".join(r.choice(letters) for _ in range(r.randint(low, high)))  # noqa: E731
+        capitals, small, digits = ALPHABET[26:], ALPHABET[:26] + ALPHABET[52:], ALPHABET[52:]
+        who = lambda: r.choice([self.invented, lambda: r.choice(self.common)])()                 # noqa: E731
+        user = lambda: who() + r.choice(["", f"{r.choice('._-')}{who()}", some(digits, 1, 3), f"{r.choice('._')}{some(small, 1, 2)}"])  # noqa: E731
+        site = lambda: f"{r.choice(['', '', who() + '.'])}{who()}.{r.choice(TAILS + ENDINGS)}"   # noqa: E731
+        path = lambda: "/" + r.choice([who(), some(small, 3, 9), some(ALPHABET, 5, 11), f"{who()}-{who()}", f"v{r.randrange(10)}", f"{some(digits, 4, 4)}.{some(digits, 4, 5)}",  # noqa: E731
+                                       f"{who()}.{r.choice(['html', 'php', 'pdf', 'png', 'js'])}", f"?{some(small, 1, 3)}={some(small, 1, 6)}"])
+        code = lambda: r.choice([  # noqa: E731
+            lambda: some(capitals, 4, 10), lambda: f"{some(capitals, 3, 5)}-{some(capitals, 3, 5)}", lambda: some(digits + "abcdef", 6, 12), lambda: f"0x{some(digits + r.choice(['ABCDEF', 'abcdef']), 2, 8)}",
+            lambda: f"{some(ALPHABET[26:52], 2, 4)}-{some(digits, 3, 6)}", lambda: f"{some(ALPHABET[26:52], 2, 4)}-{r.randint(1990, 2035)}-{some(digits, 3, 6)}", lambda: f"{some(ALPHABET[26:52], 1, 1)}{r.randrange(100)}",
+            lambda: f"{some(ALPHABET[:52], 1, 1)}{r.randrange(3)}", lambda: f"v{r.randrange(20)}.{r.randrange(40)}.{r.randrange(40)}", lambda: some(ALPHABET, 5, 12), lambda: f"{who()}_{who()}", lambda: f"{who()}{r.randrange(1000)}",
+            lambda: f"{r.randint(1, 1999)}x{r.randint(1, 1999)}", lambda: f"{some(digits, 2, 3)}.{some(digits, 1, 3)}.{some(digits, 1, 3)}.{some(digits, 1, 3)}"])()
+        n = r.randrange(10 ** r.randint(1, 7))
+        exact = lambda: r.choice([  # noqa: E731
+            lambda: f"{r.choice(['$', '€', '£', '¥', ''])}{n:,}.{r.randrange(100):02}", lambda: f"{n:,}", lambda: f"{r.random() * 100:.{r.randint(1, 4)}f}", lambda: str(n),
+            lambda: f"{r.randint(1, 31):02}/{r.randint(1, 12):02}/{r.randint(1990, 2035)}", lambda: f"{r.randint(1, 31)}.{r.randint(1, 12)}.{r.randint(1990, 2035)}"])()
+        address = lambda: r.choice([  # noqa: E731
+            lambda: f"{user()}@{site()}", lambda: f"{user()}@{site()}", lambda: f"http{r.choice(['', 's', 's'])}://{r.choice(['', '', 'www.'])}{site()}{r.choice(['', path(), path() + path()])}",
+            lambda: f"www.{site()}{r.choice(['', path()])}", lambda: f"{site()}{path()}{r.choice(['', path()])}", site])()
+        return r.choice([code, address, exact, self.foreign, self.foreign])()
+
     def page_mark(self):
         """What encyclopedias, articles and code add to words."""
         r, w, year = self.rng, self.word, lambda: self.rng.randint(1500, 2035)
@@ -107,13 +135,15 @@ class Text:
             lambda: f"{r.randint(1, 99)}{dash}{r.randint(1, 99)}", lambda: r.choice(ROMAN), lambda: f"{w().capitalize()} {r.choice(ROMAN)}",
             lambda: f"[{r.randint(1, 99)}]", lambda: f"{w()}.[{r.randint(1, 99)}][{r.randint(1, 99)}]", lambda: f"[{w()}]", lambda: f"{r.randint(1, 99)}+",
             lambda: "#" + "".join(r.choice("0123456789abcdef") for _ in range(6)), lambda: f"({w()}) {w()}", lambda: f"({w()}, {w()})",
-            lambda: f"({r.choice('abcdefr')}. {year()})", lambda: f"({r.choice('abcdefr')}. {year()}) {w()}", lambda: f"{w()}{r.choice(['...', '…', '....'])} {w()}",
+            lambda: f"({r.choice('abcdefr')}. {year()})", lambda: f"I {w()}", lambda: f"... {w()}", lambda: f"({r.choice('abcdefr')}. {year()}) {w()}", lambda: f"{w()}{r.choice(['...', '…', '....'])} {w()}",
         ])()
 
     def word(self):
         r = self.rng
         if r.random() < self.marks:
             return self.marked()
+        if r.random() < self.codes:
+            return self.coded()
         if r.random() < 0.15:
             return self.name()
         if r.random() < 0.05:
@@ -184,7 +214,7 @@ class Text:
             if r.random() < 0.6:
                 parts[i - 1] += r.choice([":", ",", ";", ";", ".", "!", "?"])
             else:
-                parts.insert(i, r.choice(["·", "•", "|", "–", "—", "-", "&", "/", "→", "›", "+", "="]))
+                parts.insert(i, r.choice(["·", "•", "|", "–", "—", "-", "&", "/", "→", "›", ">", ">", "+", "=", "...", ". . ."]))
         if self.emoji and r.random() < self.share:
             some = "".join(r.choice(self.emoji) for _ in range(r.choice([1, 1, 1, 2, 3])))
             parts.insert(r.choice([0, 0, len(parts), r.randrange(len(parts) + 1)]), some)
