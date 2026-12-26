@@ -90,7 +90,9 @@ What the table does not show:
 - **Codes, addresses and foreign names are harder than ordinary words.** On nine
   practice pages of only those (2,303 words) it reads 97.1% when clean and 86.5%
   when blurred. The version before had 92.9% and 78.6%. Foreign names with
-  accents are the worst: when blurred, one in three is wrong.
+  accents are the worst: when blurred, one in three is wrong. Those pages were drawn from
+  the same made-up kinds of words as the training lines and used to choose the settings, so
+  expect less elsewhere. `training.lines --codes` draws lines of such words.
 - **It is slow:** about 25 seconds on one processor core for such a page, against
   5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
@@ -147,11 +149,14 @@ Some look-alikes are settled by their neighbours:
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it.
 - A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
-  gap there is hardly wider than between its letters.
-- "Ialready" becomes "I already" when the I stands apart and the rest is a listed word,
-  and "Richarď's" becomes "Richard's".
+  recogniser was unsure of it and it is hardly wider than the widest gap between two
+  letters of that line. In "Dec 26 2026" a real space can be just as narrow, so a
+  blurred row of numbers may still run together.
+- "Ialready" becomes "I already" when the I stands apart and the rest is a listed word.
+  Names like Ireland and Iran are on a short list of exceptions; one that isn't there could
+  be parted. "Richarď's" becomes "Richard's", and so would a real "Loď's" lose its accent.
 
-On 60 practice pages the word list cut the missed blurred words from 177 to 126
+With the first models, on 60 practice pages, the word list cut the missed blurred words from 177 to 126
 of 9,026, and on photos from 152 to 86 of 1,787. Two warnings. Nearly every word
 on those pages is in the list, so real pages will gain less. And a name can be
 turned into the word it resembles: on small blurred lines of 153 names, brands
@@ -181,8 +186,8 @@ python -m training.export work/model.pt                       # writes the model
 
 `--start work/model.pt` goes on from an earlier round. `training.blend`
 averages a trained model with its donor or with an earlier round, which can win
-back something the training lost; the larger model here
-is such an average. Watch the memory: on Linux, running the training with jemalloc
+back something the training lost; both models here
+are such averages. Watch the memory: on Linux, running the training with jemalloc
 (`LD_PRELOAD=libjemalloc.so.2`) keeps it near 3 GB.
 
 The larger recogniser is trained the same way from a larger donor, on the same

@@ -436,20 +436,34 @@ def test_the_apostrophes_of_a_page_decide_together_which_kind_they_are(read, cha
     assert ["".join(c[0] for c in line) for line in lines] == [meant] * len(lines)
 
 
-@pytest.mark.parametrize("read, gap, meant", [("67 15", 4, "6715"), ("67 15", 14, "67 15"), ("t: //", 4, "t://"), ("k/ ab", 4, "k/ab"), ("ab cd", 4, "ab cd")])
-def test_a_false_space_goes_out_of_a_number_or_an_address(read, gap, meant):
+@pytest.mark.parametrize("read, gap, sure, meant", [("67 15", 4, .6, "6715"), ("67 15", 14, .6, "67 15"), ("t: //", 4, .6, "t://"),
+                                                   ("k/ ab", 4, .6, "k/ab"), ("ab cd", 4, .6, "ab cd"), ("67 15", 4, .99, "67 15")])
+def test_a_doubtful_space_goes_out_of_a_number_or_an_address(read, gap, sure, meant):
     crop = np.full((48, 160, 3), 255, np.uint8)
     chars, x = [], 0
     for c in read:
         width = gap - 3 if c == " " else 16
         if c != " ":
             crop[10:38, x:x + 16] = 0
-        chars.append((c, 1.0, x / 160, (x + width) / 160))
+        chars.append((c, sure if c == " " else 1.0, x / 160, (x + width) / 160))
         x += width + (0 if c == " " else 3)
     assert "".join(c[0] for c in respace(chars, crop)) == meant
 
 
-@pytest.mark.parametrize("read, gap, meant", [("Ialready", 12, "I already"), ("Ialready", 5, "Ialready"), ("Illness", 12, "Illness"), ("Ikea", 12, "Ikea")])
+def test_the_spaces_of_a_date_stay_though_a_narrow_digit_stands_as_far_from_the_next():
+    crop = np.full((48, 300, 3), 255, np.uint8)
+    chars, x = [], 0
+    for c in "26 2026 11:15":
+        thin = c in "1:"
+        if c != " ":
+            crop[10:38, x + 5 * thin:x + (9 if thin else 14)] = 0
+        chars.append((c, 0.97 if c == " " else 1.0, x / 300, (x + (9 if c == " " else 14)) / 300))
+        x += 9 if c == " " else 16
+    assert "".join(c[0] for c in respace(chars, crop)) == "26 2026 11:15"
+
+
+@pytest.mark.parametrize("read, gap, meant", [("Ialready", 12, "I already"), ("Ialready", 5, "Ialready"), ("Illness", 12, "Illness"),
+                                             ("Ireland", 12, "Ireland"), ("Iran", 12, "Iran"), ("Ikea", 12, "Ikea"), ("Iranian", 12, "Iranian")])
 def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
     crop = np.full((48, 200, 3), 255, np.uint8)
     chars, x = [], 0
@@ -457,7 +471,7 @@ def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
         crop[10:38, x:x + 16] = 0
         chars.append((c, 1.0, x / 200, (x + 16) / 200))
         x += 16 + (gap if k == 0 else 3)
-    listed = {"already": True, "Ialready": False, "llness": False, "Illness": True, "kea": False, "Ikea": True}.get
+    listed = Speller([*map(chr, range(65, 91)), *map(chr, range(97, 123)), "'"]).lists
     assert "".join(c[0] for c in respace(chars, crop, listed)) == meant
 
 

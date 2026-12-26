@@ -27,6 +27,7 @@ FINDERS = {1: FINDER, 2: None}
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
+DOUBTFUL = 0.9              # and if the recogniser is less sure of it than this: "Dec 26 2026" can be set just as tight
 FAINT = 60                  # with less contrast than this, ink and paper are hard to tell apart
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
@@ -35,6 +36,8 @@ CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not 
 WILL = re.compile(r"\b(?!l['’]11)(?:([Il])|(?i:you|s?he|it|we|they|that|there|who|what))['’]([1lI|]{2})(?![\w|])")      # "they'11", but "l'11 maggio"
 HEX = re.compile(r"\bO(?=x(?:[0-9A-F]{2,}|(?=[a-f]*\d)[0-9a-f]{2,})\b)")          # "Ox1ABE", but "Oxbed"
 GLUED = re.compile(r"(?<!\S)I([a-z]+)(?![\w'’])")          # "Ialready"
+NAMES = frozenset("""iago iain ibid ibook ibooks icar icloud ifor igor ihome ihop ikea ilana imac iman imani imap imax imessage imovie
+    ipad iphone iphoto iplayer ipod iran ireland isis islam islay itouch itunes ivan ivor iwatch iwork""".split())       # not "I ran"
 CARON = re.compile(r"[ďťľ](?=['’]s\b)")                    # "Richarď's": the apostrophe is read twice
 CUT = re.compile(r"(?:(?<=\d)(?= \d)|(?<=[\w:/])(?= /)|(?<=\w)(?= @\w+\.)|(?<=[/@])(?= \w))( )")          # "SKU-67 152", "http: //", "kim @mit.io"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
@@ -318,8 +321,8 @@ def respace(chars, crop, listed=lambda text: None):
     pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
     asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
     text = "".join(c[0][0] for c in chars)
-    glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if listed(m[1]) and listed(m[0]) is False]
-    doubt = [(m.start(1) - 1, m.end(1)) for m in CUT.finditer(text)]
+    glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if m[0].lower() not in NAMES and listed(m[1]) and listed(m[0]) is False]
+    doubt = [(m.start(1) - 1, m.end(1)) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL]
     if not asked and not doubt and not glued:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
