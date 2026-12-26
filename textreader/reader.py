@@ -24,6 +24,7 @@ FINDER = MODEL.with_name("finder.onnx")
 FINDERS = {1: FINDER, 2: None}
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
+CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
 FAINT = 60                  # with less contrast than this, ink and paper are hard to tell apart
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
@@ -31,6 +32,9 @@ SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW
 CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
 WILL = re.compile(r"\b(?!l['’]11)(?:([Il])|(?i:you|s?he|it|we|they|that|there|who|what))['’]([1lI|]{2})(?![\w|])")      # "they'11", but "l'11 maggio"
 HEX = re.compile(r"\bO(?=x(?:[0-9A-F]{2,}|(?=[a-f]*\d)[0-9a-f]{2,})\b)")          # "Ox1ABE", but "Oxbed"
+GLUED = re.compile(r"(?<!\S)I([a-z]+)(?![\w'’])")          # "Ialready"
+CARON = re.compile(r"[ďťľ](?=['’]s\b)")                    # "Richarď's": the apostrophe is read twice
+CUT = re.compile(r"(?:(?<=\d)(?= \d)|(?<=[\w:/])(?= /)|(?<=\w)(?= @\w+\.)|(?<=[/@])(?= \w))( )")          # "SKU-67 152", "http: //", "kim @mit.io"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
 INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")
 QUOTED = re.compile(r"(?<![^\W\d_])'|'(?![^\W\d_])")       # as in f'hello', where the first one isn't an apostrophe
@@ -40,8 +44,9 @@ BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
 INNER = re.compile(r"(?<=[A-Za-z])(?:[-.'’](?=[A-Za-z])|-$)")     # a mark inside a word, or a hyphen at its end
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08, "’": 0.16, "'": 0.125}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
+VOTE = 0.2, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
 
@@ -211,6 +216,8 @@ def tidy(chars):
             out[k] = ("L" if loud else "l", *out[k][1:])
         if m[1]:                                                              # "l'1l"
             out[m.start()] = ("I", *out[m.start()][1:])
+    for m in CARON.finditer("".join(c[0][0] for c in out)):
+        out[m.start()] = ("dtl"["ďťľ".index(m[0])], *out[m.start()][1:])
     for m in HEX.finditer("".join(c[0][0] for c in out)):
         out[m.start()] = ("0", *out[m.start()][1:])
     for m in SECONDS.finditer("".join(c[0][0] for c in out)):
@@ -240,7 +247,7 @@ def split_words(chars):
 
 
 def curl(lines, charset):
-    """Makes the apostrophes inside words of a page all typeset ("it’s") or all plain, when they agree well enough.
+    """Makes the apostrophes inside words of a page all typeset ("it’s") or all plain. The fewer they are, the surer they must be.
 
     A page uses one kind, and even the larger recogniser is too shy with the typeset one on its own."""
     typeset, inner = charset.index("’") + 1, []
@@ -251,8 +258,8 @@ def curl(lines, charset):
     if len(inner) < 5:
         return
     chance = np.median([line[k][4][typeset] / line[k][1] for line, k in inner])
-    mark = "’" if chance >= RUNNER_UP["’"] else "'" if chance < RUNNER_UP["'"] else None
-    for line, k in inner if mark else []:
+    mark = "’" if chance >= VOTE[0] + VOTE[1] / len(inner) else "'"
+    for line, k in inner:
         line[k] = (mark, *line[k][1:])
 
 
@@ -281,33 +288,41 @@ def second_guess(chars, charset):
     return out
 
 
-def part_numbers(chars, crop):
-    """Puts a space between a letter and a digit that stand clearly apart, as in table cells that almost touch."""
-    pairs = [i for i in range(1, len(chars)) if not chars[i - 1][0].isspace() and not chars[i][0].isspace()]
-    asked = [i for i in pairs if chars[i - 1][0].isalpha() and chars[i][0].isdigit()]
-    if not asked:
+def respace(chars, crop, listed=lambda text: None):
+    """Mends spaces by the width without ink. One goes in between a letter and a digit that stand clearly apart, as in
+    table cells that almost touch, or after the I of "Ialready". One goes out of a number or an address that is no wider there than between its letters."""
+    solid = [i for i, c in enumerate(chars) if not c[0].isspace()]
+    pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
+    asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
+    text = "".join(c[0][0] for c in chars)
+    glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if listed(m[1]) and listed(m[0]) is False]
+    doubt = [(m.start(1) - 1, m.end(1)) for m in CUT.finditer(text)]
+    if not asked and not doubt and not glued:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
     if np.ptp(line) < FAINT:
         return chars
     ink = np.ptp(line[8:40], 0) > max(25, np.ptp(line) / 4)
 
-    def blank(i):
+    def blank(i, j):
         """The widest stretch without ink between two characters."""
-        a, b = (int((c[2] + c[3]) / 2 * len(ink)) for c in chars[i - 1:i + 1])
+        a, b = (int((chars[k][2] + chars[k][3]) / 2 * len(ink)) for k in (i, j))
         most = run = 0
         for dark in ink[a:b + 1]:
             run = 0 if dark else run + 1
             most = max(most, run)
         return most
 
-    others = [blank(i) for i in pairs if i not in asked]
+    others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
         return chars
     out = list(chars)
-    for i in reversed(asked):
-        if blank(i) >= max(GAP, 2 * np.median(others)):
-            out.insert(i, (" ", 1.0, chars[i - 1][3], chars[i][2]))
+    for i, j in sorted(asked + doubt + glued, reverse=True):
+        if (i, j) in doubt:
+            if blank(i, j) <= max(others) + CLOSE:
+                del out[j - 1]
+        elif blank(i, j) > max(others) + CLOSE if (i, j) in glued else blank(i, j) >= max(GAP, 2 * np.median(others)):
+            out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
     return out
 
 
@@ -386,7 +401,7 @@ class TextReader:
 
     def correct(self, chars, grid, crop):
         chars = tidy(second_guess(chars, self.recognize.charset))
-        return part_numbers(self.spell(chars, grid) if self.spell else chars, crop)
+        return respace(self.spell(chars, grid), crop, self.spell.lists) if self.spell else respace(chars, crop)
 
     def read_once(self, image, scale=1):
         """One reading of the whole picture at one size."""
