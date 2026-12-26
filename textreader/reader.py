@@ -37,7 +37,8 @@ WILL = re.compile(r"\b(?!l['’]11)(?:([Il])|(?i:you|s?he|it|we|they|that|there|
 HEX = re.compile(r"\bO(?=x(?:[0-9A-F]{2,}|(?=[a-f]*\d)[0-9a-f]{2,})\b)")          # "Ox1ABE", but "Oxbed"
 GLUED = re.compile(r"(?<!\S)I([a-z]+)(?![\w'’])")          # "Ialready"
 NAMES = frozenset("""iago iain ibid ibook ibooks icar icloud ifor igor ihome ihop ikea ilana imac iman imani imap imax imessage imovie
-    ipad iphone iphoto iplayer ipod iran ireland isis islam islay itouch itunes ivan ivor iwatch iwork""".split())       # not "I ran"
+    ipad iphone iphoto iplayer ipod iran ireland isis islam islay itouch itunes ivan ivor iwatch iwork
+    iles ilias ilie imus ione isha ishan isolde isom""".split())       # not "I ran"
 CARON = re.compile(r"[ďťľ](?=['’]s\b)")                    # "Richarď's": the apostrophe is read twice
 CUT = re.compile(r"(?:(?<=\d)(?= \d)|(?<=[\w:/])(?= /)|(?<=\w)(?= @\w+\.)|(?<=[/@])(?= \w))( )")          # "SKU-67 152", "http: //", "kim @mit.io"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"

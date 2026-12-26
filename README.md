@@ -152,7 +152,7 @@ Some look-alikes are settled by their neighbours:
 - A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
   letters of that line. In "Dec 26 2026" a real space can be just as narrow, so a
-  blurred row of numbers may still run together.
+  row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
 - "Ialready" becomes "I already" when the I stands apart and the rest is a listed word.
   Names like Ireland and Iran are on a short list of exceptions; one that isn't there could
   be parted. "Richarď's" becomes "Richard's", and so would a real "Loď's" lose its accent.
