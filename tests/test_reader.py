@@ -140,9 +140,10 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("give | l already, l'eau") == "give | I already, l'eau"
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
+    assert read("Power Bl, a Ul kit, APls and KPls") == "Power BI, a UI kit, APIs and KPIs"
     assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
     assert read("so it goes.…") == "so it goes…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l"):
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Als", "Bls", "Pauls"):
         assert read(text) == text
 
 

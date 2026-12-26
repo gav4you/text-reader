@@ -225,7 +225,9 @@ def tidy(chars):
         formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
         second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
-        if "l" in word and rest.isupper() and (len(rest) > 1 or word in ("Vl", "Xl") or second) and not formula:
+        short = word in ("Vl", "Xl") or word in ("Bl", "Ul") and after[:1] != "."                # "Power Bl", but "Ul. Mokotowska"
+        plural = rest[-1:] == "s" and len(rest) > 2 and rest[:-1].isupper()                     # "APls"
+        if "l" in word and (rest.isupper() and (len(rest) > 1 or short or second) or plural) and not formula:
             out[a + 1:b] = [("I", *c[1:]) if c[0] == "l" else c for c in chars[a + 1:b]]
     for i in range(2, len(out) - 2):
         if out[i][0] == "−" and all(out[k][0].isdigit() for k in (i - 2, i - 1, i + 1, i + 2)):
