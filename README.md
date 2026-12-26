@@ -257,3 +257,15 @@ That part is not written yet.
 
 `DONORS.md` lists every project this builds on, with licences. The code and the
 model are under Apache-2.0; see `LICENSE` and `NOTICE`.
+
+---
+
+## Sponsors
+
+If this project saves you time, consider [sponsoring my work on GitHub](https://github.com/sponsors/gav4you) to help keep it actively maintained.
+
+<p align="center">
+  <a href="https://github.com/sponsors/gav4you">
+    <img src="https://raw.githubusercontent.com/gav4you/sponsors/main/sponsors.svg" alt="Sponsors" />
+  </a>
+</p>

@@ -1,0 +1,152 @@
+# Labels a new issue when its author sponsors gav4you on GitHub Sponsors, so
+# sponsors' reports are seen first: $25 a month or more gets sponsor-priority,
+# $500 corporate-priority, $1,000 enterprise-priority. A member of a sponsoring
+# organization counts when that membership is public. One-time sponsorships
+# get no label, and neither does a private sponsorship, since a label would make
+# it public. If the DISCORD_WEBHOOK_URL secret is set, each sponsor issue,
+# private ones included, is also posted to Discord.
+#
+# The sponsorship lookup uses the SPONSORS_TOKEN secret, a classic token of
+# gav4you's with read:user and read:org. Without it the job only warns. The
+# labels are written with the workflow's own token.
+#
+# To see what label someone would get, without labelling anything:
+#   gh workflow run sponsor-triage.yml -f login=<their GitHub login>
+name: sponsor-triage
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      login:
+        description: GitHub login to look up (dry run, nothing is labelled)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    if: github.event_name == 'workflow_dispatch' || github.event.issue.user.type == 'User'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SPONSORS_TOKEN: ${{ secrets.SPONSORS_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LOOKUP_LOGIN: ${{ inputs.login }}
+        with:
+          script: |
+            const MAINTAINER = 'gav4you'
+            const LABELS = [
+              { min: 1000, name: 'enterprise-priority', color: 'b60205', description: 'Opened by an Enterprise sponsor ($1,000+/month)' },
+              { min: 500, name: 'corporate-priority', color: 'd93f0b', description: 'Opened by a Founding Corporate sponsor ($500+/month)' },
+              { min: 25, name: 'sponsor-priority', color: '0e8a16', description: 'Opened by a GitHub sponsor ($25+/month)' },
+            ]
+
+            const dryRun = context.eventName === 'workflow_dispatch'
+            const issue = context.payload.issue
+            const login = (dryRun ? process.env.LOOKUP_LOGIN : issue.user.login).trim()
+
+            if (!process.env.SPONSORS_TOKEN) {
+              core.warning(`SPONSORS_TOKEN is not set, so sponsor triage was skipped. Add it with: gh secret set SPONSORS_TOKEN --repo ${context.repo.owner}/${context.repo.repo}`)
+              return
+            }
+            if (login.toLowerCase() === MAINTAINER) {
+              core.info(`${login} is the maintainer; nothing to do.`)
+              return
+            }
+
+            const sponsors = getOctokit(process.env.SPONSORS_TOKEN)
+            let found = []
+            try {
+              // Every active sponsorship of the token's owner, private ones included.
+              let cursor = null
+              const all = []
+              do {
+                const page = await sponsors.graphql(`
+                  query($cursor: String) {
+                    viewer {
+                      login
+                      sponsorshipsAsMaintainer(activeOnly: true, includePrivate: true, first: 100, after: $cursor) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          privacyLevel
+                          tier { monthlyPriceInDollars isOneTime }
+                          sponsorEntity {
+                            __typename
+                            ... on User { login }
+                            ... on Organization { login }
+                          }
+                        }
+                      }
+                    }
+                  }`, { cursor })
+                if (page.viewer.login.toLowerCase() !== MAINTAINER)
+                  throw new Error(`SPONSORS_TOKEN belongs to ${page.viewer.login}, not ${MAINTAINER}`)
+                const conn = page.viewer.sponsorshipsAsMaintainer
+                all.push(...conn.nodes)
+                cursor = conn.pageInfo.hasNextPage ? conn.pageInfo.endCursor : null
+              } while (cursor)
+
+              const recurring = all.filter(s => s.tier && !s.tier.isOneTime && s.sponsorEntity)
+              const own = recurring.filter(s => s.sponsorEntity.__typename === 'User' && s.sponsorEntity.login.toLowerCase() === login.toLowerCase())
+              const orgSponsors = recurring.filter(s => s.sponsorEntity.__typename === 'Organization')
+              found.push(...own.map(s => ({ ...s, via: 'personal sponsorship' })))
+
+              // Public members of a sponsoring organization count too.
+              for (const s of orgSponsors) {
+                try {
+                  await sponsors.rest.orgs.checkPublicMembershipForUser({ org: s.sponsorEntity.login, username: login })
+                  found.push({ ...s, via: `member of ${s.sponsorEntity.login}` })
+                } catch (err) {
+                  if (err.status !== 404) core.warning(`Could not check ${login} in ${s.sponsorEntity.login}: ${err.message}`)
+                }
+              }
+            } catch (err) {
+              core.warning(`Could not look up sponsorships: ${err.message}`)
+              return
+            }
+
+            if (found.length === 0) {
+              core.info(`${login} is not an active monthly sponsor.`)
+              return
+            }
+            found.sort((a, b) => b.tier.monthlyPriceInDollars - a.tier.monthlyPriceInDollars)
+            const best = found.find(s => s.privacyLevel === 'PUBLIC') ?? found[0]
+            const dollars = best.tier.monthlyPriceInDollars
+            const label = LABELS.find(l => dollars >= l.min)
+            const isPrivate = best.privacyLevel !== 'PUBLIC'
+            core.info(`${login}: $${dollars}/month (${best.via}, ${isPrivate ? 'private' : 'public'}) -> ${label ? label.name : 'no label (under $25)'}`)
+
+            if (dryRun || !label) return
+
+            if (isPrivate) {
+              core.info('Private sponsorship: no public label, so the sponsorship stays private.')
+            } else {
+              try {
+                await github.rest.issues.createLabel({ ...context.repo, name: label.name, color: label.color, description: label.description })
+              } catch (err) {
+                if (err.status !== 422) throw err // 422: the label already exists
+              }
+              await github.rest.issues.addLabels({ ...context.repo, issue_number: issue.number, labels: [label.name] })
+            }
+
+            const webhook = process.env.DISCORD_WEBHOOK_URL
+            if (webhook) {
+              const title = issue.title.length > 200 ? `${issue.title.slice(0, 197)}...` : issue.title
+              const tag = isPrivate ? `${label.name}, private sponsor` : label.name
+              const res = await fetch(webhook, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  content: `**${tag}** issue in ${context.repo.owner}/${context.repo.repo} by ${login}: ${title}\n${issue.html_url}`,
+                  allowed_mentions: { parse: [] },
+                }),
+              })
+              if (!res.ok) core.warning(`Discord webhook answered ${res.status}`)
+            }
