@@ -101,6 +101,11 @@ What the table does not show:
 
 ## How it works
 
+Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
+photographed on its side was read as nothing at all. The way up was right for 139 of 144
+turned practice pictures, and none of 172 upright practice pages was turned. It takes about
+two seconds. `TextReader(turn=False)` does without it.
+
 Four networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
@@ -125,6 +130,10 @@ Four networks and a word list, all run on the processor:
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
+
+[checks.py](textreader/checks.py) can go over the words afterwards. `check(words)` adds up a
+receipt and tries the check digits of card, book and bank account numbers. It confirms the
+numbers that agree and points at those that may be misread. It never changes one.
 
 Some look-alikes are settled by their neighbours:
 

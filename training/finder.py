@@ -8,12 +8,20 @@
 It starts from PP-OCRv6 small's line finder, which passes over most emojis. A
 frozen copy of it stays beside the one being trained and says what to answer
 everywhere except on lines with an emoji and on icons, which are to be left
-alone, so what it knows about ordinary text is kept. The copy sees the clean picture while the trained one sees a worn one.
+alone, so what it knows about ordinary text is kept. The copy sees the clean picture while the trained one
+sees a worn one.
+
+    python -m training.finder train --lead --camera 0.5 --out work/lead.pt
+    python -m training.finder export work/lead.pt --out textreader/models/lead.onnx
+
+trains the one that leads at the larger size: emojis are left to the other one, and it learns to see
+lines that a camera has blurred, letters far larger than usual, and prices as one piece.
 """
 import argparse
 import math
 import pickle
 import random
+import re
 import time
 from pathlib import Path
 
@@ -24,6 +32,7 @@ import torch.nn.functional as F
 
 from textreader.reader import FINDER
 
+from .blur import camera
 from .charset import EMOJI
 from .donor import fetch
 
@@ -34,6 +43,8 @@ SIZE = 640
 # The finder marks the core of a line, not all of it. Measured on the donor's own marks, in line heights.
 TOP, BOTTOM, SIDE = 0.30, 0.26, 0.20
 _EMOJI = set(EMOJI)
+PRICE = re.compile(r"\d[.,]\d")         # the donor cuts "25,000" at its comma
+HUGE = 2.5                             # enlarged more than this, letters are too large for the donor, which then looks at a smaller picture
 
 
 def from_donor(folder):
@@ -57,8 +68,11 @@ def tensor(image):
     return torch.from_numpy((image.astype(np.float32) / 127.5 - 1).transpose(2, 0, 1))
 
 
-def wear(img, rng):
-    if rng.random() < 0.45:
+def wear(img, rng, share=0.0, h=0):
+    """A worn copy. `share` of them are blurred as by a camera, by the height `h` of their letters."""
+    if share and h and rng.random() < share:
+        img = camera(img, min(h, 200), rng)
+    elif rng.random() < 0.45:
         s = rng.uniform(0.5, 0.95)
         img = cv2.resize(img, None, fx=s, fy=s, interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_LINEAR]))
         img = cv2.resize(img, (SIZE, SIZE), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
@@ -86,22 +100,25 @@ def marks(emojis, icons, shape):
 
 
 class Crops(torch.utils.data.Dataset):
-    def __init__(self, pages, batch, steps, seed):
-        self.pages, self.batch, self.steps, self.seed = pages, batch, steps, seed
+    def __init__(self, pages, batch, steps, seed, share=0.0, lead=False):
+        self.pages, self.batch, self.steps, self.seed, self.share, self.lead = pages, batch, steps, seed, share, lead
 
     def __len__(self):
         return self.steps
 
     def one(self, img, rows, rng):
         H, W = img.shape[:2]
-        side = min(int(SIZE / rng.uniform(0.6, 1.6)), H, W)
+        zoom = rng.uniform(1.5, 6) if self.lead and rng.random() < 0.4 else rng.uniform(0.6, 1.6)
+        side = min(int(SIZE / zoom), H, W)
         x, y = rng.randint(0, W - side), rng.randint(0, H - side)
         s = SIZE / side
         clean = cv2.resize(img[y:y + side, x:x + side], (SIZE, SIZE), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
         near = [(((a - x) * s, (b - y) * s, (c - x) * s, (d - y) * s), text) for (a, b, c, d), text in rows
                 if a < x + side and c > x and b < y + side and d > y]
-        core, area = marks([b for b, t in near if t and has_emoji(t)], [b for b, t in near if not t], (SIZE, SIZE))
-        return tensor(wear(clean, rng)), tensor(clean), torch.from_numpy(core), torch.from_numpy(area)
+        own = PRICE.search if self.lead else has_emoji
+        core, area = marks([b for b, t in near if t and own(t)], [b for b, t in near if not t and not self.lead], (SIZE, SIZE))
+        high = float(np.median([b[3] - b[1] for b, t in near if t] or [0]))
+        return tensor(wear(clean, rng, self.share, high)), tensor(clean), torch.from_numpy(core), torch.from_numpy(area), torch.tensor(s)
 
     def __getitem__(self, step):
         rng = random.Random(self.seed * 1_000_003 + step)
@@ -154,9 +171,9 @@ def train(a):
     for m in (teacher, model):
         m.to(memory_format=torch.channels_last)
     opt = torch.optim.AdamW(model.parameters(), lr=a.rate, weight_decay=0.01)
-    data = torch.utils.data.DataLoader(Crops(pages, a.batch, 10 ** 7, a.seed), batch_size=None, num_workers=1, prefetch_factor=4)
+    data = torch.utils.data.DataLoader(Crops(pages, a.batch, 10 ** 7, a.seed, a.camera, a.lead), batch_size=None, num_workers=1, prefetch_factor=4)
     start, told, total, seen = time.time(), 0.0, 0.0, 0
-    for step, (worn, clean, core, area) in enumerate(data):
+    for step, (worn, clean, core, area, zoom) in enumerate(data):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
             break
@@ -164,6 +181,9 @@ def train(a):
         with torch.autocast("cpu", torch.bfloat16):
             with torch.no_grad():
                 guide = teacher(clean.to(memory_format=torch.channels_last)).last_hidden_state
+                for i in torch.nonzero(zoom > HUGE).flatten().tolist():
+                    small = F.interpolate(clean[i:i + 1], scale_factor=0.25, mode="area")
+                    guide[i:i + 1] = F.interpolate(teacher(small).last_hidden_state.float(), scale_factor=4, mode="bilinear").to(guide.dtype)
             got = model(worn.to(memory_format=torch.channels_last)).last_hidden_state   # eval mode keeps the donor's batch statistics
         loss = loss_of(got.float()[:, 0], guide.float()[:, 0], core, area)
         opt.zero_grad()
@@ -217,6 +237,8 @@ def main():
     t.add_argument("--start", help="a saved finder to go on from; the donor when left out")
     t.add_argument("--out", default="work/finder.pt")
     t.add_argument("--minutes", type=float, default=60)
+    t.add_argument("--camera", type=float, default=0.0, help="the share of the crops that get the blur of a camera")
+    t.add_argument("--lead", action="store_true", help="train the finder that leads: text only, large letters and whole prices")
     t.add_argument("--batch", type=int, default=4)
     t.add_argument("--rate", type=float, default=2e-4)
     t.add_argument("--threads", type=int, default=3)
