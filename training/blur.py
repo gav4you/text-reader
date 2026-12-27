@@ -38,7 +38,7 @@ def path(length, rng):
     return k / k.sum()
 
 
-def camera(img, h, rng, most=0.22):
+def camera(img, h, rng, most=0.28):
     """A copy blurred by a camera. `h` is the height of the text, `most` the largest disc as a share of it."""
     kind = rng.random()
     out = img.astype(np.float32) / 255

@@ -26,6 +26,7 @@ SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
 LEAD = MODEL.with_name("lead.onnx")
 FINDERS = {1: FINDER, 2: LEAD}
+GROW = {LEAD: 1.5}          # how far a mark is grown into a box, 1.6 elsewhere. This finder's marks are a little thicker, and a box too high makes small letters
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
@@ -422,7 +423,7 @@ class TextReader:
         self.listed = self.spell.lists if self.spell else lambda text: None
         made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
                                     "Global.use_cls": False, "Global.use_rec": False,
-                                    "Det.model_path": str(f) if f else None,
+                                    "Det.model_path": str(f) if f else None, "Det.unclip_ratio": GROW.get(f, 1.6),
                                     "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1})
                 for f in {finders.get(s) for s in scales}}
         self.finders = {s: made[finders.get(s)] for s in scales}
