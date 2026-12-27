@@ -35,7 +35,7 @@ to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory 
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
-The last rule for spaces in addresses, the present emoji reader, the line finder that leads and both
+The last rule for spaces in addresses, the present emoji reader, the line finder for blurred lines and both
 present recognisers (all below) came later and aren't in these numbers. The new emoji reader names more emojis,
 and also sees more that aren't there. What the new small recogniser changed is [further down](#photographs-of-print).
 Version 0.2 had no word list and no larger recogniser.
@@ -174,16 +174,16 @@ counts only if every character is right.
 ## How it works
 
 Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
-photographed on its side was read as nothing at all. The way up was right for 139 of 144
-turned practice pictures, and none of 172 upright practice pages was turned. It takes about
+photographed on its side was read as nothing at all. The way up was right for 133 of 144
+practice pictures, among them all 36 that were upright. One in which it finds fewer than 40 letters is left as it is. It takes about
 two seconds. `TextReader(turn=False)` does without it.
 
-Eight networks and a word list, all run on the processor:
+Nine networks and a word list, all run on the processor:
 
-1. **The line finder** marks where lines are. Both finders started as PP-OCRv6's own.
-   The one that leads works at double size. It was trained to still see lines that a
-   camera has blurred, and otherwise to answer as PP-OCRv6's does. The other was
-   trained to notice emojis, works at the picture's own size and fills in. Large letters
+1. **The line finder** marks where lines are, at double size. PP-OCRv6's own leads, because it
+   parts the cells of a table best. A copy trained to still see lines that a camera has
+   blurred adds what it leaves out. Another copy, trained to notice emojis, works at the
+   picture's own size and fills in. Large letters
    are also looked for at the picture's own, half and quarter size, and a line
    that runs up or down is turned before it is read. Large pictures go through
    in pieces ([finder.py](textreader/finder.py)).
@@ -251,7 +251,7 @@ Some look-alikes are settled by their neighbours:
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
   look much alike. When a page has five or more, they decide together, and the fewer there
   are, the surer they must be. On 16 practice pages full of them, each drawn with
-  either kind, the reader gets all 277 words with typeset and all 277 with plain ones right, and 257 and 242 when blurred. A page that mixes both kinds comes
+  either kind, the reader gets all 277 words with typeset and 256 of 277 with plain ones right, and 255 and 241 when blurred. A page that mixes both kinds comes
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
@@ -280,19 +280,23 @@ photos a step, 290 letters. "With unsure words" also counts those of `unsure=Tru
 
 | Step of blur | Before: right | Now: right | wrong | With unsure words: right | wrong |
 |---|---|---|---|---|---|
-| 4 | 99% | 98% | 2% | 98% | 2% |
-| 5 | 65% | 89% | 4% | 95% | 5% |
-| 6 | 0% | 43% | 3% | 84% | 12% |
-| 7 | 0% | 36% | 7% | 70% | 25% |
-| 8 | 0% | 34% | 4% | 59% | 22% |
-| 9 | 0% | 20% | 3% | 41% | 12% |
-| 10 and more | 0% | 0% | 0% | 0% | 0% |
+| 4 | 99% | 99.6% | 0.4% | 99.6% | 0.4% |
+| 5 | 65% | 85% | 1% | 91% | 2% |
+| 6 | 0% | 64% | 2% | 87% | 10% |
+| 7 | 0% | 46% | 9% | 76% | 21% |
+| 8 | 0% | 44% | 4% | 72% | 17% |
+| 9 | 0% | 27% | 2% | 46% | 15% |
+| 10 | 0% | 1% | 1% | 1% | 1% |
+| 11 and more | 0% | 0% | 0% | 0% | 0% |
 
 What is neither right nor wrong wasn't read. Trust only the words that aren't `unsure`: over steps 5 to 9 those
-were 31, of which 2 were wrong, against 108 wrong of the 157 unsure ones.
+were 27, of which 2 were wrong, against 98 wrong of the 151 unsure ones.
 
-On ordinary pages the same change won a little: on 20 practice pages 4,706 instead of 4,692 of 4,716
-words are right when clean, and 9,133 instead of 9,035 of 9,432 over two kinds of blur.
+Ordinary pages change little. On 20 practice pages 5,113 instead of 5,111 of 5,136 words are right when clean, and
+9,968 instead of 9,933 of 10,272 over two kinds of blur. Codes and addresses win, real web pages lose 17 words, most
+because a plain apostrophe is taken for a typeset one. More icons are read as text: 16 instead of 12 of 426 when clean, 38
+instead of 22 of 852 when blurred. On practice receipts 2,121 instead of 2,075 of 3,332 words are right when scanned, and 396 instead of 391
+of 431 when photographed.
 
 ## Train it
 
@@ -379,7 +383,7 @@ python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pag
 python -m training.finder train --minutes 60 && python -m training.finder export
 ```
 
-The one that leads, about two hours. The commands are at the top of `training/finder.py`. The words
+The one for blurred lines, about two hours. The commands are at the top of `training/finder.py`. The words
 of some lines are drawn far apart, or it learns to join the cells of a table when they are blurred.
 
 The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).

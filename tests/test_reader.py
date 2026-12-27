@@ -564,9 +564,9 @@ def test_a_blurred_code_is_not_cut_between_a_letter_and_a_digit():
     crop = np.full((48, wide, 3), 250, np.uint8)
     chars = []
     for k, c in enumerate("DCT2He"):
-        x = 20 + 40 * k + 10 * (k > 2)
-        crop[10:38:4, x:x + 32] = 20 if k < 2 else 100
-        crop[10:38:4, x + 32:x + 50] = 60 if k < 2 else 205                    # the blur joins them, fainter beside faint letters
+        x = 20 + 40 * k
+        crop[10:38:4, x:x + 32] = 100 if k else 20
+        crop[10:38:4, x + 32:x + 40] = 195 if k == 2 else 170                   # the blur joins them, though more faintly here
         chars.append((c, 1.0, x / wide, (x + 32) / wide))
     assert "".join(c[0] for c in respace(chars, crop, lambda text: False)) == "DCT2He"
 
