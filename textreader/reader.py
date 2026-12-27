@@ -71,7 +71,7 @@ NAMES = frozenset("""iago iain ibid ibook ibooks icar icloud ifor igor ihome iho
 CARON = re.compile(r"[ďťľ](?=['’]s\b)")                    # "Richarď's": the apostrophe is read twice
 CUT = re.compile(r"(?:(?<=\d)(?= \d)|(?<=[\w:/])(?= /)|(?<=\w)(?= @\w+\.)|(?<=[/@])(?= \w))( )")          # "SKU-67 152", "http: //", "kim @mit.io"
 NOTE = re.compile(r"[^\W\d_]{3,}[^\w\s]{0,2}(\d{1,3})(?!\S)")          # "Europa,19", but not "km2"
-LINK = re.compile(r"https?:( ?)/( ?)/|(?:@|://|www\.)[\w.-]*\w\.( )(?:com|org|net|edu|gov)\b")      # a tight space here is wrong however sure, but "ask @mit.io", "cat /etc"
+LINK = re.compile(r"https?:( ?)/( ?)(?=/)|(?:@|(?<=:/)/|(?<=: /)/|www\.)[\w.-]*\w\.( )(?:com|org|net|edu|gov)\b")      # a tight space here is wrong however sure, but "ask @mit.io", "cat /etc"
 WHOLE = re.compile(r"(?<!\S)(?:\d+x\d+|\S+@\w+\.\S+)(?!\S)")            # "819x301", "kim88@mit.io": never two table cells
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
 INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")

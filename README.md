@@ -1,8 +1,9 @@
 # text-reader
 
 Reads the words in screenshots and page designs, and says where each one is.
-It starts from open-source readers and is trained further on lines drawn for
-the purpose, so it can keep learning: new fonts, new symbols, new languages.
+It starts from open-source readers and is trained further, on lines drawn for
+the purpose and lines cut from photographs, so it can keep learning: new fonts,
+new symbols, new languages.
 
 It reads English and other Latin-letter text, numbers, symbols and most
 emojis. It does not read Hebrew or other scripts yet.
@@ -34,8 +35,9 @@ to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory 
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
-The last rule for spaces in addresses, the present emoji reader, the line finder that leads and the
-present larger recogniser (all below) came later and aren't in these numbers. The new emoji reader names more emojis, and also sees more that aren't there.
+The last rule for spaces in addresses, the present emoji reader, the line finder that leads and both
+present recognisers (all below) came later and aren't in these numbers. The new emoji reader names more emojis,
+and also sees more that aren't there. What the new small recogniser changed is [further down](#photographs-of-print).
 Version 0.2 had no word list and no larger recogniser.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
@@ -126,6 +128,49 @@ What the tables do not show:
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
+### Photographs of print
+
+The small recogniser, which reads every line first, has since learned from photographs too: receipts,
+signs and packaging, and the blur of a camera. These are practice lines, cut out where the answers say
+they are and read by it alone. It learned from none of them, but choices were made on them. A line
+counts only if every character is right.
+
+| Practice lines | PP-OCRv6 small, where it started | Before | Now |
+|---|---|---|---|
+| Photographed receipts (CORD, 497) | 93.6% | 84.3% | 96.4% |
+| Signs and packaging (TextOCR, 2,112) | 78.7% | 64.4% | 76.0% |
+| Drawn receipt print (1,200) | 76.3% | 75.1% | 80.2% |
+| Drawn web page lines, clean (1,600) | 53.8% | 89.9% | 90.6% |
+| The same, blurred | 45.9% | 78.7% | 79.0% |
+| The same, out of focus or shaken | 22.0% | 39.4% | 53.2% |
+
+- **On whole photographs the gain is smaller,** because lines must be found first, and the larger recogniser
+  already mended many of these. Words right with the whole reader, on practice photos it didn't learn from:
+
+  | Photographs | Before | Now |
+  |---|---|---|
+  | Photographed receipts (CORD, 425 words) | 88.7% | 92.0% |
+  | The same, blurred | 85.6% | 89.6% |
+  | Scanned receipts (SROIE, 3,118 words) | 87.8% | 89.0% |
+  | Signs (TextOCR, 339 words) | 43.7% | 45.4% |
+
+- **Signs are still read slightly worse** than by the model it started from, which knows more unusual lettering.
+  That one reads few of the icons and symbols on web pages.
+- **Lines with a doubtful answer were left out**, about one in four of the signs and a few of the
+  receipts, because many of those answers are wrong. Hard lines went with them, so expect less.
+- **Whole pages with ordinary text change little.** Of 14,049 plain words the whole reader misses 11 clean
+  and 100 blurred, against 12 and 103 before.
+- **Codes and addresses got slightly worse:** 63 of 2,303 words missed when clean instead of 51, and 274 instead
+  of 270 blurred. Most are cut in two or run into the word beside
+  them. Now and then a 1 is read as l, a 0 as O, or a small e as c.
+- **More icons are read as text**, often as a number: 58 of 1,577 on clean pages instead of 44, and 68
+  instead of 44 when blurred.
+- **On receipts and bad print, check the numbers.** On the scanned receipts 16 numbers that were right before are now
+  wrong, such as "DS112" read as "D5112", and 12 that were wrong are right. On faint or coarse dot-matrix print a 9 or a 6 can come out as 0. On 4,000 such lines, drawn in a
+  typeface with slashed zeros that it hadn't seen, digits were swapped in 473 instead of 382. It was sure of itself in 24 of those instead of 13,
+  while all lines it got wrong while sure went from 72 to 64. In 11 other typefaces it hadn't seen, it swapped
+  digits in 250 of 5,500 lines instead of 322.
+
 ## How it works
 
 Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
@@ -210,7 +255,7 @@ Some look-alikes are settled by their neighbours:
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
-- A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
+- A space in a number or an address ("SKU-67 152", "kim @mit.io") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
   letters of that line. In "http: //" and in "www.mit. edu" the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
   row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
@@ -302,6 +347,28 @@ python -m training.lines --pages 420 --seed 97 --codes 0.18 --marks 0.07 --emoji
 python -m training.lines --pages 300 --seed 98 --codes 0.10 --marks 0.05 --emoji 0.40 --icons 0.10 --out work/emojis
 python -m training.train --start work/model.pt --data work/codes work/emojis --rate 3e-4 --minutes 100 --out work/next.pt
 ```
+
+The recogniser's last four rounds, about seven hours in all, added lines cut from real photographs
+(receipts, signs and packaging), drawn lines worn as thermal and dot-matrix print is, and the
+blur of a camera. Before them it read photographed receipts worse than the model it started from.
+Each round went on from the one before. Here `work/before.pt` is the model from before all four, and
+`work/last.pt` the one the round goes on from:
+
+```
+python -m training.photographs                                # downloads 3.5 GB, writes work/photographs
+python -m training.print --lines 40000 --prices 0.15 --out work/print/lines.pkl
+python -m training.train --start work/last.pt --rate 2e-4 --minutes 110 --camera 0.4 --out work/next.pt \
+    --data work/codes work/emojis work/print work/photographs/signs work/photographs/receipts work/photographs/receipts
+python -m training.blend work/next.pt --with work/before.pt --share 0.8 --out work/better.pt
+```
+
+The receipts stand there twice because there are few of them. `work/photographs/dev` holds lines
+from other photos, for practice only. Averaging with the model from before these rounds
+keeps ordinary lines as good as they were.
+
+CORD has some photos in more than one of its splits. They are skipped now, but the published model
+learned from some of them in its first rounds. So don't test it on photos 25, 28, 29, 31, 33, 44, 50, 67,
+69, 75, 79, 80, 86 and 95 of CORD's test split (counted from 0), nor on its validation split.
 
 The line finder, about an hour:
 
