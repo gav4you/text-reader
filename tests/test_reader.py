@@ -28,6 +28,7 @@ from textreader.reader import (
     settle,
     split_words,
     tidy,
+    together,
     whole_emojis,
 )
 from textreader.recognizer import Recognizer, decode
@@ -528,6 +529,39 @@ def test_a_tight_space_goes_out_of_an_address_however_sure(read, gap, meant):
     assert "".join(c[0] for c in respace(chars, crop)) == meant
 
 
+@pytest.mark.parametrize("read, gap, meant", [("BACC", 26, "B A C C"), ("123R", 26, "1 2 3 R"), ("12 3", 26, "1 2 3"), ("BACC", 14, "BACC"),
+                                             ("FOUNDATION", 26, "FOUNDATION"), ("12", 26, "1 2")])
+def test_letters_and_digits_as_far_apart_as_cells_are_parted(read, gap, meant):
+    solid, wide = read.replace(" ", ""), 16 * 10 + 26 * 10
+    crop = np.full((48, wide, 3), 255, np.uint8)
+    chars = []
+    for k, c in enumerate(solid):
+        x = k * (16 + gap)
+        crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / wide, (x + 16) / wide))
+    for k in [k for k, c in enumerate(read) if c == " "]:                      # a space the recogniser is not sure of
+        chars.insert(k, (" ", 0.6, chars[k - 1][3], chars[k][2]))
+    assert "".join(c[0] for c in respace(chars, crop, lambda text: text == "FOUNDATION")) == meant
+
+
+def test_the_clear_finder_leads_unless_it_leaves_out_ink():
+    def quad(x0, x1):
+        return np.float32([[x0, 10], [x1, 10], [x1, 30], [x0, 30]])
+
+    image = np.full((40, 300, 3), 255, np.uint8)
+    for x in (10, 40, 110, 140):
+        image[12:28, x:x + 16] = 0
+    cells, row, word = [quad(8, 58), quad(108, 158)], quad(8, 158), quad(200, 260)
+
+    def spans(clear, blurred):
+        return sorted((int(q[0, 0]), int(q[1, 0])) for q in together(clear, blurred, image))
+
+    assert spans(cells, [row]) == [(8, 58), (108, 158)]
+    assert spans(cells[:1], [row]) == [(8, 158)]                             # the clear one lost half of the line
+    assert spans([row], cells) == [(8, 158)]
+    assert spans([], [row, word]) == [(8, 158), (200, 260)] and spans([word], []) == [(200, 260)]
+
+
 @pytest.mark.parametrize("read, at, meant", [("819x301", 3, "819x301"), ("kim88@mit.io", 2, "kim88@mit.io"), ("kim88", 2, "kim 88")])
 def test_a_size_or_an_address_is_not_parted_at_a_digit(read, at, meant):
     crop = np.full((48, 300, 3), 255, np.uint8)
@@ -763,7 +797,7 @@ def test_a_very_wide_strip_gets_a_margin_before_it_is_read_in_pieces(monkeypatch
 
     monkeypatch.setattr("textreader.reader.find", pieces)
     quad, = TextReader(tesseract=False).find_lines(np.zeros((200, 10000, 3), np.uint8), 2)
-    assert seen == [(2500, 10000, 3)] and quad[:, 1].tolist() == [-450, -450, -350, -350]
+    assert seen == [(2500, 10000, 3)] * 2 and quad[:, 1].tolist() == [-450, -450, -350, -350]
 
 
 @pytest.mark.parametrize("size", [(3, 3), (20, 3000), (3000, 20), (900, 60)])

@@ -53,6 +53,7 @@ UPRIGHT = 1.5               # a line this many times taller than wide is also re
 DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
+APART = 20                  # and that part any two letters or digits: "B A C C" in a form, "1 2 3" over a score table
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
 DOUBTFUL = 0.9              # and if the recogniser is less sure of it than this: "Dec 26 2026" can be set just as tight
 RAISED = 8                  # rows of that strip by which a footnote's number stands higher than the word it follows
@@ -460,7 +461,8 @@ def second_guess(chars, charset):
 
 def respace(chars, crop, listed=lambda text: None):
     """Mends spaces by the width without ink. One goes in between a letter and a digit that stand clearly apart, as in
-    table cells that almost touch, or after the I of "Ialready". One goes out of a number or an address that is no wider there than between its letters."""
+    table cells that almost touch, or after the I of "Ialready",
+    and between any two that stand as far apart as cells do, unless they make a listed word. One goes out of a number or an address that is no wider there than between its letters."""
     solid = [i for i, c in enumerate(chars) if not c[0].isspace()]
     pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
     asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
@@ -470,7 +472,10 @@ def respace(chars, crop, listed=lambda text: None):
     glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if m[0].lower() not in NAMES and listed(m[1]) and listed(m[0]) is False]
     link = {m.start(k) for m in LINK.finditer(text) for k in range(1, 4) if m[k]}
     doubt = [(k - 1, k + 1) for k in link | {m.start(1) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL}]
-    if not asked and not doubt and not glued:
+    wide = crop.shape[1] * 48 / crop.shape[0]
+    far = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalnum() and chars[j][0].isalnum()
+           and (chars[j][2] + chars[j][3] - chars[i][2] - chars[i][3]) / 2 * wide > APART]
+    if not asked and not doubt and not glued and not far:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
     if np.ptp(line) < FAINT:
@@ -486,13 +491,17 @@ def respace(chars, crop, listed=lambda text: None):
             most = max(most, run)
         return most
 
+    listed_at = {k for m in re.finditer(r"[^\W\d_]+", text) if len(m[0]) > 2 and listed(m[0]) for k in range(*m.span())}
+    far = [(i, j) for i, j in far if not {i, j} <= listed_at and blank(i, j) >= APART]
     others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
-        return chars
+        asked = doubt = glued = []
     out = list(chars)
-    for i, j in sorted(asked + doubt + glued, reverse=True):
-        if (i, j) in doubt:
-            if blank(i, j) <= max(others) + CLOSE:
+    for i, j in sorted({*asked, *doubt, *glued, *far}, reverse=True):
+        if (i, j) in far:
+            out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
+        elif (i, j) in doubt:
+            if blank(i, j) <= min(max(others) + CLOSE, APART - 1):
                 del out[j - 1]
         elif blank(i, j) > max(others) + CLOSE if (i, j) in glued else blank(i, j) >= max(GAP, 2 * np.median(others)):
             out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
@@ -569,6 +578,39 @@ def settle(first, second, listed=lambda text: None):
     return out
 
 
+def together(clear, blurred, image):
+    """The lines of two finders. PP-OCRv6's own parts table cells and lone letters better, ours still sees blurred lines.
+    So its boxes stand unless they leave out ink of a line that ours found, and ours fill the rest."""
+    def flat(quads):
+        return [(*q.min(0), *q.max(0)) for q in quads]
+
+    def bare(box, parts):
+        """Whether what `parts` leave out of a level box is blank paper."""
+        x0, y0, x1, y1 = (max(0, int(round(float(v)))) for v in box)
+        grey = image[y0:y1, x0:x1].astype(np.float32).mean(2)
+        if x1 - x0 < y1 - y0:
+            grey, parts, x0 = grey.T, [(p[1], p[0], p[3], p[2]) for p in parts], y0
+        rows = len(grey) // 5
+        grey = grey[rows:len(grey) - rows]                                  # the lines above and below may reach in
+        if not grey.size:
+            return True
+        edge, left = max(2, len(grey) // 4), np.ones(grey.shape[1], bool)
+        for p in parts:
+            left[max(0, int(p[0]) - x0 - edge):max(0, int(p[2]) - x0 + edge)] = False
+        away = np.abs(grey - np.median(grey)).max(0)
+        return (away[left] > max(12, away.max() / 4)).sum() <= edge
+
+    theirs, ours = flat(clear), flat(blurred)
+    out, gone = [], set()
+    for quad, box in zip(blurred, ours):
+        inside = [i for i, t in enumerate(theirs) if _centre_in(t, box)]
+        if any(_centre_in(box, t) for t in theirs) or (inside and bare(box, [theirs[i] for i in inside])):
+            continue
+        out.append(quad)
+        gone.update(inside)
+    return [q for i, q in enumerate(clear) if i not in gone] + out
+
+
 class Reading(list):
     """The words of one reading, with the strips they were read from and the emojis found in the whole picture."""
     def __init__(self, words=(), strips=(), emojis=(), turned=()):
@@ -610,6 +652,7 @@ class TextReader:
             self.finders["keen"] = finder(keen, thresh=0.2, box_thresh=0.45, unclip_ratio=1.4)      # the limits its makers set
             own = Path(rapidocr.__file__).with_name("models") / "PP-OCRv6_rec_small.onnx"
             self.third = Recognizer(own, threads, charset=self.recognize.charset)
+        self.helper = finder(None) if finders.get(max(scales)) == LEAD else None
         self.scales = scales
         self.turn = turn
         self.rules = rules
@@ -619,17 +662,22 @@ class TextReader:
         self.tesseract = found if tesseract is None else tesseract
 
     def find_lines(self, image, scale=1):
-        """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
+        """Corner points of each line. `image` is RGB, already at that scale."""
+        found = self.find_with(self.finders[scale], image, scale == "keen")
+        return together(self.find_with(self.helper, image), found, image) if self.helper and scale == max(self.scales) else found
+
+    @staticmethod
+    def find_with(finder, image, keen=False):
         high, wide = image.shape[:2]
         pad = max(0, 2 * max(wide // 8, 30) - high) // 2 if wide > 8 * high or high <= 30 else 0       # RapidOCR sets such a strip in a margin
         high += 2 * pad
         size = high * wide * max(1, SHORT / min(high, wide)) ** 2
-        if scale == "keen" and size > THIN * LARGE and min(high, wide) < SHORT:
+        if keen and size > THIN * LARGE and min(high, wide) < SHORT:
             return []                                          # a strip that would be enlarged beyond measure
-        if size > (LARGE // 4 if scale == "keen" else LARGE):       # it takes several times the memory
+        if size > (LARGE // 4 if keen else LARGE):       # it takes several times the memory
             framed = cv2.copyMakeBorder(image, pad, pad, 0, 0, cv2.BORDER_REPLICATE) if pad else image
-            return [np.asarray(b, np.float32) - np.float32([0, pad]) for b in find(self.finders[scale], framed[:, :, ::-1])]
-        found = self.finders[scale](image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
+            return [np.asarray(b, np.float32) - np.float32([0, pad]) for b in find(finder, framed[:, :, ::-1])]
+        found = finder(image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
