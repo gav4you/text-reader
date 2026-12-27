@@ -10,15 +10,20 @@ from emojireader import Emoji
 from textreader import TextReader, Word
 from textreader.emojis import place
 from textreader.evidence import Strip, disputed, in_marks_of, may_replace, weigh
+from textreader.finder import MARGIN, PIECE, heat
 from textreader.namer import Namer, combine
 from textreader.reader import (
     _is_emoji,
     Reading,
     Rules,
     curl,
+    gather,
     look_again,
     merge,
+    plainer,
+    part_notes,
     respace,
+    right_way,
     second_guess,
     settle,
     split_words,
@@ -194,9 +199,11 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("give | l already, l'eau") == "give | I already, l'eau"
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
+    assert read("Power Bl, a Ul kit, APls and KPls") == "Power BI, a UI kit, APIs and KPIs"
     assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
+    assert read("the Ul Design of a Ul, Ul-based") == "the UI Design of a UI, UI-based"
     assert read("so it goes.…") == "so it goes…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l"):
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Eid Ul Adha", "Eid-Ul-Fitr", "Ul Edith", "Bl 12", "Rd Bl Gn Ye", "Als", "Bls", "Pauls"):
         assert read(text) == text
 
 
@@ -498,6 +505,34 @@ def test_a_doubtful_space_goes_out_of_a_number_or_an_address(read, gap, sure, me
     assert "".join(c[0] for c in respace(chars, crop)) == meant
 
 
+@pytest.mark.parametrize("read, gap, meant", [
+    ("http: //t.co", 2, "http://t.co"), ("https:/ /t.co", 2, "https://t.co"), ("www.mit. edu", 2, "www.mit.edu"), ("kim@mit. edu", 2, "kim@mit.edu"),
+    ("http: //t.co", 14, "http: //t.co"), ("www.mit. edu", 14, "www.mit. edu"),                                  # as wide as a real space
+    ("kim_2 @mit.io", 2, "kim_2 @mit.io"), ("main.py /data", 2, "main.py /data"), ("https:// first", 2, "https:// first"),    # some fonts set real ones this tight
+    ("at last. net", 2, "at last. net"), ("ask @mit.io", 2, "ask @mit.io"), ("and /or", 2, "and /or"), ("https:// ", 2, "https:// ")])
+def test_a_tight_space_goes_out_of_an_address_however_sure(read, gap, meant):
+    crop = np.full((48, 400, 3), 255, np.uint8)
+    chars, x = [], 0
+    for c in read:
+        width = gap if c == " " else 16
+        if c != " ":
+            crop[10:38, x:x + 16] = 0
+        chars.append((c, 0.99 if c == " " else 1.0, x / 400, (x + width) / 400))
+        x += width + (0 if c == " " else 3)
+    assert "".join(c[0] for c in respace(chars, crop)) == meant
+
+
+@pytest.mark.parametrize("read, at, meant", [("819x301", 3, "819x301"), ("kim88@mit.io", 2, "kim88@mit.io"), ("kim88", 2, "kim 88")])
+def test_a_size_or_an_address_is_not_parted_at_a_digit(read, at, meant):
+    crop = np.full((48, 300, 3), 255, np.uint8)
+    chars, x = [], 0
+    for k, c in enumerate(read):
+        crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / 300, (x + 16) / 300))
+        x += 16 + (12 if k == at else 3)
+    assert "".join(c[0] for c in respace(chars, crop)) == meant
+
+
 def test_the_spaces_of_a_date_stay_though_a_narrow_digit_stands_as_far_from_the_next():
     crop = np.full((48, 300, 3), 255, np.uint8)
     chars, x = [], 0
@@ -523,6 +558,234 @@ def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
     assert "".join(c[0] for c in respace(chars, crop, listed)) == meant
 
 
+@pytest.mark.parametrize("read, foot, meant", [("Europa,19", 22, "Europa, 19"), ("Europa,19", 38, "Europa,19"), ("Europa,19", 32, "Europa,19"),
+                                              ("km2", 22, "km2"), ("Type99b", 22, "Type99b")])
+def test_a_footnotes_raised_number_is_parted_from_its_word(read, foot, meant):
+    crop = np.full((48, 200, 3), 255, np.uint8)
+    chars = []
+    for k, c in enumerate(read):
+        crop[10:foot if c.isdigit() else 46 if c == "p" else 38, 20 * k:20 * k + 16] = 0
+        chars.append((c, 1.0, k / 10, (20 * k + 16) / 200))
+    assert "".join(c[0] for c in part_notes(chars, crop)) == meant
+
+
 @pytest.mark.parametrize("read, meant", [("Richarď's", "Richard's"), ("Roberť’s", "Robert’s"), ("loď", "loď"), ("ťuk", "ťuk")])
 def test_an_apostrophe_is_not_read_into_the_letter_before_it_too(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_large_letters_that_both_sizes_miss_are_read_from_a_smaller_picture():
+    img = Image.new("RGB", (2200, 1200), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((40, 40), "TOTAL 31.000", fill="black", font=ImageFont.load_default(size=200))
+    draw.text((40, 700), "small print", fill="black", font=ImageFont.load_default(size=30))
+    reader = TextReader(tesseract=False, keen=None)
+    find = reader.find_lines
+    reader.find_lines = lambda image, scale=1: [] if scale >= 1 else find(image, scale)         # as on a photographed receipt
+    assert [w.text for w in reader.read(img)] == ["TOTAL", "31.000"]
+    reader.find_lines = find
+    assert sorted(w.text for w in reader.read(img)) == ["31.000", "TOTAL", "print", "small"]
+
+
+def test_a_large_picture_seen_in_pieces_fits_together_and_skips_empty_ones():
+    image = np.random.default_rng(0).integers(0, 255, (PIECE[0] + 96, PIECE[1] + 64, 3), np.uint8)
+    seen = []
+
+    def session(x):
+        seen.append(x.shape)
+        return x[:, :1]
+
+    whole = image[:, :, 0].astype(np.float32)
+    assert np.array_equal(heat(session, lambda x: x, image)[0, 0], whole)
+    assert len(seen) == 4 and max(h * w for *_, h, w in seen) <= (PIECE[0] + 2 * MARGIN) * (PIECE[1] + 2 * MARGIN)
+    image[:PIECE[0] + MARGIN, :PIECE[1] + MARGIN] = 255
+    seen.clear()
+    heat(session, lambda x: x, image)
+    assert len(seen) == 0                                                          # every piece here is as good as white
+
+
+@pytest.mark.parametrize("size,doubled", [(20, True), (60, False)])
+def test_a_large_picture_is_doubled_only_for_small_letters(size, doubled):
+    img = Image.new("RGB", (2400, 1600), "white")
+    draw = ImageDraw.Draw(img)
+    for y in (100, 1400):
+        draw.text((1500, y), "Total amount due", fill="black", font=ImageFont.load_default(size=size))
+    reader, seen = TextReader(tesseract=False), []
+    find = reader.find_lines
+    reader.find_lines = lambda image, scale=1: seen.append(image.shape[1]) or find(image, scale)
+    assert [w.text for w in sorted(reader.read(img), key=lambda w: (w.box[1] > 800, w.box[0]))] == ["Total", "amount", "due"] * 2
+    assert (4800 in seen) is doubled
+
+
+def test_an_amount_cut_at_its_comma_is_taken_whole_from_the_other_size():
+    whole = Word("35,000", (0, 0, 60, 20), 0.99)
+    for lead in ([("35", 0, 20), ("5,000", 14, 60)], [("35", 0, 20), ("5,000", 18, 60)], [(",000", 22, 60)], [("35", 0, 20), ("000", 26, 60)]):
+        words = [Word(t, (a, 0, b, 20), 1.0) for t, a, b in lead]
+        assert merge(words, [whole], Rules()) == [whole]
+        assert merge(words, [replace(whole, confidence=0.8)], Rules()) == words                  # not when the other is unsure
+    other = Word("36,000", whole.box, 1.0)
+    assert merge([other], [whole], Rules()) == [other]
+
+
+def test_a_whole_amount_is_not_glued_to_the_number_beside_it():
+    two = [Word("8", (0, 0, 10, 20), 1.0), Word("15,884.60", (18, 0, 100, 20), 1.0)]
+    assert merge(two, [Word("815,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two
+    assert merge(two[::-1], [Word("815,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two[::-1]
+    assert merge(two, [Word("315,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two
+    cents = [two[0], Word("884.60", (18, 0, 100, 20), 1.0)]
+    assert merge(cents, [Word("8,884.60", (0, 0, 100, 20), 0.99)], Rules()) == cents
+    for lead, meant in ((("1,250", "000"), "1,250,000"), (("1", ",234.50"), "1,234.50"), (("$1", "234.50"), "$1,234.50")):
+        words = [Word(lead[0], (0, 0, 40, 20), 1.0), Word(lead[1], (44, 0, 90, 20), 1.0)]
+        whole = Word(meant, (0, 0, 90, 20), 0.99)
+        assert merge(words, [whole], Rules()) == [whole]
+        words[1] = replace(words[1], box=(56, 0, 90, 20))                                 # further apart than a comma
+        assert merge(words, [whole], Rules()) == words
+    one = [Word("5,000", (12, 0, 60, 20), 1.0)]
+    assert merge(one, [Word("15,000", (0, 0, 60, 20), 0.98)], Rules()) == one
+
+
+def test_a_line_that_reads_both_ways_up_goes_by_the_others_or_is_left_out():
+    def sure(line):
+        return sum(len(w[0]) for w in line)
+
+    clear, turnable, same = ([("ASPHERICAL",)], []), ([("009",)], [("600",)]), ([("808",)], [("808",)])
+    here, beside, far = (0, 0, 20, 100), (30, 0, 50, 100), (900, 0, 920, 100)
+    assert right_way([clear, turnable], [here, beside], sure) == [0, 0]
+    assert right_way([clear[::-1], turnable], [here, beside], sure) == [1, 1]
+    assert right_way([clear, turnable], [here, far], sure) == [0, None]
+    assert right_way([clear, clear[::-1], turnable], [here, here, beside], sure) == [0, 1, None]
+    assert right_way([turnable, same], [here, beside], sure) == [None, 0]
+    unsure = [("600", 0.8)], [("009", 1.0)]                                         # 600 may just be harder to read here
+    assert right_way([unsure], [here], lambda line: 3 * (line[0][1] > 0.9)) == [None]
+    assert right_way([([("20116", 0.8)], [("2016", 1.0)])], [here], lambda line: 4 * (line[0][1] > 0.9)) == [1]
+
+
+def test_a_turned_number_is_never_read_in_part_or_upside_down():
+    img = Image.new("RGB", (700, 400), "white")
+    font = ImageFont.load_default(size=24)
+    for text, x, way in (("600", 60, 90), ("8,000", 120, 90), ("Growth rate", 600, 270)):
+        side = Image.new("RGB", (int(font.getlength(text)) + 12, 36), "white")
+        ImageDraw.Draw(side).text((6, 2), text, fill="black", font=font)
+        img.paste(side.rotate(way, expand=True), (x, 100))
+    words = [w.text for w in TextReader(tesseract=False).read(img)]
+    assert set(words) <= {"600", "8,000", "Growth", "rate"} and {"8,000", "Growth", "rate"} <= set(words)
+
+
+def test_a_long_thin_line_is_read_whole():
+    text = "Order 80461 of 12 March: 3 boxes at 15.90, paid by card 2291 on delivery"
+    font = ImageFont.load_default(size=22)
+    img = Image.new("RGB", (int(font.getlength(text)) + 20, 30), "white")
+    ImageDraw.Draw(img).text((10, 1), text, fill="black", font=font)
+    assert img.width > 24 * img.height
+    assert [w.text for w in sorted(TextReader(tesseract=False).read(img), key=lambda w: w.box[0])] == text.split()
+
+
+def test_a_very_wide_strip_gets_a_margin_before_it_is_read_in_pieces(monkeypatch):
+    seen = []
+
+    def pieces(finder, image):
+        seen.append(image.shape)
+        return [[[0, 700], [900, 700], [900, 800], [0, 800]]]
+
+    monkeypatch.setattr("textreader.reader.find", pieces)
+    quad, = TextReader(tesseract=False).find_lines(np.zeros((200, 10000, 3), np.uint8), 2)
+    assert seen == [(2500, 10000, 3)] and quad[:, 1].tolist() == [-450, -450, -350, -350]
+
+
+@pytest.mark.parametrize("size", [(3, 3), (20, 3000), (3000, 20), (900, 60)])
+def test_thin_and_tiny_pictures(size):
+    assert TextReader(tesseract=False).read(Image.new("RGB", size, "white")) == []
+
+
+def test_a_sign_only_the_donor_knows_makes_the_letters_beside_it_unsure():
+    reader = TextReader(threads=1).third
+    known, probs = len(reader.columns), np.zeros((1, 6, reader.columns.max() + 2), np.float32)
+    strange = next(k for k in range(1, probs.shape[2]) if k not in set(reader.columns))
+    one, two, three = (reader.columns[reader.charset.index(c) + 1] for c in "123")
+    for t, k in enumerate((one, strange, two, reader.columns[reader.charset.index(" ") + 1], three, 0)):
+        probs[0, t, k] = 1
+    reader.session = type("Session", (), {"run": lambda *_: [probs]})()
+    (chars, grid), = reader([np.zeros((48, 48, 3), np.uint8)])
+    assert [(c[0], c[1]) for c in chars] == [("1", 0), ("2", 0), (" ", 1), ("3", 1)] and grid.shape[1] == known
+
+
+def test_a_lone_digit_that_the_first_recogniser_leaves_out_is_taken_from_the_larger_one():
+    image, quad = np.zeros((40, 40, 3), np.uint8), np.float32([[0, 0], [20, 0], [20, 32], [0, 32]])
+    reader = TextReader(scales=(1,), threads=1)
+    empty = np.zeros((10, len(reader.recognize.charset) + 1), np.float32)
+    said = {}
+    reader.recognize, charset = lambda crops: [([], empty)] * len(crops), reader.recognize.charset
+    reader.recognize.charset = charset
+    reader.second = lambda crops: [([(c, 0.99, 0.2, 0.6, empty[0], 2, 5) for c in said["text"]], empty)] * len(crops)
+    for text, words in (("0", ["0"]), ("±", []), ("10", [])):
+        said["text"] = text
+        assert [w.text for w in reader.read_once(image, 1, [quad])] == words
+
+
+@pytest.mark.parametrize("way,options", [(90, {}), (270, {}), (90, {"keen": None})])
+def test_a_line_that_runs_up_or_down_is_read(way, options):
+    img = Image.new("RGB", (900, 700), "white")
+    side = Image.new("RGB", (420, 60), "white")
+    ImageDraw.Draw(side).text((10, 5), "ASPHERICAL", fill="black", font=ImageFont.load_default(size=44))
+    img.paste(side.rotate(way, expand=True), (100, 100))
+    ImageDraw.Draw(img).text((400, 300), "Total 1", fill="black", font=ImageFont.load_default(size=40))
+    words = {w.text: w.box for w in TextReader(tesseract=False, **options).read(img)}
+    assert sorted(words) == ["1", "ASPHERICAL", "Total"]
+    x0, y0, x1, y1 = words["ASPHERICAL"]
+    assert 95 < x0 < x1 < 165 and 95 < y0 < y1 < 525 and y1 - y0 > 200
+
+
+def test_the_third_recogniser_gives_chances_in_our_order_of_characters():
+    reader = TextReader(scales=(1,), threads=1)
+    assert reader.third.charset == reader.recognize.charset
+    img = Image.new("RGB", (330, 60), "white")
+    ImageDraw.Draw(img).text((10, 5), "Total 31.50", fill="black", font=ImageFont.load_default(size=44))
+    (chars, grid), = reader.third([np.asarray(img)])
+    assert [w[0] for w in split_words(chars)] == ["Total", "31.50"]
+    assert grid.shape[1] == len(reader.recognize.charset) + 1
+    assert grid[:, reader.recognize.charset.index("⛹") + 1].max() == 0                   # one that it doesn't know
+
+
+def test_a_line_that_only_the_third_reading_finds_is_filled_in():
+    img = Image.new("RGB", (500, 300), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((40, 40), "Total 31.50", fill="black", font=ImageFont.load_default(size=30))
+    draw.text((40, 200), "Thank you", fill="black", font=ImageFont.load_default(size=30))
+    reader = TextReader()
+    find = reader.find_lines
+    reader.find_lines = lambda image, scale=1: [q for q in find(image, scale) if scale == "keen" or q[:, 1].max() < image.shape[0] / 2]
+    assert [w.text for w in reader.read(img)] == ["Total", "31.50", "Thank", "you"]
+    assert TextReader(keen=None).third is None
+
+
+def spread(text, step=40, high=30, y=0):
+    """Its letters as words, `step` apart. A space takes most of a step."""
+    out, x = [], 0
+    for c in text:
+        if c != " ":
+            out.append(Word(c, (x, y, x + 5, y + high), 0.9))
+        x += step if c != " " else 0.8 * step
+    return out
+
+
+def test_letters_set_far_apart_are_joined_to_listed_words_only():
+    lists = Speller(Recognizer().charset).lists
+    assert [w.text for w in gather(spread("NEW ARR|VALS"), lists)] == ["NEW", "ARRIVALS"]
+    assert [w.text for w in gather(spread("SP⭕RT"), lists)] == ["SPORT"]
+    whole = gather(spread("MENU"), lists)[0]
+    assert whole.box == (0, 0, 125, 30) and whole.confidence == 0.9
+    for text, step in (("MTWTFSS", 40), ("ABCDEF", 40), ("MENU", 90), ("ABC", 40), ("menu", 40),      # a calendar, a keyboard, a table
+                       ("JFMAMJJASOND", 40), ("PWDL", 40), ("010200301RHE", 40), ("NO12345OK", 40), ("BACCAC", 40)):
+        words = spread(text, step)
+        assert gather(words, lists) == words
+    sizes = [Word(t, (40 * k, 0, 40 * k + 20, 30), 0.9) for k, t in enumerate(["XS", "S", "M", "L", "XL"])]
+    assert gather(sizes, lists) == sizes
+    assert gather(spread("MENU"), lambda text: None) == spread("MENU")                               # without a word list
+
+
+def test_unsure_accents_go_from_a_page_without_sure_ones():
+    lists = Speller(Recognizer().charset).lists
+    page = [Word("JALAN", (0, 0, 9, 9), 1.0)] * 20
+    unsure = [Word("TEBRÁU", (0, 0, 9, 9), 0.6), Word("Ťax", (0, 0, 9, 9), 0.95), Word("café", (0, 0, 9, 9), 0.95), Word("Paraná", (0, 0, 9, 9), 0.9)]
+    assert [w.text for w in plainer(page + unsure, lists)[20:]] == ["TEBRAU", "Tax", "café", "Paraná"]
+    assert plainer([*page, Word("Kraków", (0, 0, 9, 9), 1.0), *unsure], lists)[21:] == unsure

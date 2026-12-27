@@ -25,38 +25,70 @@ for word in reader.read(Image.open("page.png")):
 ```
 
 A picture is read at its own size and at double size, and the two are joined.
-`TextReader(scales=(1,))` reads once and takes about a third of the time.
+A picture above 3 megapixels is only doubled if it holds letters small enough
+to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory in all.
+`TextReader(scales=(1,))` leaves the double size out and takes about half the time.
 `TextReader(tesseract=True)`, or `--tesseract`, also asks
 [Tesseract](https://github.com/tesseract-ocr/tesseract) if it is installed.
 
 ## How well it reads
 
-Scored once, on 40 made-up pages whose fonts, words, icons, photos and emoji
-drawings were kept out of training and out of every choice made along the way.
-It was scored with version 0.2, before the word list and the larger recogniser
-(both below) were added, so it is without them.
-"Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor
-JPEG. A word counts only if every character is right.
+Scored once, on pages nobody had looked at, with every model and setting already fixed.
+The last rule for spaces in addresses and the present emoji reader (both below) came later
+and aren't in these numbers. The new emoji reader names more emojis, and also sees more that aren't there.
+Version 0.2 had no word list and no larger recogniser.
+"Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
+word counts only if every character is right.
 
-| Picture | Reader | Words right | Words on photos | Emojis | Wrong or extra words | Icons misread as words | Seconds a page |
+| Pages | Reader | Words, clean | Words, blurred | On photos, clean | On photos, blurred | Emojis, clean | Emojis, blurred |
 |---|---|---|---|---|---|---|---|
-| clean | **this reader** | 99.9% | 99.9% | 65.6% | 187 | 10 of 1484 | 17 |
-| clean | this reader, one size | 99.8% | 99.3% | 67.5% | 172 | 10 of 1484 | 5 |
-| clean | its first version | 99.9% | 99.8% | 35.7% | 238 | 16 of 1484 | 15 |
-| clean | PP-OCRv6 small | 96.1% | 98.6% | 0% | 488 | 222 of 1484 | 6 |
-| clean | PP-OCRv6 at two sizes + Tesseract | 97.2% | 98.6% | 0% | 381 | 110 of 1484 | 21 |
-| clean | Tesseract | 94.4% | 60.4% | 0% | 2012 | 512 of 1484 | 2 |
-| blurred | **this reader** | 97.7% | 94.1% | 50.9% | 335 | 8 of 1484 | 15 |
-| blurred | this reader, one size | 97.4% | 93.2% | 49.2% | 355 | 10 of 1484 | 5 |
-| blurred | its first version | 97.0% | 92.7% | 25.3% | 359 | 6 of 1484 | 15 |
-| blurred | PP-OCRv6 small | 92.0% | 92.4% | 0% | 592 | 184 of 1484 | 6 |
-| blurred | PP-OCRv6 at two sizes + Tesseract | 91.8% | 91.1% | 0% | 500 | 116 of 1484 | 19 |
-| blurred | Tesseract | 79.3% | 29.8% | 0% | 2520 | 422 of 1484 | 2 |
+| Made-up pages | **this reader** | 100% | 99.3% | 100% | 98.5% | 83.4% | 71.8% |
+| Made-up pages | its version 0.2 | 99.9% | 97.4% | 99.9% | 92.8% | 64.9% | 49.0% |
+| Made-up pages | PP-OCRv6 small | 96.6% | 92.1% | 99.8% | 90.9% | 0% | 0% |
+| Made-up pages | Tesseract | 95.9% | 77.9% | 44.1% | 19.4% | 0% | 0% |
+| Real web pages | **this reader** | 99.4% | 98.7% | 97.3% | 74.1% | – | – |
+| Real web pages | its version 0.2 | 97.8% | 97.1% | 96.5% | 63.3% | – | – |
+| Real web pages | PP-OCRv6 small | 97.9% | 97.3% | 97.3% | 69.1% | – | – |
+| Real web pages | Tesseract | 96.5% | 81.1% | 83.8% | 38.6% | – | – |
+| Names, brands, invented words | **this reader** | 99.6% | 95.8% | 99.8% | 94.4% | 82.1% | 70.1% |
+| Names, brands, invented words | its version 0.2 | 99.1% | 91.1% | 99.4% | 86.9% | 63.2% | 48.3% |
+| Names, brands, invented words | PP-OCRv6 small | 96.1% | 87.0% | 97.0% | 80.4% | 0% | 0% |
+| Names, brands, invented words | Tesseract | 93.0% | 65.7% | 54.2% | 26.2% | 0% | 0% |
+| Codes, addresses, foreign names | **this reader** | 98.2% | 93.7% | – | – | – | – |
+| Codes, addresses, foreign names | its version 0.2 | 88.7% | 79.8% | – | – | – | – |
+| Codes, addresses, foreign names | PP-OCRv6 small | 88.8% | 85.6% | – | – | – | – |
+| Codes, addresses, foreign names | Tesseract | 71.0% | 56.7% | – | – | – | – |
 
-There are 6,030 plain words, 1,176 on photos and 585 with an emoji. Times are on
-one processor core. Every number is in `benchmark/results/test.json`.
+- **Made-up pages** (40) have fonts, words, icons, photos and emoji drawings that were kept
+  out of training: 5,768 plain words, 1,106 on photos and 482 with an emoji.
+- **Real web pages** are 24 pictures from Wikipedia, Wikivoyage, US government sites and
+  website templates, with 3,835 plain words and 259 on photos or maps.
+- **Names, brands, invented words** (20 pages) hold only words that a word list doesn't know:
+  3,005 plain ones, 496 on photos and 201 with an emoji.
+- **Codes, addresses, foreign names** (16 pages, 2,759 words) are new pages, but drawn by the
+  same rules as the practice pages this version was tuned on, so expect less elsewhere.
 
-What the table does not show:
+False words matter too. On clean real pages this reader has slightly more of them than PP-OCRv6:
+
+| Pages | Reader | Wrong or extra words, clean | Blurred | Icons misread as words, clean | Blurred | Seconds a page |
+|---|---|---|---|---|---|---|
+| Made-up pages | **this reader** | 178 | 246 | 30 of 1708 | 28 of 1708 | 22 |
+| Made-up pages | its version 0.2 | 180 | 357 | 24 of 1708 | 20 of 1708 | – |
+| Made-up pages | PP-OCRv6 small | 458 | 642 | 256 of 1708 | 218 of 1708 | 5 |
+| Made-up pages | Tesseract | 2151 | 2640 | 584 of 1708 | 470 of 1708 | 1 |
+| Real web pages | **this reader** | 831 | 798 | – | – | 19 |
+| Real web pages | its version 0.2 | 947 | 792 | – | – | – |
+| Real web pages | PP-OCRv6 small | 807 | 864 | – | – | 5 |
+| Real web pages | Tesseract | 1559 | 1715 | – | – | 1 |
+| Names, brands, invented words | **this reader** | 111 | 223 | 14 of 1094 | 12 of 1094 | 25 |
+| Names, brands, invented words | its version 0.2 | 123 | 321 | 6 of 1094 | 4 of 1094 | – |
+| Names, brands, invented words | PP-OCRv6 small | 335 | 529 | 196 of 1094 | 112 of 1094 | 6 |
+| Names, brands, invented words | Tesseract | 1162 | 1845 | 366 of 1094 | 318 of 1094 | 2 |
+
+The tables are from before the third reading (below) was added. Times are on one processor core with four pages read at once. Every number is in
+`benchmark/results/test.json`.
+
+What the tables do not show:
 
 - **On ordinary clean text there is little to win.** Most of the clean words
   PP-OCRv6 misses share a line with an emoji, and some are short numbers it
@@ -77,32 +109,33 @@ What the table does not show:
   It is weaker on Toss Face and OpenMoji, and reads hardly any emoji drawn as a black
   outline. [Its own page](emojireader/README.md#how-well-it-reads) has every style, what these
   numbers leave out and what it still gets wrong.
-- **The pages are made up,** and real ones are harder. On 18 practice pictures
-  of real web pages (4,039 words) this version reads 99.8% when clean, against
-  PP-OCRv6's 98.9%, and 99.3% against 97.8% when blurred. These pictures were
-  looked at while improving the reader, so expect a little less on pages of
-  your own. It also reports more wrong or extra words there (344 against 294
-  when clean), though more than half of those that only it reports are arrows
-  and dots between links, which are there but not in the answers, or round
-  buttons read as an emoji. `python -m benchmark.real` draws such pages.
-- **Codes, addresses and foreign names are harder than ordinary words.** On nine
-  practice pages of only those (2,303 words) it reads 97.0% when clean and 87.7%
-  when blurred. The version before had 94.2% and 81.2%. Foreign names with
-  accents are the worst: when blurred, one in three is wrong. Those pages were drawn from
-  the same made-up kinds of words as the training lines and used to choose the settings, so
-  expect less elsewhere. `training.lines --codes` draws lines of such words.
-- **It is slow:** about 25 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
+- **What is still missed on real pages.** Of the 22 plain words missed when clean, more than
+  half are only cut in another place than the answer has them, such as "ago[2]" or "[edit]".
+  True misreadings are "Tĥermal", "weeke" for "weekend", a lost comma, a missed heading and a missed "1". When blurred,
+  63 of the 67 words missed on pictures are the tiny labels of one weather map.
+- **Extra words on real pages** are partly links' arrows and dots, icons, and letters inside
+  pictures, which are there but not in the answers. `python -m benchmark.real` draws such pages.
+- **Codes, addresses and foreign names are harder than ordinary words.** About half of the 50
+  missed when clean have a false space in them ("http: //arxiv.org"). The others are look-alikes
+  (l, I and 1, or rn read as m), a lost colon ("https//nrk.ly") and lost accents. When blurred, words with
+  accents are the worst: 92 of 508 are missed, which is half of all misses there. In made-up words
+  such as "iIsms", I and l can't be told apart in many fonts. `python -m benchmark.codes` draws such pages.
+- **It is slow:** 20 to 40 seconds on one processor core for such a page, against
+  5 for PP-OCRv6. The third reading and the closer look at large, turned and missed
+  lines take about a third of that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
 ## How it works
 
-Five networks and a word list, all run on the processor:
+Eight networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
-   notice emojis does it at the picture's own size and fills in.
+   notice emojis does it at the picture's own size and fills in. Large letters
+   are also looked for at the picture's own, half and quarter size, and a line
+   that runs up or down is turned before it is read. Large pictures go through
+   in pieces ([finder.py](textreader/finder.py)).
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
@@ -113,12 +146,17 @@ Five networks and a word list, all run on the processor:
    differ, the larger recogniser also reads the lines it hasn't seen yet. Each
    reading is then tried on every strip the word was read from, and the one that
    fits them all best wins ([evidence.py](textreader/evidence.py)).
-4. **The emoji reader** looks for emojis on the whole page, in colour, and says which
+4. **The third reading** is by two donors as they come: PP-OCRv6's medium line
+   finder and its small recogniser, at the picture's own size. They know logos,
+   labels and poor print better, which our training on drawn lines partly
+   drove out. This reading fills gaps and has a say where the others differ, but
+   not about emojis. `TextReader(keen=None)` does without it.
+5. **The emoji reader** looks for emojis on the whole page, in colour, and says which
    they are. What it finds takes its place among the words. It also has a second look at
    emojis that only the recogniser saw, to name them or leave an icon unread. It is an
    engine of its own, with its own folder, two networks, tests and training:
    [emojireader/](emojireader/README.md).
-5. **The word list** settles letters the recogniser is unsure of: a doubtful
+6. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
@@ -131,6 +169,12 @@ Some look-alikes are settled by their neighbours:
 - A lone "|" before a small letter, and the l of "Al tools", become I only if the
   recogniser gave I some chance. In many fonts the two look the same, so the
   first name Al now and then turns into "AI".
+- Letters set far apart, as in "M E N U", are joined if the gaps are even and they
+  make a word of the word list. Numbers never are.
+- A turned number that reads both ways up, as 600 and 009, goes by the page's other
+  turned lines. Without any it is left out.
+- On a page without any sure accents, an unsure one goes: poor print makes
+  "TEBRÁU" of "TEBRAU".
 - An a becomes "@" in what looks like an address ("teamasite.org"), if "@" had
   some chance.
 - A minus between two years becomes a dash, "#" before an amount of money "$",
@@ -146,10 +190,10 @@ Some look-alikes are settled by their neighbours:
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
-- A number that stands clearly apart from the word before it is parted from it.
+- A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
 - A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
-  letters of that line. In "Dec 26 2026" a real space can be just as narrow, so a
+  letters of that line. In "http: //" and in "www.mit. edu" the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
   row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
 - "Ialready" becomes "I already" when the I stands apart and the rest is a listed word.
   Names like Ireland and Iran are on a short list of exceptions; one that isn't there could
@@ -225,12 +269,12 @@ python -m training.finder train --minutes 60 && python -m training.finder export
 The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).
 
 Then compare. Make choices on the `dev` pages only, and draw new `test` pages
-with `--first` for one final score, because pages 0 to 59 have been used:
+with `--first` for one final score, because pages 0 to 99 have been used:
 
 ```
 python -m benchmark.pages --group dev
 python -m benchmark.run work/bench/dev.pkl --readers ours tesseract ppocr merged
-python -m benchmark.pages --group test --first 60 --count 40
+python -m benchmark.pages --group test --first 100 --count 40
 ```
 
 `--words unlisted` draws pages of names, invented words, "we'll", "sign-up",
