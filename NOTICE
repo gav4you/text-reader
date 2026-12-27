@@ -26,7 +26,7 @@ licensed under the Creative Commons Attribution 4.0 licence:
 CORD (https://github.com/clovaai/cord), its training part, by Seunghyun Park and others,
 and TextOCR (https://textvqa.org/textocr), its training part, by Amanpreet Singh
 and others, on photos of Open Images (CC BY 2.0).
-The line finder that leads learned from the same photos of TextOCR.
+The line finder for blurred lines learned from the same photos of TextOCR.
 
 It also includes a model derived from PP-OCRv6_small_det
 (https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det),
