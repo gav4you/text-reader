@@ -44,7 +44,7 @@ TALL = 20                 # the least height of a line in a shrunken picture. Sm
 SPREAD = 1.7                # letters further from each other than this, in line heights, are no word but a table or a keyboard
 CERTAIN = 0.98              # an accent this sure is really there
 LOANED = set("éèêïñçüö")     # but these are common in English text too: "café"
-TURNABLE = frozenset("01689.,:-–")      # a number of these reads as another one upside down
+OVER = str.maketrans("69", "96")      # a number of 0, 1, 6, 8 and 9 turned over is another one, but the comma of "8,000" ends up high
 NEARLY = 0.6                # and if the worse way has this share of the better one's sure letters, it might be the right one
 UPRIGHT = 1.5               # a line this many times taller than wide is also read as one that runs up or down
 DIGITS = set("0123456789")
@@ -375,8 +375,8 @@ def right_way(pairs, boxes, sure):
         return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) <= 3 * max(a[2] - a[0], a[3] - a[1])
 
     marks = [(sure(a), sure(b)) for a, b in pairs]
-    clear = [None if min(m) >= NEARLY * max(m) or all(TURNABLE.issuperset(text(line)) for line in pair) else int(m[1] > m[0])
-             for m, pair in zip(marks, pairs)]
+    clear = [None if min(m) >= NEARLY * max(m) or text(a).translate(OVER) == text(b)[::-1] else int(m[1] > m[0])
+             for m, (a, b) in zip(marks, pairs)]
     out = []
     for way, (a, b), box in zip(clear, pairs, boxes):
         votes = {w for w, other in zip(clear, boxes) if w is not None and near(box, other)}

@@ -645,7 +645,9 @@ def test_a_line_that_reads_both_ways_up_goes_by_the_others_or_is_left_out():
     assert right_way([clear, turnable], [here, far], sure) == [0, None]
     assert right_way([clear, clear[::-1], turnable], [here, here, beside], sure) == [0, 1, None]
     assert right_way([turnable, same], [here, beside], sure) == [None, 0]
-    assert right_way([([("009",)], [])], [here], sure) == [None]                    # 600 may just be less sure
+    unsure = [("600", 0.8)], [("009", 1.0)]                                         # 600 may just be harder to read here
+    assert right_way([unsure], [here], lambda line: 3 * (line[0][1] > 0.9)) == [None]
+    assert right_way([([("20116", 0.8)], [("2016", 1.0)])], [here], lambda line: 4 * (line[0][1] > 0.9)) == [1]
 
 
 def test_a_turned_number_is_never_read_in_part_or_upside_down():
