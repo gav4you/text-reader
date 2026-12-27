@@ -545,6 +545,20 @@ def test_letters_and_digits_as_far_apart_as_cells_are_parted(read, gap, meant):
     assert "".join(c[0] for c in respace(chars, crop, lambda text: text == "FOUNDATION")) == meant
 
 
+def test_a_faint_number_beside_a_black_dot_stays_whole():
+    wide = 400
+    crop = np.full((48, wide, 3), 250, np.uint8)
+    crop[16:32, 4:20] = 0
+    crop[10:38, 50:130] = 235                                                   # what a blur leaves between letters
+    chars = [("•", 1.0, 4 / wide, 20 / wide), (" ", 1.0, 20 / wide, 50 / wide)]
+    for k, c in enumerate("1831"):
+        crop[10:38:4, 52 + 20 * k:56 + 20 * k] = 200
+        chars.append((c, 1.0, (50 + 20 * k) / wide, (66 + 20 * k) / wide))
+    chars += [(c, 1.0, (140 + 20 * k) / wide, (156 + 20 * k) / wide) for k, c in enumerate("ab")]
+    crop[10:38, 140:176] = 0
+    assert "".join(c[0] for c in respace(chars, crop, lambda text: False)).startswith("• 1831")
+
+
 def test_the_clear_finder_leads_unless_it_leaves_out_ink():
     def quad(x0, x1):
         return np.float32([[x0, 10], [x1, 10], [x1, 30], [x0, 30]])
