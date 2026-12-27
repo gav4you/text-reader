@@ -71,17 +71,17 @@ poor JPEG. Measured through the text reader, 27 December 2026.
 
 | Style | Named, clean | Named, blurred | Exact, clean | Exact, blurred | Learned from it? |
 |---|---|---|---|---|---|
-| Fluent, 3D (Microsoft) | 99.1% | 94.9% | 94.2% | 91.6% | Yes |
-| Fluent, flat (Microsoft) | 98.8% | 93.8% | 93.5% | 90.5% | Yes |
-| Noto (Google, Android) | 99.0% | 96.6% | 93.9% | 90.8% | Yes |
-| Samsung | 94.4% | 79.8% | 92.0% | 76.5% | No |
-| Twemoji (X, Discord) | 91.9% | 82.1% | 80.3% | 70.6% | No |
-| Apple | 90.3% | 74.3% | 88.4% | 71.3% | No |
-| WhatsApp | 90.0% | 72.8% | 87.7% | 70.1% | No |
-| Facebook | 89.2% | 74.7% | 86.9% | 72.2% | No |
-| Messenger (726 emojis) | 87.5% | 74.0% | 85.1% | 70.3% | No |
-| Toss Face | 81.2% | 68.7% | 77.4% | 64.8% | No |
-| OpenMoji | 70.8% | 54.9% | 65.8% | 50.6% | No |
+| Fluent, 3D (Microsoft) | 99.2% | 95.0% | 94.3% | 91.7% | Yes |
+| Fluent, flat (Microsoft) | 99.1% | 93.9% | 93.6% | 90.6% | Yes |
+| Noto (Google, Android) | 99.2% | 96.6% | 94.1% | 90.8% | Yes |
+| Samsung | 94.5% | 79.8% | 92.1% | 76.5% | No |
+| Twemoji (X, Discord) | 92.3% | 82.2% | 80.7% | 70.7% | No |
+| Apple | 90.6% | 74.3% | 88.8% | 71.3% | No |
+| WhatsApp | 90.2% | 72.9% | 87.9% | 70.2% | No |
+| Facebook | 89.2% | 74.7% | 86.9% | 72.3% | No |
+| Messenger (726 emojis) | 87.6% | 74.0% | 85.2% | 70.3% | No |
+| Toss Face | 81.3% | 68.9% | 77.5% | 64.8% | No |
+| OpenMoji | 70.9% | 55.0% | 65.8% | 50.7% | No |
 | Noto Emoji, black outlines (Google) | 25.0% | 28.1% | 22.9% | 25.3% | No |
 
 Before, with one network for naming, it got about 2 to 6 points less in the styles
@@ -89,16 +89,19 @@ it never learned from, such as 87.6% and 71.8% for Apple's.
 
 What to know about these numbers:
 
-- **A number, $ or % stays,** however unsurely it was read and even where an
-  emoji such as 💯 looks likely, and a clearly read word stays unless the emoji
-  is at least 95% sure.
+- **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
+  likely, and a clearly read word stays unless the emoji is at least 95% sure.
+  On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
+  then a scrap of an emoji is read as a number: about 50 on these pages when clean, among
+  15,000 emojis.
 - **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
   typed ones unless they were found with a sure name. Elsewhere about one in five
   is still read wrongly.
 - **An empty round or square button** that only the line's reading takes for an
   emoji is left out, which also loses a few real ⚪, ⭕ and 🔲.
 - **These pages were looked at along the way.** The limits for finding and
-  reporting were tried on Apple's, and the space between emojis was set on nine
+  reporting were tried on Apple's and Twemoji's, the networks were chosen on those,
+  Samsung's and Toss Face, and the space between emojis was set on nine
   of these styles. Expect a little less on a style of your own.
 - **Styles it learned from are easy for it.** The other rows say how it does on
   a drawing it was never shown. The namer's donors learned from pictures found on
@@ -112,8 +115,9 @@ What to know about these numbers:
 - **Emojis drawn as black outlines** look like icons, and it learned to leave
   icons alone.
 - **It still sees some that aren't there:** 16 on 80 photos and scans without
-  emojis, and now and then one on a web page, for a thumbnail or a tick. No word
-  was lost to that there.
+  emojis, and one or two on a real web page, for a thumbnail or a tick. No word was
+  lost to that there. On 30 blurred practice pages 245 words are wrong or extra, many of
+  them wrong emojis.
 - Not tested: the emojis of Windows 10, which come only with Windows, and
   JoyPixels, whose licence covers personal use only.
 

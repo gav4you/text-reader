@@ -8,8 +8,10 @@ STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰🟰")          # drawn
 TYPED = {"❓": "?", "❔": "?", "❗": "!", "❕": "!"}     # what the line's reading takes for an emoji beside one, as in "🎉?"
 BUTTONS = frozenset("⚪⭕🔲\ufe0f")                    # what the line's reading makes of empty buttons to choose from
 DRAWN = 0.9          # so they must be named this surely
-CLEAR = 0.8          # a word with letters read at least this surely is not taken for an emoji; one with a digit never is
-SURER = 0.95         # unless the emoji is at least this sure, as with 🔙, which reads BACK
+CLEAR = 0.8          # a word with letters read at least this surely is not taken for an emoji, nor is one with a digit. The scraps
+                     # of emojis that read as a number are less sure than this
+SURER = 0.95         # unless it has no digit and the emoji is at least this sure, as with 🔙, which reads BACK
+SHAPES = frozenset("🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜◼◻◾◽▪▫🔶🔷🔸🔹🔺🔻⭕🔘")      # a number may be written on one, so it stays, however unsure
 APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
                      # Twemoji and 0.27 OpenMoji, and this errs least over nine of them
 
@@ -76,7 +78,7 @@ def _within(words, found, is_emoji):
 
 def place(words, found, word, is_emoji):
     """The words with the `found` emojis in the place of what was read there. An emoji only the line's reading has is kept
-    unless it looks like an empty button, and so are signs, numbers and amounts, and words that were read clearly: then it is the emoji
+    unless it looks like an empty button, and so are signs, words and numbers that were read clearly, and any number on a plain shape: then it is the emoji
     that goes. One that the finder hardly noticed also gives way to a word read less clearly."""
     def read(w):
         return not any(map(is_emoji, w.text)) and (w.confidence >= CLEAR or _amount(w.text) or any(map(str.isalnum, w.text)))
@@ -99,7 +101,7 @@ def place(words, found, word, is_emoji):
         if any(map(is_emoji, w.text)) or not _middle_in(w.box, e.box):
             return False
         if _amount(w.text):
-            return True
+            return w.confidence >= CLEAR or e.text in SHAPES
         if any(c.isalnum() for c in w.text):
             return w.confidence >= CLEAR and e.confidence < SURER
         return len(w.text) == 1 and e.text in STROKES

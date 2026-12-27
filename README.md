@@ -101,11 +101,11 @@ What the tables do not show:
 
   | Drawn by | Clean | Blurred |
   |---|---|---|
-  | Microsoft and Google, which it learned from | 98.8% to 99.1% | 93.8% to 96.6% |
-  | Samsung | 94.4% | 79.8% |
-  | Twemoji (X, Discord) | 91.9% | 82.1% |
-  | Apple | 90.3% | 74.3% |
-  | WhatsApp, Facebook, Messenger | 87.5% to 90.0% | 72.8% to 74.7% |
+  | Microsoft and Google, which it learned from | 99.1% to 99.2% | 93.9% to 96.6% |
+  | Samsung | 94.5% | 79.8% |
+  | Twemoji (X, Discord) | 92.3% | 82.2% |
+  | Apple | 90.6% | 74.3% |
+  | WhatsApp, Facebook, Messenger | 87.6% to 90.2% | 72.9% to 74.7% |
 
   It is weaker on Toss Face and OpenMoji, and reads only a quarter of the emojis drawn as a black
   outline. [Its own page](emojireader/README.md#how-well-it-reads) has every style, what these

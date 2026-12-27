@@ -170,7 +170,8 @@ def test_a_clear_word_is_not_taken_for_an_emoji():
     assert put("100", 1.0, "💯", 0.99) == ["100"]
     assert put("$", 0.94, "💲", 0.74) == ["$"]
     assert put("%", 0.99, "♾", 0.9) == ["%"]
-    assert put("5", 0.4, "🔴", 0.97) == ["5"]
+    assert put("5", 0.4, "🔴", 0.97) == ["5"]                              # written on it
+    assert put("0", 0.68, "🗝", 0.93) == ["🗝"]                             # a scrap of it
     assert put("X", 0.97, "✖", 0.64) == ["X"]
     assert put("BACK", 0.97, "🔙", 0.98) == ["🔙"]
     assert put("O", 0.4, "🔴", 0.6) == ["🔴"]
