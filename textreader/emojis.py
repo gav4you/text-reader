@@ -6,9 +6,10 @@ import numpy as np
 
 STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰🟰")          # drawn like signs: where the line's reading has a sign, it stays
 TYPED = {"❓": "?", "❔": "?", "❗": "!", "❕": "!"}     # what the line's reading takes for an emoji beside one, as in "🎉?"
+BUTTONS = frozenset("⚪⭕🔲\ufe0f")                    # what the line's reading makes of empty buttons to choose from
 DRAWN = 0.9          # so they must be named this surely
-CLEAR = 0.8          # a word with letters or digits read at least this surely is not taken for an emoji
-SURER = 0.95         # unless it has no digit and the emoji is at least this sure, as with 🔙, which reads BACK
+CLEAR = 0.8          # a word with letters read at least this surely is not taken for an emoji; one with a digit never is
+SURER = 0.95         # unless the emoji is at least this sure, as with 🔙, which reads BACK
 APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
                      # Twemoji and 0.27 OpenMoji, and this errs least over nine of them
 
@@ -74,22 +75,40 @@ def _within(words, found, is_emoji):
 
 
 def place(words, found, word, is_emoji):
-    """The words with the `found` emojis in the place of what was read there. An emoji only the line's reading has is kept,
-    and so is a sign, and a word with letters or digits that was read clearly: then it is the emoji that goes. One that the finder hardly
-    noticed also gives way to a word read less clearly."""
+    """The words with the `found` emojis in the place of what was read there. An emoji only the line's reading has is kept
+    unless it looks like an empty button, and so are signs, numbers and amounts, and words that were read clearly: then it is the emoji
+    that goes. One that the finder hardly noticed also gives way to a word read less clearly."""
     def read(w):
-        return not any(map(is_emoji, w.text)) and (w.confidence >= CLEAR or any(c.isalnum() for c in w.text))
-    found = [e for e in found if not (e.faint and any(read(w) and (_middle_in(w.box, e.box) or _middle_in(e.box, w.box)) for w in words))]
-    found = [e for e in found if e.text not in TYPED or e.confidence >= DRAWN and not e.faint]
-    words, found = _within([_typed(w, found) for w in words], found, is_emoji)
+        return not any(map(is_emoji, w.text)) and (w.confidence >= CLEAR or _amount(w.text) or any(map(str.isalnum, w.text)))
+
+    def near(w, e):
+        return _middle_in(w.box, e.box) or _middle_in(e.box, w.box)
+
+    def mark(e):
+        """Whether a found ❔ is one: nothing else was read there, or the line's reading has such an emoji there too."""
+        there = [w for w in words if near(w, e)]
+        if not there and not e.faint:
+            return True
+        return e.confidence >= DRAWN and (not e.faint or all(any(c in TYPED for c in w.text) for w in there))
+    words = [w for w in words if not (w.text and BUTTONS.issuperset(w.text) and w.confidence < CLEAR and not any(near(w, e) for e in found))]
+    found = [e for e in found if not (e.faint and any(read(w) and near(w, e) for w in words))]
+    found = [e for e in found if e.text not in TYPED or mark(e)]
+    words, found = _within([_typed(w, found) if any(is_emoji(c) and c not in TYPED for c in w.text) else w for w in words], found, is_emoji)
 
     def stays(w, e):
         if any(map(is_emoji, w.text)) or not _middle_in(w.box, e.box):
             return False
-        if _amount(w.text) or any(c.isalnum() for c in w.text):
-            return w.confidence >= CLEAR and (_amount(w.text) or e.confidence < SURER)
+        if _amount(w.text):
+            return True
+        if any(c.isalnum() for c in w.text):
+            return w.confidence >= CLEAR and e.confidence < SURER
         return len(w.text) == 1 and e.text in STROKES
-    found = [e for e in found if not any(stays(w, e) for w in words)]
+
+    def part(w, e):
+        """Whether it is likely a sign in a word that was read clearly, as in "3+4=7"."""
+        return (e.text in STROKES and e.confidence < DRAWN and _middle_in(e.box, w.box) and w.confidence >= CLEAR and len(w.text) > 1
+                and not any(map(is_emoji, w.text)))
+    found = [e for e in found if not any(stays(w, e) or part(w, e) for w in words)]
     out = []
     for w in words:
         if all(map(is_emoji, w.text)):

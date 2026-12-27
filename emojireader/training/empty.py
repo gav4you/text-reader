@@ -1,6 +1,6 @@
 """Fetches real pictures without emojis, for the finder to learn what to leave alone.
 
-    python -m emojireader.training.empty          # 700 pictures, about 150 MB, into work/no-emojis
+    python -m emojireader.training.empty          # 700 pictures into work/no-emojis: 150 MB, after fetching over 1 GB
 
 Drawn pages alone left it seeing emojis in the creases and specks of scanned
 receipts and in the logos on photographed signs. Only training splits are used:
@@ -13,6 +13,7 @@ import json
 import pickle
 import random
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -25,11 +26,15 @@ MOST = 1800        # pixels along the longer side
 
 
 def get(url):
+    with urlopen(url, timeout=120) as r:
+        return r.read()
+
+
+def photo(name):
     try:
-        with urlopen(url, timeout=120) as r:
-            return r.read()
-    except OSError as e:
-        print("left out", url, e)
+        return get(PHOTO.format(name))
+    except (OSError, HTTPException) as e:                  # one photo less does no harm
+        print("left out", name, e)
 
 
 def smaller(picture):
@@ -44,7 +49,7 @@ def signs(rng, many):
     names = sorted(json.loads(get(TEXTOCR))["imgs"])
     rng.shuffle(names)
     with ThreadPoolExecutor(8) as pool:
-        return [p for p in pool.map(lambda n: get(PHOTO.format(n)), names[:many]) if p]
+        return [p for p in pool.map(photo, names[:many]) if p]
 
 
 def receipts(rng, many):

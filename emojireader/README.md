@@ -13,7 +13,8 @@ reader = EmojiReader()
 reader.read(page)                                # every emoji in an RGB picture, with its place
 reader.name(picture)                             # a picture of one emoji
 reader.name(page, [(40, 18, 64, 42)])            # or places you know: left, top, right, bottom
-# [Emoji(text='🚗', confidence=0.97, box=(40, 18, 64, 42))]
+# [Emoji(text='🚗', confidence=0.97, box=(40, 18, 64, 42), faint=False)]
+# faint: the finder hardly noticed it, so where anything else was read clearly, that is right
 # name() gives the text None for an icon, a word or nothing
 ```
 
@@ -31,7 +32,7 @@ says to install for training.
 |---|---|
 | `reader.py` | The reader |
 | `finder.onnx` | What it learned about finding emojis |
-| `model.onnx`, `model-1.data`, `model-2.data` | What it learned about naming them, in parts because GitHub takes no file over 100 MB |
+| `model.onnx`, `model-1.data`, `model-2.data` | What it learned about naming them, in parts because GitHub takes no file over 100 MB. They must lie in one folder |
 | `emojis.txt` | The emojis it can name |
 | `training/styles.py` | The drawing styles it learns from, with their licences |
 | `training/others.py` | Small things that are no emojis: logos, flags, buttons, pins |
@@ -52,7 +53,8 @@ says to install for training.
    about 0.3 seconds an emoji on one processor core, 0.14 on four. Both start from
    the picture half of OpenCLIP, which had learned from web pictures what a tiger
    or a trumpet looks like, however it is drawn. An emoji they are less than 35%
-   sure of isn't reported.
+   sure of isn't reported, and where the finder hardly noticed something, one
+   they are less than 80% sure of.
 
 The text reader puts what this finds among the words
 ([emojis.py](../textreader/emojis.py)). An emoji that only the line's reading
@@ -141,7 +143,7 @@ and [training/finder.py](training/finder.py). What mattered most:
 - Showing the finder logos, flags, buttons and small photos that are no emojis.
   Without them it marked many on real web pages.
 - Showing it real photos and scanned receipts without emojis. On 80 of those kept
-  for practice it marked 113 emojis that aren't there, and 16 after.
+  for practice it saw 81 emojis that aren't there, and 16 after.
 - Asking a second, larger network too. It names 2 to 3 more emojis in a hundred
   right on clean pages in styles they never saw. Its big layers are kept in 4 bits
   a number, which lost nothing we could measure.

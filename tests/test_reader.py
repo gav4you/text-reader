@@ -170,14 +170,44 @@ def test_a_clear_word_is_not_taken_for_an_emoji():
     assert put("100", 1.0, "💯", 0.99) == ["100"]
     assert put("$", 0.94, "💲", 0.74) == ["$"]
     assert put("%", 0.99, "♾", 0.9) == ["%"]
+    assert put("5", 0.4, "🔴", 0.97) == ["5"]
     assert put("X", 0.97, "✖", 0.64) == ["X"]
     assert put("BACK", 0.97, "🔙", 0.98) == ["🔙"]
     assert put("O", 0.4, "🔴", 0.6) == ["🔴"]
     three = [Word(t, (10, y, 60, y + 20), 0.9) for t, y in (("one", 10), ("two", 40), ("3", 70))]
     assert place(three, [Emoji("🧿", 0.8, (0, 0, 100, 100))], lambda *w: Word(*w), _is_emoji) == three
-    faint = Emoji("🦿", 0.92, (0, 0, 40, 40), True)
-    for text, sure, left in (("›", 0.89, "›"), ("a", 0.4, "a"), ("·", 0.4, "🦿")):
+    for text, sure, chance, left in (("›", 0.89, 0.92, "›"), ("a", 0.4, 0.92, "a"), ("1", 0.4, 0.99, "1"), ("·", 0.4, 0.85, "🦿")):
+        faint = Emoji("🦿", chance, (0, 0, 40, 40), True)
         assert [w.text for w in place([Word(text, (5, 5, 35, 25), sure)], [faint], lambda *w: Word(*w), _is_emoji)] == [left]
+
+
+def test_a_question_mark_can_be_an_emoji():
+    def put(word, box, *found):
+        words = [Word(word, box, 0.9)] if word else []
+        return [w.text for w in place(words, list(found), lambda *w: Word(*w), _is_emoji)]
+
+    def seen(text, chance=0.95, faint=False, x=0):
+        return Emoji(text, chance, (x, 0, x + 20, 20), faint)
+
+    assert put("❔", (0, 0, 20, 20)) == ["❔"]                                  # a word of its own, as in "❔ Maybe"
+    assert put("❕", (0, 0, 20, 20), seen("❕", faint=True)) == ["❕"]
+    assert put("", None, seen("❔", faint=True)) == ["❔"]
+    assert put("", None, seen("❔", 0.85, True)) == []
+    assert put("", None, seen("❓", 0.6)) == ["❓"]
+    assert put("❗❗", (0, 0, 40, 20), seen("❗"), seen("❗", x=20)) == ["❗❗"]
+    assert put("?", (5, 0, 15, 20), seen("❔", faint=True)) == ["?"]
+    assert put("3+4=7", (0, 0, 60, 20), seen("🟰", 0.6, x=36)) == ["3+4=7"]
+    assert put("XNo", (0, 0, 60, 20), seen("❌", 0.97)) == ["XNo", "❌"]
+    assert put("Sale❗❗", (0, 0, 100, 20)) == ["Sale❗❗"]
+    assert [w.text for w in place([Word("$", (5, 0, 15, 20), 0.5)], [seen("💲", 0.9, True)], lambda *w: Word(*w), _is_emoji)] == ["$"]
+
+
+def test_an_empty_button_is_not_an_emoji():
+    def put(sure, *found):
+        return [w.text for w in place([Word("⚪", (0, 0, 20, 20), sure)], list(found), lambda *w: Word(*w), _is_emoji)]
+
+    assert put(0.7) == [] and put(0.9) == ["⚪"]
+    assert put(0.7, Emoji("⚪", 0.7, (0, 0, 20, 20))) == ["⚪"]
 
 
 def test_two_opinions_on_an_emoji():

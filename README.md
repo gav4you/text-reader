@@ -36,8 +36,7 @@ to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory 
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
 The last rule for spaces in addresses, the present emoji reader (both below) and the present
-small recogniser came later and aren't in these numbers. The new emoji reader names more emojis,
-and also sees more that aren't there. What the new recogniser changed is [further down](#photographs-of-print).
+small recogniser came later and aren't in these numbers. The new emoji reader names more emojis. What the new recogniser changed is [further down](#photographs-of-print).
 Version 0.2 had no word list and no larger recogniser.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
@@ -123,7 +122,7 @@ What the tables do not show:
   accents are the worst: 92 of 508 are missed, which is half of all misses there. In made-up words
   such as "iIsms", I and l can't be told apart in many fonts. `python -m benchmark.codes` draws such pages.
 - **It is slow:** 20 to 40 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. The third reading and the closer look at large, turned and missed
+  5 for PP-OCRv6. Every emoji now adds about a second, so pages with some took a third to a half longer than before. The third reading and the closer look at large, turned and missed
   lines take about a third of that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
@@ -173,7 +172,7 @@ counts only if every character is right.
 
 ## How it works
 
-Eight networks and a word list, all run on the processor:
+Nine networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
@@ -199,7 +198,7 @@ Eight networks and a word list, all run on the processor:
 5. **The emoji reader** looks for emojis on the whole page, in colour, and says which
    they are. What it finds takes its place among the words. It also has a second look at
    emojis that only the recogniser saw, to name them or leave an icon unread. It is an
-   engine of its own, with its own folder, two networks, tests and training:
+   engine of its own, with its own folder, three networks, tests and training:
    [emojireader/](emojireader/README.md).
 6. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use

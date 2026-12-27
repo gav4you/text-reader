@@ -8,7 +8,8 @@
     cp work/namer.pt work/first.pt
     python -m emojireader.training.train train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96 --seed 1
     python -m emojireader.training.train blend --start work/first.pt
-    # and again for the larger network: --donor convnext_large_mlp.clip_laion2b_augreg --side 96 --batch 64 all along, three rounds
+    # and again for the larger network: --donor convnext_large_mlp.clip_laion2b_augreg --side 96 --batch 64
+    # --model work/large.pt all along. Three rounds at --rate 1e-4, then the average of the last two (blend with --share 0.5)
     python -m emojireader.training.train export --side 96 --beside work/large.pt
 
 The model here was made this way, except that the first round went on from a 20-minute training at `--rate 1e-4`,
