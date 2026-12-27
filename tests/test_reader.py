@@ -6,11 +6,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 from benchmark.pages import unlisted
 from benchmark.score import score
+from emojireader import Emoji
 from textreader import TextReader, Word
+from textreader.emojis import place
 from textreader.evidence import Strip, disputed, in_marks_of, may_replace, weigh
 from textreader.finder import MARGIN, PIECE, heat
-from textreader.namer import Namer, combine, window
+from textreader.namer import Namer, combine
 from textreader.reader import (
+    _is_emoji,
     Reading,
     Rules,
     curl,
@@ -125,6 +128,53 @@ def test_two_emojis_cut_apart_at_one_size_are_taken_whole_from_the_other():
     assert whole_emojis([left], [other], Rules()) == [left]                      # the leader is surer, and saw another emoji
 
 
+def test_found_emojis_take_their_place_among_the_words():
+    def put(words, found):
+        out = place(words, found, lambda *w: Word(*w), _is_emoji)
+        return [w.text for w in sorted(out, key=lambda w: w.box[0])]
+
+    def at(x, text, w=20):
+        return Emoji(text, 0.97, (x, 0, x + w, 20))
+
+    deal, both = Word("Deal", (0, 0, 40, 20), 0.99), Word("🐝🐺", (50, 0, 100, 20), 0.9)
+    assert put([deal, both], [at(50, "🐝"), at(80, "🦊")]) == ["Deal", "🐝", "🦊"]                    # a space between them
+    assert put([deal], [at(50, "🐝"), at(71, "🦊")]) == ["Deal", "🐝🦊"]
+    assert put([deal, both], [at(52, "🐝")]) == ["Deal", "🐝", "🐺"]                                 # what only the line has stays
+    assert put([deal, Word("TOP", (50, 5, 68, 15), 0.9)], [at(49, "🔝", 22)]) == ["Deal", "🔝"]
+    assert put([Word("–", (50, 5, 68, 15), 0.9)], [at(49, "➖", 22)]) == ["–"]
+    assert put([Word("celebrate", (0, 0, 90, 20), 0.5)], [at(35, "🎉")]) == ["celebrate", "🎉"]
+
+
+def test_an_emoji_keeps_the_punctuation_beside_it():
+    def put(words, found):
+        return [w.text for w in sorted(place(words, found, lambda *w: Word(*w), _is_emoji), key=lambda w: w.box[0])]
+
+    party = Emoji("🎉", 0.9, (10, 0, 30, 20))
+    assert put([Word("🎉!", (10, 0, 36, 20), 0.9)], [party]) == ["🎉!"]
+    assert put([Word("🎊!!!", (10, 0, 60, 20), 0.9)], [party]) == ["🎉!!!"]                            # named by the one who saw it whole
+    assert put([Word("(🎊)", (2, 0, 38, 20), 0.9)], [party]) == ["(🎉)"]
+    assert put([Word("🎊🎊!", (10, 0, 58, 20), 0.9)], [party, Emoji("🦊", 0.9, (31, 0, 51, 20))]) == ["🎉🦊!"]
+    assert put([Word("🎊!", (10, 0, 36, 20), 0.9)], [party, Emoji("❕", 0.9, (28, 0, 36, 20))]) == ["🎉!"]
+    assert put([Word("🐝!🦊", (10, 0, 58, 20), 0.9)], [party]) == ["🎉!🦊"]                            # only the first was found
+    assert put([Word("(🐝🐺🦊)", (0, 0, 80, 20), 0.9)], [Emoji("🎉", 0.9, (30, 0, 50, 20))]) == ["(🐝🎉🦊)"]
+    assert put([Word("🐝!", (10, 0, 36, 20), 0.9)], [party, Emoji("🦊", 0.9, (36, 0, 56, 20))]) == ["🎉!", "🦊"]
+
+
+def test_a_clear_word_is_not_taken_for_an_emoji():
+    def put(word, sure, emoji, chance, box=(5, 5, 35, 25)):
+        out = place([Word(word, box, sure)], [Emoji(emoji, chance, (0, 0, 40, 40))], lambda *w: Word(*w), _is_emoji)
+        return [w.text for w in out]
+
+    assert put("100", 1.0, "💯", 0.99) == ["100"]
+    assert put("$", 0.94, "💲", 0.74) == ["$"]
+    assert put("%", 0.99, "♾", 0.9) == ["%"]
+    assert put("X", 0.97, "✖", 0.64) == ["X"]
+    assert put("BACK", 0.97, "🔙", 0.98) == ["🔙"]
+    assert put("O", 0.4, "🔴", 0.6) == ["🔴"]
+    three = [Word(t, (10, y, 60, y + 20), 0.9) for t, y in (("one", 10), ("two", 40), ("3", 70))]
+    assert place(three, [Emoji("🧿", 0.8, (0, 0, 100, 100))], lambda *w: Word(*w), _is_emoji) == three
+
+
 def test_two_opinions_on_an_emoji():
     # "Not an emoji" is the namer's call alone; between emojis both count.
     icon = combine(np.array([[.98, .01, .01]]), np.array([[.99, .01]]))
@@ -159,12 +209,6 @@ def test_the_unlisted_pages_hold_no_plain_words():
 def test_a_dropped_word_does_not_hide_a_sure_one():
     lead, helper = [Word("diet📢💂", (0, 0, 60, 20), 0.2)], [Word("diet", (0, 0, 28, 20), 1.0)]
     assert [w.text for w in merge(lead, helper, Rules())] == ["diet"]
-
-
-def test_a_window_is_square_even_at_the_edge():
-    crop = np.zeros((30, 100, 3), np.uint8)
-    assert {window(crop, x, 64).shape for x in (0, 50, 100)} == {(64, 64, 3)}
-    assert window(np.zeros((30, 10, 3), np.uint8), 5, 64).shape == (64, 64, 3)
 
 
 def test_the_namer_knows_the_recognisers_emojis_and_drops_a_plain_shape():

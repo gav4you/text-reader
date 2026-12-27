@@ -3,8 +3,8 @@
 Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
 detector: it is best at ordinary text. At the smaller one by the copy we trained
 to notice emojis too. A small, quick recogniser reads every line. A larger one
-reads the lines it is unsure of again, and a small network of its own has a
-second look at every emoji. Where the readings of a word differ, all the
+reads the lines it is unsure of again, and the emoji reader (emojireader/) has
+a second look at every emoji. Where the readings of a word differ, all the
 strips it was read from are asked again (evidence.py). Tesseract is an optional helper, off unless asked for: it
 corrected nothing on the development pages and added wrong words.
 """
@@ -18,10 +18,15 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from emojireader import EmojiReader
+from emojireader.reader import MODEL as EMOJI_MODEL
+from emojireader.reader import rgb
+
+from .emojis import place
 from .evidence import INNER, Strip, disputed, weigh
 from .finder import LARGE, find
 from .image import crop_quad, strip, turn
-from .namer import NAMER, Namer
+from .namer import Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import MARKS, Speller
 
@@ -505,17 +510,18 @@ def settle(first, second, listed=lambda text: None):
 
 
 class Reading(list):
-    """The words of one reading, with the strips they were read from."""
-    def __init__(self, words=(), strips=()):
+    """The words of one reading, with the strips they were read from and the emojis found in the whole picture."""
+    def __init__(self, words=(), strips=(), emojis=()):
         super().__init__(words)
+        self.emojis = list(emojis)
         self.strips = list(strips)
 
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER, language="en", second=SECOND, keen=KEEN):
+                 finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND, keen=KEEN):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
-        size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
+        size, None for PP-OCRv6's own. `namer`: None to do without the emoji reader. `language`: the word list
         that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without. `keen`: the
         larger line finder of an extra reading, which PP-OCRv6's own recogniser does; None to do without it."""
         import rapidocr
@@ -524,7 +530,8 @@ class TextReader:
         self.second = Recognizer(second, threads) if second else None
         if self.second and self.second.charset != self.recognize.charset:
             raise ValueError("the two recognisers must know the same characters")
-        self.name = Namer(self.recognize.charset, namer, threads) if namer else None
+        self.emojis = EmojiReader(namer, threads) if namer else None
+        self.name = Namer(self.recognize.charset, self.emojis) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
         self.listed = self.spell.lists if self.spell else lambda text: None
 
@@ -662,6 +669,8 @@ class TextReader:
                   and min(np.linalg.norm(q[0] - q[3]) for q in quads) >= CLEAR)
         out = [self.read_once(image, 1, quads) if single else self.read_once(image, first)]
         out += [self.read_once(image, s) for s in others]
+        if self.emojis:
+            out[0].emojis = self.emojis.read(image)
         out.append(self.read_third(image) if self.third else self.read_gaps(image, 1, out[0], quads))
         out += [self.read_gaps(image, s, out[0]) for s in SHRUNK if min(image.shape[:2]) * s >= 2 * TALL]
         if self.tesseract:
@@ -678,9 +687,10 @@ class TextReader:
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
             strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
-        return [replace(w, confidence=round(w.confidence, 4)) for w in plainer(gather(lead), self.listed)]
+        lead = place(plainer(gather(lead), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
+                     lambda *w: Word(*w, "emojis"), _is_emoji)
+        return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def read(self, image):
         """The words in an RGB picture (a Pillow image or a uint8 array)."""
-        image = np.asarray(image.convert("RGB") if hasattr(image, "convert") else image)
-        return self.combine(self.readings(image))
+        return self.combine(self.readings(rgb(image)))
