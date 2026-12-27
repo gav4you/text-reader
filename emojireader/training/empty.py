@@ -19,12 +19,8 @@ from urllib.request import urlopen
 import cv2
 import numpy as np
 
-CORD = "https://huggingface.co/datasets/naver-clova-ix/cord-v2/resolve/main/data/train-{}.parquet"
-PARTS = ("00000-of-00004-b4aaeceff1d90ecb", "00001-of-00004-7dbbe248962764c5")
-# Photos in those parts, counted from 0, that CORD also has in a test split or repeats
-REPEATS = frozenset((6, 15, 44, 56, 84, 97, 107, 109, 133, 148, 164, 207, 215, 221, 227, 234, 251, 256, 263, 283, 285, 325, 353, 354, 360, 391))
-TEXTOCR = "https://dl.fbaipublicfiles.com/textvqa/data/textocr/TextOCR_0.1_train.json"
-PHOTO = "https://open-images-dataset.s3.amazonaws.com/train/{}.jpg"
+from training.photographs import CORD, PARTS, PHOTO, REPEATS, TEXTOCR
+
 MOST = 1800        # pixels along the longer side
 
 
@@ -53,7 +49,7 @@ def signs(rng, many):
 
 def receipts(rng, many):
     import pyarrow.parquet as pq
-    rows = [r["bytes"] for part in PARTS for r in pq.read_table(io.BytesIO(get(CORD.format(part))), columns=["image"])["image"].to_pylist()]
+    rows = [r["bytes"] for part in PARTS[:2] for r in pq.read_table(io.BytesIO(get(CORD.format(part))), columns=["image"])["image"].to_pylist()]
     rows = [r for i, r in enumerate(rows) if i not in REPEATS]
     rng.shuffle(rows)
     return rows[:many]

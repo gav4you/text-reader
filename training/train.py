@@ -19,6 +19,7 @@ import torch.nn.functional as F
 from textreader.image import HEIGHT, STEP, batch, strip
 from textreader.recognizer import decode
 
+from .blur import camera
 from .charset import EMOJI, LATIN
 from .donor import extend, from_donor
 
@@ -43,14 +44,18 @@ def soft(img, h, rng):
     return jpeg(img, rng, 30, 90) if rng.random() < 0.8 else img
 
 
-def cut(row, rng=None):
-    """One line cropped the way the line finder crops it; with `rng`, moved and worn at random."""
+def cut(row, rng=None, share=0.0):
+    """One line cropped the way the line finder crops it; with `rng`, moved and worn at random. `share` of the lines get a camera's blur."""
     data, (x0, y0, x1, y1), label = row
     img = cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1]
     h = y1 - y0
     if rng is not None:                                    # worn before it is cropped, like a page
         wear = rng.random()
-        if wear < 0.50:
+        if share and rng.random() < share:
+            img = camera(img, h, rng)
+            if rng.random() < 0.6:
+                img = jpeg(img, rng, 40, 95)
+        elif wear < 0.50:
             img = soft(img, h, rng)
         elif wear < 0.62:
             img = cv2.GaussianBlur(img, (0, 0), rng.uniform(0.3, max(0.6, 0.05 * h)))
@@ -77,11 +82,11 @@ def cut(row, rng=None):
     return img
 
 
-def blurred(rows):
+def blurred(rows, how=soft):
     """Blurry copies of lines, the same ones every time."""
     out = []
     for i, (data, box, label) in enumerate(rows):
-        img = soft(cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1], box[3] - box[1], random.Random(i))
+        img = how(cv2.imdecode(np.frombuffer(data, np.uint8), 1)[:, :, ::-1], box[3] - box[1], random.Random(i))
         out.append((cv2.imencode(".png", img[:, :, ::-1])[1].tobytes(), box, label))
     return out
 
@@ -89,9 +94,9 @@ def blurred(rows):
 class Lines(torch.utils.data.Dataset):
     """Batches of lines of like width, so little is wasted on padding."""
 
-    def __init__(self, rows, charset, size, steps, seed):
+    def __init__(self, rows, charset, size, steps, seed, share=0.0):
         self.index = {c: i for i, c in enumerate(charset, 1)}
-        self.rows, self.size, self.steps, self.seed = rows, size, steps, seed
+        self.rows, self.size, self.steps, self.seed, self.share = rows, size, steps, seed, share
         ratio = [(r[1][2] - r[1][0]) / max(1, r[1][3] - r[1][1]) for r in rows]
         order = np.argsort(ratio)
         self.order = [i for i in order if ratio[i] < 26]
@@ -105,7 +110,7 @@ class Lines(torch.utils.data.Dataset):
         chosen = rng.sample(self.order[at:at + 400], min(self.size, len(self.order)))
         strips, labels = [], []
         for i in chosen:
-            img = cut(self.rows[i], rng)
+            img = cut(self.rows[i], rng, self.share)
             label = [self.index[c] for c in self.rows[i][2] if c in self.index]
             s = strip(img)
             if rng.random() < 0.40:                        # wider or narrower letters
@@ -179,6 +184,7 @@ def main():
     p.add_argument("--out", default="work/model.pt")
     p.add_argument("--minutes", type=float, default=40)
     p.add_argument("--emoji", type=float, default=1, help="the share of the lines with an emoji to use")
+    p.add_argument("--camera", type=float, default=0.0, help="the share of the lines that get the blur of a camera")
     p.add_argument("--batch", type=int, default=24)
     p.add_argument("--rate", type=float, default=6e-4)
     p.add_argument("--threads", type=int, default=3)
@@ -195,7 +201,7 @@ def main():
     rows = [r for d in a.data for r in load(d) if rng.random() < a.emoji or EMOJIS.isdisjoint(r[2])]
     dev = load(a.dev)[:500]
     print(f"{len(rows)} training lines, {len(dev)} development lines", flush=True)
-    dev = dict(clean=dev, blurred=blurred(dev))
+    dev = dict(clean=dev, blurred=blurred(dev), **(dict(camera=blurred(dev, camera)) if a.camera else {}))
     print("before", judge(model, dev)[1], flush=True)
 
     model.to(memory_format=torch.channels_last)
@@ -203,7 +209,7 @@ def main():
     rest = [q for n, q in model.named_parameters() if not n.startswith("head.")]
     opt = torch.optim.AdamW([dict(params=rest, lr=a.rate * 0.4), dict(params=head, lr=a.rate)], weight_decay=0.01)
     peak = [g["lr"] for g in opt.param_groups]
-    data = torch.utils.data.DataLoader(Lines(rows, model.charset, a.batch, 10 ** 7, a.seed), batch_size=None,
+    data = torch.utils.data.DataLoader(Lines(rows, model.charset, a.batch, 10 ** 7, a.seed, a.camera), batch_size=None,
                                        num_workers=1, prefetch_factor=6)
     steady = copy.deepcopy(model)                          # a running average of the weights, which reads better than the last ones
     start, best, told, total, seen = time.time(), 1.0, 0, 0.0, 0
@@ -238,6 +244,10 @@ def main():
     print("after", words, flush=True)
     if error <= best:
         save(steady, a.out)
+    else:                                                  # the practice lines may not hold what this round was for
+        last = Path(a.out).with_suffix(".last.pt")
+        save(steady, last)
+        print(f"{a.out} holds earlier weights, which made fewer mistakes on the practice lines; the last ones are in {last}")
 
 
 if __name__ == "__main__":

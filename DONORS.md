@@ -25,8 +25,6 @@ Used only to draw training and test pictures, never included here:
 |---|---|---|
 | 252 font families from [Fontsource](https://fontsource.org) | Both, no family shared | OFL-1.1, except Roboto Slab (Apache-2.0) and the three Ubuntu families (UFL-1.0) |
 | 471 photos from [Lorem Picsum](https://picsum.photos) | Training | [Unsplash licence](https://unsplash.com/license) |
-| 250 photos of receipts from the training part of [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2) | Training the emoji finder, as pictures without emojis | CC-BY-4.0 |
-| 450 photos from the training part of [TextOCR](https://textvqa.org/textocr/) ([Open Images](https://storage.googleapis.com/openimages/web/index.html)) | The same | CC-BY-4.0, the photos CC-BY-2.0 |
 | Noto Color Emoji | Training | OFL-1.1 |
 | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), flat and 3D | Training | MIT |
 | Noto Emoji, first, 2020 and current drawings, and Blobmoji (from [Iconify](https://www.npmjs.com/package/@iconify-json/noto) and [svgmoji](https://github.com/svgmoji/svgmoji)) | Training | Apache-2.0 |
@@ -51,6 +49,8 @@ Used only to draw training and test pictures, never included here:
 | [Noto Emoji](https://www.npmjs.com/package/@fontsource/noto-emoji), Google's black outlines | Testing | OFL-1.1 |
 | [Toss Face](https://github.com/toss/tossface) | Testing | Its own free licence |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
+| [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), train split: 800 photographed receipts, by Park et al. | Training the recogniser and, with 250 of them, the emoji finder, no photo shared | CC-BY-4.0 |
+| [TextOCR](https://textvqa.org/textocr), train split: words on 5,000 photos of signs and things, by Singh et al. | Training the recogniser and, with 450 of them, the emoji finder, no photo shared | CC-BY-4.0; the photos are from [Open Images](https://storage.googleapis.com/openimages/web/index.html), CC-BY-2.0 as listed there |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
 | Sample photos in scikit-image and scikit-learn | Both, no photo shared | Each has its own open licence, listed in those packages |
 
