@@ -494,16 +494,19 @@ def test_a_doubtful_space_goes_out_of_a_number_or_an_address(read, gap, sure, me
     assert "".join(c[0] for c in respace(chars, crop)) == meant
 
 
-@pytest.mark.parametrize("read, meant", [("http: //t.co", "http://t.co"), ("https:/ /t.co", "https://t.co"), ("https:// t.co", "https://t.co"),
-                                         ("kim_2 @mit.io", "kim_2@mit.io"), ("t.co /abs", "t.co/abs"), ("mit. edu", "mit.edu"), ("at last. on", "at last. on"), ("ask @mit.io", "ask @mit.io"), ("and /or", "and /or")])
-def test_a_tight_space_goes_out_of_an_address_however_sure(read, meant):
-    crop = np.full((48, 300, 3), 255, np.uint8)
+@pytest.mark.parametrize("read, gap, meant", [
+    ("http: //t.co", 2, "http://t.co"), ("https:/ /t.co", 2, "https://t.co"), ("www.mit. edu", 2, "www.mit.edu"), ("kim@mit. edu", 2, "kim@mit.edu"),
+    ("http: //t.co", 14, "http: //t.co"), ("www.mit. edu", 14, "www.mit. edu"),                                  # as wide as a real space
+    ("kim_2 @mit.io", 2, "kim_2 @mit.io"), ("main.py /data", 2, "main.py /data"), ("https:// first", 2, "https:// first"),    # some fonts set real ones this tight
+    ("at last. net", 2, "at last. net"), ("ask @mit.io", 2, "ask @mit.io"), ("and /or", 2, "and /or"), ("https:// ", 2, "https:// ")])
+def test_a_tight_space_goes_out_of_an_address_however_sure(read, gap, meant):
+    crop = np.full((48, 400, 3), 255, np.uint8)
     chars, x = [], 0
     for c in read:
-        width = 2 if c == " " else 16
+        width = gap if c == " " else 16
         if c != " ":
             crop[10:38, x:x + 16] = 0
-        chars.append((c, 0.99 if c == " " else 1.0, x / 300, (x + width) / 300))
+        chars.append((c, 0.99 if c == " " else 1.0, x / 400, (x + width) / 400))
         x += width + (0 if c == " " else 3)
     assert "".join(c[0] for c in respace(chars, crop)) == meant
 

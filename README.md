@@ -33,7 +33,8 @@ A picture is read at its own size and at double size, and the two are joined.
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
 The last rule for spaces in addresses and the present emoji reader (both below) came later
-and aren't in these numbers. The new emoji reader names more emojis, and also sees a few that aren't there.
+and aren't in these numbers. The new emoji reader names more emojis, and also sees more that aren't there.
+Version 0.2 had no word list and no larger recogniser.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
 
@@ -65,7 +66,7 @@ word counts only if every character is right.
 - **Codes, addresses, foreign names** (16 pages, 2,759 words) are new pages, but drawn by the
   same rules as the practice pages this version was tuned on, so expect less elsewhere.
 
-Fewer false words matter too:
+False words matter too. On clean real pages this reader has slightly more of them than PP-OCRv6:
 
 | Pages | Reader | Wrong or extra words, clean | Blurred | Icons misread as words, clean | Blurred | Seconds a page |
 |---|---|---|---|---|---|---|
@@ -108,14 +109,15 @@ What the tables do not show:
   numbers leave out and what it still gets wrong.
 - **What is still missed on real pages.** Of the 22 plain words missed when clean, more than
   half are only cut in another place than the answer has them, such as "ago[2]" or "[edit]".
-  True misreadings are "Tĥermal", "weeke" for "weekend" and a missed heading. When blurred,
+  True misreadings are "Tĥermal", "weeke" for "weekend", a lost comma, a missed heading and a missed "1". When blurred,
   63 of the 67 words missed on pictures are the tiny labels of one weather map.
 - **Extra words on real pages** are partly links' arrows and dots, icons, and letters inside
   pictures, which are there but not in the answers. `python -m benchmark.real` draws such pages.
 - **Codes, addresses and foreign names are harder than ordinary words.** About half of the 50
   missed when clean have a false space in them ("http: //arxiv.org"). The others are look-alikes
-  (l, I and 1) and lost accents. In made-up words such as "iIsms", I and l can't be told apart
-  in many fonts. Practice pages are drawn with `training.lines --codes`.
+  (l, I and 1, or rn read as m), a lost colon ("https//nrk.ly") and lost accents. When blurred, words with
+  accents are the worst: 92 of 508 are missed, which is half of all misses there. In made-up words
+  such as "iIsms", I and l can't be told apart in many fonts. `python -m benchmark.codes` draws such pages.
 - **It is slow:** about 25 seconds on one processor core for such a page, against
   5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
@@ -174,7 +176,7 @@ Some look-alikes are settled by their neighbours:
 - A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
 - A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
-  letters of that line. Inside a web or e-mail address the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
+  letters of that line. In "http: //" and in "www.mit. edu" the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
   row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
 - "Ialready" becomes "I already" when the I stands apart and the rest is a listed word.
   Names like Ireland and Iran are on a short list of exceptions; one that isn't there could
@@ -250,12 +252,12 @@ python -m training.finder train --minutes 60 && python -m training.finder export
 The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).
 
 Then compare. Make choices on the `dev` pages only, and draw new `test` pages
-with `--first` for one final score, because pages 0 to 59 have been used:
+with `--first` for one final score, because pages 0 to 99 have been used:
 
 ```
 python -m benchmark.pages --group dev
 python -m benchmark.run work/bench/dev.pkl --readers ours tesseract ppocr merged
-python -m benchmark.pages --group test --first 60 --count 40
+python -m benchmark.pages --group test --first 100 --count 40
 ```
 
 `--words unlisted` draws pages of names, invented words, "we'll", "sign-up",
