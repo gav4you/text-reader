@@ -57,9 +57,9 @@ class Recognizer:
         for part in (some[i:i + self.batch_size] for some in alike.values() for i in range(0, len(some), self.batch_size)):
             probs = self.session.run(None, {self.entry: batch([strips[j] for j in part])})[0]
             if self.columns is not None:
-                lost = ~np.isin(probs.argmax(2), self.columns)             # a sign that only the donor knows, as the ⁄ of "1⁄2"
+                lost = ~np.isin(probs.argmax(2), self.columns)             # a sign that only the donor knows, as the ₹ of "₹500"
                 probs = np.where(self.columns < 0, 0, probs[:, :, self.columns])
-                probs[lost] = np.eye(1, probs.shape[2], dtype=probs.dtype) * 0.99
+                probs[lost] = 1 / probs.shape[2]
             else:
                 lost = np.zeros(probs.shape[:2], bool)
             for j, p, gone in zip(part, probs, lost):
@@ -67,7 +67,7 @@ class Recognizer:
                 steps = -(-width // STEP)
                 p = np.asarray(p[:steps])
                 read = decode(p, self.charset)
-                for t in np.flatnonzero(gone[:steps]):            # the letters beside it are no whole word, "12"
+                for t in np.flatnonzero(gone[:steps]):            # the letters beside it are no whole word
                     for k in (max((k for k, c in enumerate(read) if c[3] < t), default=None),
                               min((k for k, c in enumerate(read) if c[2] > t), default=None)):
                         if k is not None:

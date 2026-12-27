@@ -26,8 +26,8 @@ for word in reader.read(Image.open("page.png")):
 
 A picture is read at its own size and at double size, and the two are joined.
 A picture above 3 megapixels is only doubled if it holds letters small enough
-to gain from it, so a 12-megapixel photo takes about 1.2 GB of memory.
-`TextReader(scales=(1,))` reads once and takes about a third of the time.
+to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory in all.
+`TextReader(scales=(1,))` leaves the double size out and takes about half the time.
 `TextReader(tesseract=True)`, or `--tesseract`, also asks
 [Tesseract](https://github.com/tesseract-ocr/tesseract) if it is installed.
 
@@ -85,7 +85,7 @@ False words matter too. On clean real pages this reader has slightly more of the
 | Names, brands, invented words | PP-OCRv6 small | 335 | 529 | 196 of 1094 | 112 of 1094 | 6 |
 | Names, brands, invented words | Tesseract | 1162 | 1845 | 366 of 1094 | 318 of 1094 | 2 |
 
-Times are on one processor core with four pages read at once. Every number is in
+The tables are from before the third reading (below) was added. Times are on one processor core with four pages read at once. Every number is in
 `benchmark/results/test.json`.
 
 What the tables do not show:
@@ -120,8 +120,9 @@ What the tables do not show:
   (l, I and 1, or rn read as m), a lost colon ("https//nrk.ly") and lost accents. When blurred, words with
   accents are the worst: 92 of 508 are missed, which is half of all misses there. In made-up words
   such as "iIsms", I and l can't be told apart in many fonts. `python -m benchmark.codes` draws such pages.
-- **It is slow:** about 25 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
+- **It is slow:** 20 to 40 seconds on one processor core for such a page, against
+  5 for PP-OCRv6. The third reading and the closer look at large, turned and missed
+  lines take about a third of that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -149,7 +150,7 @@ Eight networks and a word list, all run on the processor:
    finder and its small recogniser, at the picture's own size. They know logos,
    labels and poor print better, which our training on drawn lines partly
    drove out. This reading fills gaps and has a say where the others differ, but
-   knows no emojis. `TextReader(keen=None)` does without it.
+   not about emojis. `TextReader(keen=None)` does without it.
 5. **The emoji reader** looks for emojis on the whole page, in colour, and says which
    they are. What it finds takes its place among the words. It also has a second look at
    emojis that only the recogniser saw, to name them or leave an icon unread. It is an
@@ -168,7 +169,10 @@ Some look-alikes are settled by their neighbours:
 - A lone "|" before a small letter, and the l of "Al tools", become I only if the
   recogniser gave I some chance. In many fonts the two look the same, so the
   first name Al now and then turns into "AI".
-- Letters set far apart, as in "M E N U", are joined if the gaps are even.
+- Letters set far apart, as in "M E N U", are joined if the gaps are even and they
+  make a word of the word list. Numbers never are.
+- A turned number that reads both ways up, as 600 and 009, goes by the page's other
+  turned lines. Without any it is left out.
 - On a page without any sure accents, an unsure one goes: poor print makes
   "TEBRÁU" of "TEBRAU".
 - An a becomes "@" in what looks like an address ("teamasite.org"), if "@" had

@@ -44,6 +44,7 @@ TALL = 20                 # the least height of a line in a shrunken picture. Sm
 SPREAD = 1.7                # letters further from each other than this, in line heights, are no word but a table or a keyboard
 CERTAIN = 0.98              # an accent this sure is really there
 LOANED = set("éèêïñçüö")     # but these are common in English text too: "café"
+TURNABLE = frozenset("01689.,:-–")      # a number of these reads as another one upside down
 NEARLY = 0.6                # and if the worse way has this share of the better one's sure letters, it might be the right one
 UPRIGHT = 1.5               # a line this many times taller than wide is also read as one that runs up or down
 DIGITS = set("0123456789")
@@ -75,8 +76,10 @@ RANGE = re.compile(r"(?<![\w-])[(\[]?(?!(?:\d{3}|\d{5})-\d{4}\b)\d+(-)\d+(?![\w-
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
+CENTS = re.compile(r"\d[.,]\d\d$")
 AMOUNT = re.compile(r"[$€£]?\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d\d)?")      # a number that the leading finder may cut at a comma
-AND_THE = re.compile(r"[- ](?:Haq(?:ue)?|Huda|Hud|Islam|Hass?an|Huss?ain|Ain|Abi?deen|Amin|Mulk|Din|Zaman|Re?ahman|Hamee?d|Nisa)\b")      # after "Ul" in names
+NAME = re.compile(r"[- ](?!(?:Kit|Toolkit|Design\w*|Component|Element|Control|Librar|Framework|Test|Automation|Engineer|Develop|Layer|State|Thread|Build|Pattern|"
+                  r"Guideline|Setting|Team|Bug|Change|Update|Improvement|Refresh|Theme|Mode|Edit|Text|Strings?\b|Tool|[A-Z]{2}))[A-Z]")      # "Zia Ul Haq", "Eid-Ul-Fitr", but "Ul Kit"
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
@@ -173,9 +176,11 @@ def regroup(lead, helper, rules, listed):
                 lead = [w for w in lead if w not in cut]
     for h in helper:
         if h.confidence >= rules.sure and AMOUNT.fullmatch(h.text):                 # "35" and "5,000", or only ",000", for "35,000"
-            cut = [w for w in lead if _within(w.box, h.box) > 0.7]
+            cut = sorted((w for w in lead if _within(w.box, h.box) > 0.7), key=lambda w: w.box[0])
             whole = [w for w in cut if AMOUNT.fullmatch(w.text)]
-            apart = whole and "".join(w.text for w in cut) == h.text and sum(any(map(str.isdigit, w.text)) for w in cut) > 1
+            clear = all(b.box[0] > a.box[2] - 0.2 * (h.box[3] - h.box[1]) for a, b in zip(cut, cut[1:]))
+            apart = ((whole and "".join(w.text for w in cut) == h.text or clear and any(w in whole or CENTS.search(w.text) for w in cut))
+                     and sum(any(map(str.isdigit, w.text)) for w in cut) > 1)
             if apart or len(cut) == 1 and whole and whole[0].confidence >= rules.unsure:          # "8" and "15,884.60" in two columns
                 continue
             if cut and all(w.text != h.text and w.text in h.text for w in cut):
@@ -324,7 +329,7 @@ def tidy(chars):
         formula = "Al" in word or "Cl" in word                                # as in HCl and AlN
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
         second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
-        named = word == "Ul" and AND_THE.match("".join(c[0][0] for c in chars[b:b + 12]))                # "Zia Ul Haq"
+        named = word == "Ul" and NAME.match("".join(c[0][0] for c in chars[b:b + 12]))                # "Zia Ul Haq"
         short = word in ("Vl", "Xl") or word in ("Bl", "Ul") and after[:1] != "." and not named      # "Power Bl", but "Ul. Mokotowska"
         plural = rest[-1:] == "s" and len(rest) > 2 and rest[:-1].isupper()                     # "APls"
         if "l" in word and (rest.isupper() and (len(rest) > 1 or short or second) or plural) and not formula:
@@ -360,17 +365,23 @@ def tidy(chars):
     return out
 
 
-def right_way(pairs, sure):
+def right_way(pairs, boxes, sure):
     """For each line that runs up or down, read both ways: the way that is right, or None if nobody can tell. "600" is as sure
-    as "009", so where both ways are nearly as sure, the page's clear lines decide."""
+    as "009", so there the clear lines close by decide, if they agree. `boxes`: where the lines are."""
     def text(line):
         return "".join(w.text if isinstance(w, Word) else w[0] for w in getattr(line, "words", line))
 
+    def near(a, b):
+        return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) <= 3 * max(a[2] - a[0], a[3] - a[1])
+
     marks = [(sure(a), sure(b)) for a, b in pairs]
-    clear = [None if min(m) >= NEARLY * max(m) else int(m[1] > m[0]) for m in marks]
-    votes = clear.count(1) - clear.count(0)
-    return [way if way is not None else 0 if text(a) == text(b) else None if not votes else int(votes > 0)
-            for way, (a, b) in zip(clear, pairs)]
+    clear = [None if min(m) >= NEARLY * max(m) or all(TURNABLE.issuperset(text(line)) for line in pair) else int(m[1] > m[0])
+             for m, pair in zip(marks, pairs)]
+    out = []
+    for way, (a, b), box in zip(clear, pairs, boxes):
+        votes = {w for w, other in zip(clear, boxes) if w is not None and near(box, other)}
+        out.append(way if way is not None else 0 if text(a) == text(b) else votes.pop() if len(votes) == 1 else None)
+    return out
 
 
 def split_words(chars):
@@ -543,10 +554,11 @@ def settle(first, second, listed=lambda text: None):
 
 class Reading(list):
     """The words of one reading, with the strips they were read from and the emojis found in the whole picture."""
-    def __init__(self, words=(), strips=(), emojis=()):
+    def __init__(self, words=(), strips=(), emojis=(), turned=()):
         super().__init__(words)
         self.emojis = list(emojis)
         self.strips = list(strips)
+        self.turned = list(turned)                      # where lines run up or down
 
 
 class TextReader:
@@ -589,8 +601,11 @@ class TextReader:
 
     def find_lines(self, image, scale=1):
         """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
-        size = image.shape[0] * image.shape[1] * max(1, SHORT / min(image.shape[:2])) ** 2
-        if scale == "keen" and size > THIN * LARGE and min(image.shape[:2]) < SHORT:
+        high, wide = image.shape[:2]
+        if wide > 8 * high or high <= 30:                      # RapidOCR sets such a strip in a margin
+            high = 2 * max(wide // 8, 30)
+        size = high * wide * max(1, SHORT / min(high, wide)) ** 2
+        if scale == "keen" and size > THIN * LARGE and min(high, wide) < SHORT:
             return []                                          # a strip that would be enlarged beyond measure
         if size > (LARGE // 4 if scale == "keen" else LARGE):       # it takes several times the memory
             return [np.asarray(b, np.float32) for b in find(self.finders[scale], image[:, :, ::-1])]
@@ -641,12 +656,13 @@ class TextReader:
             line = [w for w in split_words(self.correct(chars, grid, crop)) if not _has_emoji(w[0])]
             lines.append(Strip.of(grid, line, back, crop.shape[:2], 1, True, crop))
         turned = list(zip(lines[len(crops)::2], lines[len(crops) + 1::2]))
-        right = dict(zip(tall, zip(turned, right_way(turned, self.sure))))
+        right = dict(zip(tall, zip(turned, right_way(turned, [lines[i].box(0.0, 1.0) for i in tall], self.sure))))
         out = Reading()
         for i, found in enumerate(lines[:len(crops)]):
             if i in tall:
                 ways, way = right[i]
                 if max(map(self.sure, ways)) > max(2, self.sure(found)):                           # a lone 1 is tall as well
+                    out.turned.append(found.box(0.0, 1.0))
                     if way is None:
                         continue
                     found = ways[way]
@@ -658,12 +674,16 @@ class TextReader:
         """How many letters a line has in words that are surely read."""
         return sum(len(w[0]) for w in strip.words if w[1] >= self.rules.fill and sum(map(str.isalnum, w[0])) >= 2)
 
-    def read_gaps(self, image, scale, known=(), quads=None):
+    def read_gaps(self, image, scale, known=(), quads=None, turned=()):
         """The words of lines that the `known` words don't cover, at the picture's own size or smaller: both finders can
-        miss large letters. Lines that run up or down are read too. `quads`: the lines at that size, if they are known."""
+        miss large letters. Lines that run up or down are read too. `quads`: the lines at that size, if they are known.
+        `turned`: the places of such lines that another reading has seen whole. Pieces of them would be wrong numbers."""
+        def place_of(quad):
+            return (*quad.min(axis=0) / scale, *quad.max(axis=0) / scale)
+
         def missed(quad):
-            box = (*quad.min(axis=0) / scale, *quad.max(axis=0) / scale)
-            return sum(w.box[2] - w.box[0] for w in known if _centre_in(w.box, box)) < 0.6 * (box[2] - box[0])
+            box = place_of(quad)
+            return not any(_inside(box, t) > 0.5 for t in turned) and sum(w.box[2] - w.box[0] for w in known if _centre_in(w.box, box)) < 0.6 * (box[2] - box[0])
 
         def lines(crops, recognize):
             for (crop, back), (chars, grid) in zip(crops, recognize([crop for crop, _ in crops]) if crops else []):
@@ -675,16 +695,19 @@ class TextReader:
             return sum(len(w.text) for w in line if w.confidence >= self.rules.fill and sum(map(str.isalnum, w.text)) >= 2)
 
         small = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        crops = [crop_quad(small, quad) for quad in (self.find_lines(small, scale) if quads is None else quads) if missed(quad)]
-        crops = [c for c in crops if min(c[0].shape[:2]) >= TALL]
-        out = list(lines(crops, self.recognize))
+        found = [(crop_quad(small, quad), place_of(quad)) for quad in (self.find_lines(small, scale) if quads is None else quads) if missed(quad)]
+        found = [f for f in found if min(f[0][0].shape[:2]) >= TALL]
+        crops, places = [c for c, _ in found], [p for _, p in found]
+        out, gaps = list(lines(crops, self.recognize)), Reading()
         tall = [i for i, (crop, _) in enumerate(crops) if crop.shape[0] >= UPRIGHT * crop.shape[1]]
-        turned = list(lines([turn(*crops[i], way) for i in tall for way in (1, -1)], self.second or self.recognize))
-        turned = list(zip(turned[::2], turned[1::2]))
-        for i, ways, way in zip(tall, turned, right_way(turned, sure)):
+        both = list(lines([turn(*crops[i], way) for i in tall for way in (1, -1)], self.second or self.recognize))
+        both = list(zip(both[::2], both[1::2]))
+        for i, ways, way in zip(tall, both, right_way(both, [places[i] for i in tall], sure)):
             if max(map(sure, ways)) > max(2, sure(out[i])):    # a lone 1 is tall as well
                 out[i] = [] if way is None else [w for w in ways[way] if w.confidence >= self.rules.fill]
-        return [w for line in out for w in line]
+                gaps.turned.append(places[i])
+        gaps += [w for line in out for w in line]
+        return gaps
 
     def read_tesseract(self, image, lang="eng"):
         import pytesseract
@@ -712,15 +735,17 @@ class TextReader:
             out[0].emojis = self.emojis.read(image)
         if self.third:
             out.append(self.read_third(image))
-        out.append(self.read_gaps(image, 1, out[0], quads))
-        real = {max(s, SHORT / min(image.shape[:2])): s for s in SHRUNK}     # what the finder makes of each smaller copy: often the same
-        out += [self.read_gaps(image, s, out[0]) for size, s in real.items() if size < SMALLER]
+        real = {max(s, SHORT / min(image.shape[:2])): s for s in sorted(SHRUNK)}     # what the finder makes of each smaller copy: often the same
+        for s in (1, *sorted((s for size, s in real.items() if size < SMALLER), reverse=True)):
+            out.append(self.read_gaps(image, s, out[0], quads if s == 1 else None, [t for r in out for t in r.turned]))
         if self.tesseract:
             out.append(self.read_tesseract(image))
         return out
 
     def combine(self, readings):
         lead, *helpers = readings
+        turned = [t for r in readings for t in getattr(r, "turned", ())]           # read across, an 8 in such a line looks like "∞"
+        lead = [w for w in lead if any(map(str.isalnum, w.text)) or not any(_inside(w.box, t) > 0.7 for t in turned)]
         for helper in helpers:
             lead = merge(lead, helper, self.rules, self.listed)
         lead = [w for w in lead if w.confidence >= self.rules.keep]

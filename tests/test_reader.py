@@ -197,8 +197,9 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("World War Il.") == "World War II."
     assert read("Power Bl, a Ul kit, APls and KPls") == "Power BI, a UI kit, APIs and KPIs"
     assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
+    assert read("the Ul Design of a Ul, Ul-based") == "the UI Design of a UI, UI-based"
     assert read("so it goes.…") == "so it goes…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Als", "Bls", "Pauls"):
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Eid Ul Adha", "Eid-Ul-Fitr", "Als", "Bls", "Pauls"):
         assert read(text) == text
 
 
@@ -625,6 +626,10 @@ def test_an_amount_cut_at_its_comma_is_taken_whole_from_the_other_size():
 def test_a_whole_amount_is_not_glued_to_the_number_beside_it():
     two = [Word("8", (0, 0, 10, 20), 1.0), Word("15,884.60", (18, 0, 100, 20), 1.0)]
     assert merge(two, [Word("815,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two
+    assert merge(two[::-1], [Word("815,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two[::-1]
+    assert merge(two, [Word("315,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two
+    cents = [two[0], Word("884.60", (18, 0, 100, 20), 1.0)]
+    assert merge(cents, [Word("8,884.60", (0, 0, 100, 20), 0.99)], Rules()) == cents
     one = [Word("5,000", (12, 0, 60, 20), 1.0)]
     assert merge(one, [Word("15,000", (0, 0, 60, 20), 0.98)], Rules()) == one
 
@@ -634,9 +639,33 @@ def test_a_line_that_reads_both_ways_up_goes_by_the_others_or_is_left_out():
         return sum(len(w[0]) for w in line)
 
     clear, turnable, same = ([("ASPHERICAL",)], []), ([("009",)], [("600",)]), ([("808",)], [("808",)])
-    assert right_way([clear, turnable], sure) == [0, 0]
-    assert right_way([clear[::-1], turnable], sure) == [1, 1]
-    assert right_way([turnable, same], sure) == [None, 0]
+    here, beside, far = (0, 0, 20, 100), (30, 0, 50, 100), (900, 0, 920, 100)
+    assert right_way([clear, turnable], [here, beside], sure) == [0, 0]
+    assert right_way([clear[::-1], turnable], [here, beside], sure) == [1, 1]
+    assert right_way([clear, turnable], [here, far], sure) == [0, None]
+    assert right_way([clear, clear[::-1], turnable], [here, here, beside], sure) == [0, 1, None]
+    assert right_way([turnable, same], [here, beside], sure) == [None, 0]
+    assert right_way([([("009",)], [])], [here], sure) == [None]                    # 600 may just be less sure
+
+
+def test_a_turned_number_is_never_read_in_part_or_upside_down():
+    img = Image.new("RGB", (700, 400), "white")
+    font = ImageFont.load_default(size=24)
+    for text, x, way in (("600", 60, 90), ("8,000", 120, 90), ("Growth rate", 600, 270)):
+        side = Image.new("RGB", (int(font.getlength(text)) + 12, 36), "white")
+        ImageDraw.Draw(side).text((6, 2), text, fill="black", font=font)
+        img.paste(side.rotate(way, expand=True), (x, 100))
+    words = [w.text for w in TextReader(tesseract=False).read(img)]
+    assert set(words) <= {"600", "8,000", "Growth", "rate"} and {"8,000", "Growth", "rate"} <= set(words)
+
+
+def test_a_long_thin_line_is_read_whole():
+    text = "Order 80461 of 12 March: 3 boxes at 15.90, paid by card 2291 on delivery"
+    font = ImageFont.load_default(size=22)
+    img = Image.new("RGB", (int(font.getlength(text)) + 20, 30), "white")
+    ImageDraw.Draw(img).text((10, 1), text, fill="black", font=font)
+    assert img.width > 24 * img.height
+    assert [w.text for w in sorted(TextReader(tesseract=False).read(img), key=lambda w: w.box[0])] == text.split()
 
 
 @pytest.mark.parametrize("size", [(3, 3), (20, 3000), (3000, 20), (900, 60)])
