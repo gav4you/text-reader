@@ -1,6 +1,6 @@
 """Draws lines as thermal and dot-matrix printers leave them, photographed: faint, streaked, dotted and creased.
 
-    python -m training.print --lines 24000 --out work/print/lines.pkl
+    python -m training.print --lines 40000 --prices 0.15 --out work/print/lines.pkl
 
 Rows have the form of `training.lines`: (picture, box of the text, true text).
 """
