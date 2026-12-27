@@ -5,6 +5,8 @@ from dataclasses import replace
 import numpy as np
 
 STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰🟰")          # drawn like signs: where the line's reading has a sign, it stays
+TYPED = {"❓": "?", "❔": "?", "❗": "!", "❕": "!"}     # what the line's reading takes for an emoji beside one, as in "🎉?"
+DRAWN = 0.9          # so they must be named this surely
 CLEAR = 0.8          # a word with letters or digits read at least this surely is not taken for an emoji
 SURER = 0.95         # unless it has no digit and the emoji is at least this sure, as with 🔙, which reads BACK
 APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
@@ -35,6 +37,16 @@ def join(found, word):
                                                  max(e.box[3] for e in row)), min(e.confidence for e in row)) for row in rows]
 
 
+def _typed(w, found):
+    """A word with ❔ and the like as typed signs, except those that were found in the picture too."""
+    step, text = (w.box[2] - w.box[0]) / len(w.text), ""
+    for i, c in enumerate(w.text):
+        box = (w.box[0] + i * step, w.box[1], w.box[0] + (i + 1) * step, w.box[3])
+        text += c if c not in TYPED or any(
+            e.text in TYPED and (_middle_in(box, e.box) or _middle_in(e.box, box)) for e in found) else TYPED[c]
+    return w if text == w.text else replace(w, text=text)
+
+
 def _within(words, found, is_emoji):
     """The words that hold an emoji beside other characters, as in "🎉!", with the found names in them; what is left of `found`.
     Each found emoji names the one nearest to it and leaves the others as they were read."""
@@ -63,8 +75,13 @@ def _within(words, found, is_emoji):
 
 def place(words, found, word, is_emoji):
     """The words with the `found` emojis in the place of what was read there. An emoji only the line's reading has is kept,
-    and so is a sign, and a word with letters or digits that was read clearly: then it is the emoji that goes."""
-    words, found = _within(words, found, is_emoji)
+    and so is a sign, and a word with letters or digits that was read clearly: then it is the emoji that goes. One that the finder hardly
+    noticed also gives way to a word read less clearly."""
+    def read(w):
+        return not any(map(is_emoji, w.text)) and (w.confidence >= CLEAR or any(c.isalnum() for c in w.text))
+    found = [e for e in found if not (e.faint and any(read(w) and (_middle_in(w.box, e.box) or _middle_in(e.box, w.box)) for w in words))]
+    found = [e for e in found if e.text not in TYPED or e.confidence >= DRAWN and not e.faint]
+    words, found = _within([_typed(w, found) for w in words], found, is_emoji)
 
     def stays(w, e):
         if any(map(is_emoji, w.text)) or not _middle_in(w.box, e.box):

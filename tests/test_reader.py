@@ -151,6 +151,7 @@ def test_an_emoji_keeps_the_punctuation_beside_it():
     assert put([Word("(🎊)", (2, 0, 38, 20), 0.9)], [party]) == ["(🎉)"]
     assert put([Word("🎊🎊!", (10, 0, 58, 20), 0.9)], [party, Emoji("🦊", 0.9, (31, 0, 51, 20))]) == ["🎉🦊!"]
     assert put([Word("🎊!", (10, 0, 36, 20), 0.9)], [party, Emoji("❕", 0.9, (28, 0, 36, 20))]) == ["🎉!"]
+    assert put([Word("🎊❔", (10, 0, 36, 20), 0.9)], [party]) == ["🎉?"]                                # seen by the line's reading alone
     assert put([Word("🐝!🦊", (10, 0, 58, 20), 0.9)], [party]) == ["🎉!🦊"]                            # only the first was found
     assert put([Word("(🐝🐺🦊)", (0, 0, 80, 20), 0.9)], [Emoji("🎉", 0.9, (30, 0, 50, 20))]) == ["(🐝🎉🦊)"]
     assert put([Word("🐝!", (10, 0, 36, 20), 0.9)], [party, Emoji("🦊", 0.9, (36, 0, 56, 20))]) == ["🎉!", "🦊"]
@@ -169,6 +170,9 @@ def test_a_clear_word_is_not_taken_for_an_emoji():
     assert put("O", 0.4, "🔴", 0.6) == ["🔴"]
     three = [Word(t, (10, y, 60, y + 20), 0.9) for t, y in (("one", 10), ("two", 40), ("3", 70))]
     assert place(three, [Emoji("🧿", 0.8, (0, 0, 100, 100))], lambda *w: Word(*w), _is_emoji) == three
+    faint = Emoji("🦿", 0.92, (0, 0, 40, 40), True)
+    for text, sure, left in (("›", 0.89, "›"), ("a", 0.4, "a"), ("·", 0.4, "🦿")):
+        assert [w.text for w in place([Word(text, (5, 5, 35, 25), sure)], [faint], lambda *w: Word(*w), _is_emoji)] == [left]
 
 
 def test_two_opinions_on_an_emoji():

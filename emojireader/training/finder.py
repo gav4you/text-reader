@@ -220,7 +220,7 @@ def loss_of(got, peak, rest, at):
 
 def check(model, pages):
     """On whole pages at three sizes: emojis found, and marks where none is, for each 100 emojis."""
-    from ..reader import boxes_of, overlap
+    from ..reader import SURE, boxes_of, overlap
     model.eval()
     out = {}
     for scale in (0.75, 1, 2):
@@ -232,7 +232,7 @@ def check(model, pages):
                 got = model(torch.from_numpy(part[:h, :w, ::-1].copy()).permute(2, 0, 1)[None].float() / 255)[0].float().numpy()
             b = boxes * scale
             b = b[(b[:, 2] < w) & (b[:, 3] < h)]
-            marks = [m for m, _ in boxes_of(got)]
+            marks = [m for m, _ in boxes_of(got, SURE)]
             hit = np.array([[overlap(m, t) > 0.4 for t in b] for m in marks]).reshape(len(marks), len(b))
             true, found, wrong = true + len(b), found + hit.any(0).sum(), wrong + (~hit.any(1)).sum()
         out[scale] = f"{found / true:.1%} +{100 * wrong / true:.1f}"
