@@ -92,8 +92,8 @@ What to know about these numbers:
 - **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
   likely, and a clearly read word stays unless the emoji is at least 95% sure.
   On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
-  then a scrap of an emoji is read as a number: about 50 on these pages when clean, among
-  15,000 emojis.
+  then a scrap of an emoji is read as a number: 39 times on these pages when
+  clean, among 15,000 emojis.
 - **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
   typed ones unless they were found with a sure name. Elsewhere about one in five
   is still read wrongly.
