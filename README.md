@@ -32,7 +32,8 @@ A picture is read at its own size and at double size, and the two are joined.
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
-The last rule for spaces in addresses (below) came later and isn't in these numbers.
+The last rule for spaces in addresses and the present emoji reader (both below) came later
+and aren't in these numbers. The new emoji reader names more emojis, and also sees a few that aren't there.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
 
@@ -90,24 +91,21 @@ What the tables do not show:
   PP-OCRv6 misses share a line with an emoji, and some are short numbers it
   turns upside down. The real gains are blurred text, icons taken for words,
   and lines with emojis.
-- **Emojis are far from done.** The test pages use Twemoji. How well the namer (below)
-  does depends on who drew the emoji:
+- **Emojis have got better since, but are far from done.** The emoji reader (below) was
+  replaced after that test, and now finds emojis by itself. How well it does depends on who
+  drew them. On pages that hold every emoji once it names these shares right:
 
-  | 60 or 20 practice pages | Clean | Blurred | Before, clean | Before, blurred |
-  |---|---|---|---|---|
-  | Google's Noto, which it learned from | 98.2% | 94.8% | 93.4% | 85.6% |
-  | Twemoji, never shown to it here (60 pages) | 83.2% | 68.9% | 61.2% | 46.7% |
-  | Toss Face, never shown to it here | 64.9% | 55.0% | 41.7% | 32.8% |
-  | OpenMoji, never shown to it here | 61.3% | 36.5% | 31.4% | 14.8% |
+  | Drawn by | Clean | Blurred |
+  |---|---|---|
+  | Microsoft and Google, which it learned from | 98.5% to 99.3% | 93.6% to 95.8% |
+  | Samsung | 92.7% | 77.6% |
+  | Twemoji (X, Discord) | 89.5% | 79.8% |
+  | Apple | 87.6% | 71.8% |
+  | WhatsApp, Facebook, Messenger | 84.2% to 85.9% | 68.4% to 72.3% |
 
-  These are practice pages, which were looked at along the way. The Twemoji row is
-  measured with the present recognisers, the others with the ones just before. The network it
-  starts from learned from two billion web pictures, and **nobody can say whether
-  Twemoji was among them,** so the scores on styles "never shown to it here" may
-  flatter it. Most of what is left is naming: a face, animal or vehicle taken for
-  one that looks much like it, or an emoji it was too unsure of to report. Some
-  can't be told from the picture at all, like ➖ from a dash or a black flag on
-  a black page. Apple's emojis were never tried.
+  It is weaker on Toss Face and OpenMoji, and reads hardly any emoji drawn as a black
+  outline. [Its own page](emojireader/README.md#how-well-it-reads) has every style, what these
+  numbers leave out and what it still gets wrong.
 - **What is still missed on real pages.** Of the 22 plain words missed when clean, more than
   half are only cut in another place than the answer has them, such as "ago[2]" or "[edit]".
   True misreadings are "Tĥermal", "weeke" for "weekend" and a missed heading. When blurred,
@@ -125,7 +123,7 @@ What the tables do not show:
 
 ## How it works
 
-Four networks and a word list, all run on the processor:
+Five networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
@@ -140,10 +138,11 @@ Four networks and a word list, all run on the processor:
    differ, the larger recogniser also reads the lines it hasn't seen yet. Each
    reading is then tried on every strip the word was read from, and the one that
    fits them all best wins ([evidence.py](textreader/evidence.py)).
-4. **The namer** has a second look at each emoji, in colour. It says which one
-   it is, or that it is an icon and should be left unread. It starts from the
-   picture half of OpenCLIP, which had learned from web pictures what a tiger or
-   a trumpet looks like, however it is drawn. It is the largest file here.
+4. **The emoji reader** looks for emojis on the whole page, in colour, and says which
+   they are. What it finds takes its place among the words. It also has a second look at
+   emojis that only the recogniser saw, to name them or leave an icon unread. It is an
+   engine of its own, with its own folder, two networks, tests and training:
+   [emojireader/](emojireader/README.md).
 5. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
@@ -198,6 +197,7 @@ needed: everything here was trained on four processor cores.
 pip install -e .[train]
 playwright install chromium                                   # or set CHROMIUM to one you have
 python -m training.fonts                                      # downloads the fonts
+python -m training.photos                                     # and photos to draw on
 ```
 
 The recogniser, about four hours over four rounds:
@@ -247,10 +247,7 @@ python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pag
 python -m training.finder train --minutes 60 && python -m training.finder export
 ```
 
-The namer, about four hours. The commands are at the top of `training/namer.py`.
-Two things mattered most there: starting from a network that already knew
-pictures, and moving the trained one part of the way back to where it started,
-which cost nothing on known drawing styles and won some on new ones.
+The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).
 
 Then compare. Make choices on the `dev` pages only, and draw new `test` pages
 with `--first` for one final score, because pages 0 to 59 have been used:
