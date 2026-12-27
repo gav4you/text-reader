@@ -37,6 +37,18 @@ PAGES = {
              "npm:startbootstrap-creative@7.0.7/dist/index.html",
              "npm:startbootstrap-modern-business@5.0.7/dist/index.html", "npm:startbootstrap-landing-page@6.0.6/dist/index.html",
              "npm:startbootstrap-freelancer@7.0.7/dist/index.html", "npm:material-dashboard@3.0.9/pages/dashboard.html"],
+    # Many publishers, one or two pages each. Google's, Microsoft's, Mozilla's and Kubernetes' documentation is CC BY or CC BY-SA,
+    # GOV.UK is under the Open Government Licence, swift.org is Apache-2.0, AdminLTE MIT. Apple's own sites forbid automatic visits, so they are not here.
+    "wide": ["https://developers.google.com/maps/documentation/javascript/overview", "https://developer.android.com/guide/components/fundamentals",
+             "https://web.dev/articles/vitals", "https://docs.cloud.google.com/storage/docs/introduction",
+             "https://learn.microsoft.com/en-us/azure/virtual-machines/overview", "https://learn.microsoft.com/en-us/windows/apps/design/",
+             "https://learn.microsoft.com/en-us/dotnet/csharp/tour-of-csharp/", "https://learn.microsoft.com/en-us/power-bi/fundamentals/power-bi-overview",
+             "https://www.swift.org/", "https://www.swift.org/documentation/", "https://www.swift.org/blog/",
+             "https://developer.mozilla.org/en-US/docs/Web/CSS/grid", "https://kubernetes.io/docs/concepts/overview/",
+             "https://www.gov.uk/browse/tax", "https://www.gov.uk/bank-holidays", "https://docs.python.org/3/library/datetime.html",
+             "https://de.wikipedia.org/wiki/Hamburg", "https://fr.wikipedia.org/wiki/Lyon", "https://es.wikipedia.org/wiki/Madrid",
+             "https://pl.wikipedia.org/wiki/Krak%C3%B3w", "https://tr.wikipedia.org/wiki/%C4%B0stanbul",
+             "npm:admin-lte@4.0.0/dist/index.html"],
 }
 SIZES = [(1536, 864), (1280, 800), (1920, 1080), (820, 1100), (390, 844)]
 
@@ -68,7 +80,7 @@ WORDS_JS = r"""() => {
     if (/^\s/.test(text)) broken = true;
     if (!text.trim()) { broken = broken || text.length > 0; continue; }
     const style = getComputedStyle(e), pane = window_of(e);
-    const ok = shown(e) && pane && !drawn(e) && !/small-caps/.test(style.fontVariantCaps);
+    const ok = shown(e) && pane && !drawn(e) && !/icons|symbols/i.test(style.fontFamily) && !/small-caps/.test(style.fontVariantCaps);
     const photo = (() => { for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x);
       if (/url\(/.test(s.backgroundImage) && x.getBoundingClientRect().height > 60) return true;
       if (!/, 0\)$/.test(s.backgroundColor) && s.backgroundColor !== 'transparent') return false; } return false; })();
@@ -98,6 +110,13 @@ WORDS_JS = r"""() => {
   }
   return out.filter(p => p.seen).map(p => ({text: p.text, box: p.box, kind: p.kind}));
 }"""
+
+
+def inked(img, box):
+    """Whether anything is drawn there. Some pages keep hidden text that every test in the browser takes for shown."""
+    a, b, c, d = (max(0, int(v)) for v in box)
+    part = img[b:d, a:c]
+    return part.size > 0 and int((part.max(axis=(0, 1)).astype(int) - part.min(axis=(0, 1))).max()) > 24
 
 
 def address(page, folder):
@@ -146,7 +165,7 @@ def draw(job):
                 tab.wait_for_timeout(1500)
                 words = tab.evaluate(WORDS_JS)
                 img = cv2.imdecode(np.frombuffer(tab.screenshot(animations="disabled"), np.uint8), 1)[:, :, ::-1].copy()
-                words = [w for w in words if all(c in known for c in w["text"])]
+                words = [w for w in words if all(c in known for c in w["text"]) and inked(img, w["box"])]
                 if len(words) > 15:
                     out.append(dict(name=f"{page}#{view}", image=img, words=words, icons=[]))
             tab.close()

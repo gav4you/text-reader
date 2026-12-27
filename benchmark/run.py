@@ -56,7 +56,7 @@ def read_all(job):
     global _ours
     image, names, model, second = job
     if _ours is None:
-        _ours = TextReader(model, tesseract=True, threads=1, second=second)
+        _ours = TextReader(model, threads=1, second=second)
     parts, times = {}, {}
 
     def get(key, fn):
@@ -69,13 +69,16 @@ def read_all(job):
     a = {1: lambda: get("o1", lambda: _ours.read_once(image, 1)), 2: lambda: get("o2", lambda: _ours.read_once(image, 2))}
     b = {1: lambda: get("p1", lambda: stock(image, 1)), 2: lambda: get("p2", lambda: stock(image, 2))}
 
+    def ours():
+        return get("ours", lambda: _ours.readings(image))
+
     def tess():
         return get("t", lambda: _ours.read_tesseract(image))
 
-    recipe = {"ours": lambda: [a[2](), a[1]()], "ours+tess": lambda: [a[2](), a[1](), tess()], "ours-1x": lambda: [a[1]()],
+    recipe = {"ours": ours, "ours+tess": lambda: [*ours(), tess()], "ours-1x": lambda: [a[1]()],
               "ours-2x": lambda: [a[2]()], "tesseract": lambda: [tess()], "ppocr": lambda: [b[1]()], "ppocr-2x": lambda: [b[2]()],
               "merged": lambda: [b[2](), b[1](), tess()]}
-    uses = {"ours": ("o2", "o1"), "ours+tess": ("o2", "o1", "t"), "ours-1x": ("o1",), "ours-2x": ("o2",), "tesseract": ("t",),
+    uses = {"ours": ("ours",), "ours+tess": ("ours", "t"), "ours-1x": ("o1",), "ours-2x": ("o2",), "tesseract": ("t",),
             "ppocr": ("p1",), "ppocr-2x": ("p2",), "merged": ("p2", "p1", "t")}
     out = {}
     for n in names:
@@ -83,7 +86,7 @@ def read_all(job):
         start = time.time()
         words = readings[0] if n in ("tesseract", "ppocr", "ppocr-2x") else _ours.combine(readings)
         out[n] = ([(w.text, w.box) for w in words], sum(times[k] for k in uses[n]) + time.time() - start)
-    return out, {k: list(v) for k, v in parts.items()}
+    return out, {k: [list(r) for r in v] if k == "ours" else list(v) for k, v in parts.items()}
 
 
 def main():

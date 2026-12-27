@@ -12,7 +12,8 @@ SIDE = 1280                 # a picture is searched for lines at this size, whic
 LONG = 2.5                  # only boxes this much wider than high count: a line, not a lone "OK"
 ASKED = 10                  # lines that are read both ways round
 FINE = 0.93                 # a picture whose lines are read this surely, with
-ENOUGH = 40                 # this many letters, is the right way up without a look at the other ways
+ENOUGH = 40                 # this many letters, is the right way up without a look at the other ways. A picture with fewer is never turned:
+#                             it may be a chart with labels that run both up and down, which are read line by line
 GUESS = 0.75                # text that is upside down is still read as something, with chances around this
 BETTER = 1.5                # a turned picture must read this much better: leaving one as it is does less harm than turning one wrongly
 LEAST = 2.0                 # and have at least this much to show for it
@@ -34,27 +35,28 @@ def lines(image, find):
 
 
 def shows(crops, recognize):
-    """How much the crops look like text that is the right way up, and whether they surely are."""
+    """How much the crops look like text that is the right way up, how many letters they have, and whether they surely are upright."""
     chances = [c[1] for chars, _ in recognize(crops) for c in chars if not c[0].isspace()] if crops else []
     chances = np.array(chances or [0.0])
-    return float((chances - GUESS).sum()), len(chances) >= ENOUGH and chances.mean() >= FINE
+    return float((chances - GUESS).sum()), len(chances), len(chances) >= ENOUGH and chances.mean() >= FINE
 
 
 def turns_needed(image, find, recognize):
     """How many quarter turns to the left put the picture upright: 0 to 3. `find` gives the corners of the lines of a picture."""
-    shown = np.zeros(4)
+    shown, letters = np.zeros(4), np.zeros(4)
     for quarter in (0, 1):
         found = lines(np.ascontiguousarray(np.rot90(image, quarter)), find)
         for runs_so in sorted({k for _, k in found}):
             crops = [c for c, k in found if k == runs_so]
             for half in (0, 2):
                 turns = (quarter + runs_so + half) % 4
-                much, sure = shows([np.ascontiguousarray(np.rot90(c, half)) for c in crops], recognize)
+                much, count, sure = shows([np.ascontiguousarray(np.rot90(c, half)) for c in crops], recognize)
                 if turns == 0 and sure:
                     return 0
                 shown[turns] += much
+                letters[turns] += count
     best = int(shown.argmax())
-    return best if shown[best] >= max(LEAST, shown[0] + LEAST, BETTER * shown[0]) else 0
+    return best if letters[best] >= ENOUGH and shown[best] >= max(LEAST, shown[0] + LEAST, BETTER * shown[0]) else 0
 
 
 def turned_back(box, turns, shape):
