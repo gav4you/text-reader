@@ -57,11 +57,20 @@ class Recognizer:
         for part in (some[i:i + self.batch_size] for some in alike.values() for i in range(0, len(some), self.batch_size)):
             probs = self.session.run(None, {self.entry: batch([strips[j] for j in part])})[0]
             if self.columns is not None:
+                lost = ~np.isin(probs.argmax(2), self.columns)             # a sign that only the donor knows, as the ⁄ of "1⁄2"
                 probs = np.where(self.columns < 0, 0, probs[:, :, self.columns])
-            for j, p in zip(part, probs):
+                probs[lost] = np.eye(1, probs.shape[2], dtype=probs.dtype) * 0.99
+            else:
+                lost = np.zeros(probs.shape[:2], bool)
+            for j, p, gone in zip(part, probs, lost):
                 width = strips[j].shape[1]
                 steps = -(-width // STEP)
                 p = np.asarray(p[:steps])
-                out[j] = [(ch, c, a * STEP / width, min(1.0, (b + 1) * STEP / width), p[a:b + 1].max(0), a, b)
-                          for ch, c, a, b in decode(p, self.charset)], p
+                read = decode(p, self.charset)
+                for t in np.flatnonzero(gone[:steps]):            # the letters beside it are no whole word, "12"
+                    for k in (max((k for k, c in enumerate(read) if c[3] < t), default=None),
+                              min((k for k, c in enumerate(read) if c[2] > t), default=None)):
+                        if k is not None:
+                            read[k] = (read[k][0], 0.0, *read[k][2:])
+                out[j] = [(ch, c, a * STEP / width, min(1.0, (b + 1) * STEP / width), p[a:b + 1].max(0), a, b) for ch, c, a, b in read], p
         return out

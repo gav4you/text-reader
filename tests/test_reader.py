@@ -23,6 +23,7 @@ from textreader.reader import (
     plainer,
     part_notes,
     respace,
+    right_way,
     second_guess,
     settle,
     split_words,
@@ -197,7 +198,7 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("Power Bl, a Ul kit, APls and KPls") == "Power BI, a UI kit, APIs and KPIs"
     assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
     assert read("so it goes.…") == "so it goes…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Als", "Bls", "Pauls"):
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Als", "Bls", "Pauls"):
         assert read(text) == text
 
 
@@ -569,10 +570,10 @@ def test_an_apostrophe_is_not_read_into_the_letter_before_it_too(read, meant):
 
 
 def test_large_letters_that_both_sizes_miss_are_read_from_a_smaller_picture():
-    img = Image.new("RGB", (900, 400), "white")
+    img = Image.new("RGB", (2200, 1200), "white")
     draw = ImageDraw.Draw(img)
-    draw.text((40, 40), "TOTAL 31.000", fill="black", font=ImageFont.load_default(size=100))
-    draw.text((40, 300), "small print", fill="black", font=ImageFont.load_default(size=20))
+    draw.text((40, 40), "TOTAL 31.000", fill="black", font=ImageFont.load_default(size=200))
+    draw.text((40, 700), "small print", fill="black", font=ImageFont.load_default(size=30))
     reader = TextReader(tesseract=False, keen=None)
     find = reader.find_lines
     reader.find_lines = lambda image, scale=1: [] if scale >= 1 else find(image, scale)         # as on a photographed receipt
@@ -619,6 +620,40 @@ def test_an_amount_cut_at_its_comma_is_taken_whole_from_the_other_size():
         assert merge(words, [replace(whole, confidence=0.8)], Rules()) == words                  # not when the other is unsure
     other = Word("36,000", whole.box, 1.0)
     assert merge([other], [whole], Rules()) == [other]
+
+
+def test_a_whole_amount_is_not_glued_to_the_number_beside_it():
+    two = [Word("8", (0, 0, 10, 20), 1.0), Word("15,884.60", (18, 0, 100, 20), 1.0)]
+    assert merge(two, [Word("815,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two
+    one = [Word("5,000", (12, 0, 60, 20), 1.0)]
+    assert merge(one, [Word("15,000", (0, 0, 60, 20), 0.98)], Rules()) == one
+
+
+def test_a_line_that_reads_both_ways_up_goes_by_the_others_or_is_left_out():
+    def sure(line):
+        return sum(len(w[0]) for w in line)
+
+    clear, turnable, same = ([("ASPHERICAL",)], []), ([("009",)], [("600",)]), ([("808",)], [("808",)])
+    assert right_way([clear, turnable], sure) == [0, 0]
+    assert right_way([clear[::-1], turnable], sure) == [1, 1]
+    assert right_way([turnable, same], sure) == [None, 0]
+
+
+@pytest.mark.parametrize("size", [(3, 3), (20, 3000), (3000, 20), (900, 60)])
+def test_thin_and_tiny_pictures(size):
+    assert TextReader(tesseract=False).read(Image.new("RGB", size, "white")) == []
+
+
+def test_a_sign_only_the_donor_knows_makes_the_letters_beside_it_unsure():
+    reader = TextReader(threads=1).third
+    known, probs = len(reader.columns), np.zeros((1, 6, reader.columns.max() + 2), np.float32)
+    strange = next(k for k in range(1, probs.shape[2]) if k not in set(reader.columns))
+    one, two, three = (reader.columns[reader.charset.index(c) + 1] for c in "123")
+    for t, k in enumerate((one, strange, two, reader.columns[reader.charset.index(" ") + 1], three, 0)):
+        probs[0, t, k] = 1
+    reader.session = type("Session", (), {"run": lambda *_: [probs]})()
+    (chars, grid), = reader([np.zeros((48, 48, 3), np.uint8)])
+    assert [(c[0], c[1]) for c in chars] == [("1", 0), ("2", 0), (" ", 1), ("3", 1)] and grid.shape[1] == known
 
 
 def test_a_lone_digit_that_the_first_recogniser_leaves_out_is_taken_from_the_larger_one():
@@ -680,14 +715,19 @@ def spread(text, step=40, high=30, y=0):
     return out
 
 
-def test_letters_set_far_apart_are_joined():
-    assert [w.text for w in gather(spread("NEW ARR|VALS"))] == ["NEW", "ARRIVALS"]
-    assert [w.text for w in gather(spread("SP⭕RT"))] == ["SPORT"]
-    whole = gather(spread("MENU"))[0]
+def test_letters_set_far_apart_are_joined_to_listed_words_only():
+    lists = Speller(Recognizer().charset).lists
+    assert [w.text for w in gather(spread("NEW ARR|VALS"), lists)] == ["NEW", "ARRIVALS"]
+    assert [w.text for w in gather(spread("SP⭕RT"), lists)] == ["SPORT"]
+    whole = gather(spread("MENU"), lists)[0]
     assert whole.box == (0, 0, 125, 30) and whole.confidence == 0.9
-    for text, step in (("MTWTFSS", 40), ("ABCDEF", 40), ("MENU", 90), ("ABC", 40), ("menu", 40)):      # a calendar, a keyboard, a table
+    for text, step in (("MTWTFSS", 40), ("ABCDEF", 40), ("MENU", 90), ("ABC", 40), ("menu", 40),      # a calendar, a keyboard, a table
+                       ("JFMAMJJASOND", 40), ("PWDL", 40), ("010200301RHE", 40), ("NO12345OK", 40), ("BACCAC", 40)):
         words = spread(text, step)
-        assert gather(words) == words
+        assert gather(words, lists) == words
+    sizes = [Word(t, (40 * k, 0, 40 * k + 20, 30), 0.9) for k, t in enumerate(["XS", "S", "M", "L", "XL"])]
+    assert gather(sizes, lists) == sizes
+    assert gather(spread("MENU"), lambda text: None) == spread("MENU")                               # without a word list
 
 
 def test_unsure_accents_go_from_a_page_without_sure_ones():
