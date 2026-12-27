@@ -42,6 +42,7 @@ UNSURE = 0.95               # a line with a letter below this is read again. Set
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
 DOUBTFUL = 0.9              # and if the recogniser is less sure of it than this: "Dec 26 2026" can be set just as tight
+RAISED = 8                  # rows of that strip by which a footnote's number stands higher than the word it follows
 FAINT = 60                  # with less contrast than this, ink and paper are hard to tell apart
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
@@ -55,6 +56,7 @@ NAMES = frozenset("""iago iain ibid ibook ibooks icar icloud ifor igor ihome iho
     iles ilias ilie imus ione isha ishan isolde isom""".split())       # not "I ran"
 CARON = re.compile(r"[ďťľ](?=['’]s\b)")                    # "Richarď's": the apostrophe is read twice
 CUT = re.compile(r"(?:(?<=\d)(?= \d)|(?<=[\w:/])(?= /)|(?<=\w)(?= @\w+\.)|(?<=[/@])(?= \w))( )")          # "SKU-67 152", "http: //", "kim @mit.io"
+NOTE = re.compile(r"[^\W\d_]{3,}[^\w\s]{0,2}(\d{1,3})(?!\S)")          # "Europa,19", but not "km2"
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
 INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")
 QUOTED = re.compile(r"(?<![^\W\d_])'|'(?![^\W\d_])")       # as in f'hello', where the first one isn't an apostrophe
@@ -432,6 +434,33 @@ def respace(chars, crop, listed=lambda text: None):
     return out
 
 
+def part_notes(chars, crop):
+    """Puts a space before a footnote's raised number, which the line finder may take along with the word: "Europa,19"."""
+    text = "".join(c[0][0] for c in chars)
+    notes = list(NOTE.finditer(text))
+    if not notes:
+        return chars
+    line = strip(crop).astype(np.float32).mean(2)
+    if np.ptp(line) < FAINT:
+        return chars
+    away = np.abs(line - np.median(line))
+    ink = away > max(25, away.max() / 2.5)
+
+    def foot(k):
+        """The lowest row with ink of a character."""
+        a, b = (int(chars[k][x] * ink.shape[1]) for x in (2, 3))
+        return max(np.flatnonzero(ink[:, a:max(b, a + 4)].any(1)), default=None)
+
+    out = list(chars)
+    for m in reversed(notes):
+        i = m.start(1)
+        word, number = ([f for f in map(foot, some) if f is not None] for some in (
+            [k for k in range(m.start(), i) if text[k].isalpha() and text[k] not in "gjpqyçQJ"], range(i, m.end())))
+        if word and number and np.median(word) - max(number) >= RAISED:
+            out.insert(i, (" ", 1.0, chars[i - 1][3], chars[i][2]))
+    return out
+
+
 def look_again(chars):
     """Whether the larger recogniser should read this line too."""
     text = "".join(c[0] for c in chars)
@@ -529,7 +558,8 @@ class TextReader:
 
     def correct(self, chars, grid, crop):
         chars = tidy(second_guess(chars, self.recognize.charset))
-        return respace(self.spell(chars, grid), crop, self.spell.lists) if self.spell else respace(chars, crop)
+        chars = respace(self.spell(chars, grid), crop, self.spell.lists) if self.spell else respace(chars, crop)
+        return part_notes(chars, crop)
 
     def read_once(self, image, scale=1, quads=None):
         """One reading of the whole picture at one size. `quads`: its lines, if they are known."""

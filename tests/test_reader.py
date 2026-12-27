@@ -18,6 +18,7 @@ from textreader.reader import (
     look_again,
     merge,
     plainer,
+    part_notes,
     respace,
     second_guess,
     settle,
@@ -477,6 +478,17 @@ def test_an_i_is_parted_from_the_word_it_ran_into(read, gap, meant):
         x += 16 + (gap if k == 0 else 3)
     listed = Speller([*map(chr, range(65, 91)), *map(chr, range(97, 123)), "'"]).lists
     assert "".join(c[0] for c in respace(chars, crop, listed)) == meant
+
+
+@pytest.mark.parametrize("read, foot, meant", [("Europa,19", 22, "Europa, 19"), ("Europa,19", 38, "Europa,19"), ("Europa,19", 32, "Europa,19"),
+                                              ("km2", 22, "km2"), ("Type99b", 22, "Type99b")])
+def test_a_footnotes_raised_number_is_parted_from_its_word(read, foot, meant):
+    crop = np.full((48, 200, 3), 255, np.uint8)
+    chars = []
+    for k, c in enumerate(read):
+        crop[10:foot if c.isdigit() else 46 if c == "p" else 38, 20 * k:20 * k + 16] = 0
+        chars.append((c, 1.0, k / 10, (20 * k + 16) / 200))
+    assert "".join(c[0] for c in part_notes(chars, crop)) == meant
 
 
 @pytest.mark.parametrize("read, meant", [("Richarď's", "Richard's"), ("Roberť’s", "Robert’s"), ("loď", "loď"), ("ťuk", "ťuk")])
