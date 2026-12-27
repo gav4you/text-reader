@@ -216,7 +216,8 @@ Eight networks and a word list, all run on the processor:
 
 [checks.py](textreader/checks.py) can go over the words afterwards. `check(words)` adds up a
 receipt and tries the check digits of card, book and bank account numbers. It confirms the
-numbers that agree and points at those that may be misread. It never changes one.
+numbers that agree and points at those that may be misread, also at a price with a letter in it, such as
+"114.0C". It never changes one.
 
 `reader.read(picture, unsure=True)`, or `--unsure`, also gives the words that are otherwise
 dropped, and `word.unsure` tells which ones a person should look at. Without it a word below 0.5 is

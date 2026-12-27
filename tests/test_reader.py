@@ -669,6 +669,14 @@ def test_check_digits_put_a_misread_number_in_doubt():
     assert check(page_of("Order 1234 5678 9012", "Call 555 123 4567")) == []
 
 
+def test_a_price_with_a_letter_in_it_is_doubtful():
+    from textreader.checks import letters
+    rows = ["Tea 12.00", "Rice 114.0C", "Milk 55.DC", "Oil S0.46", "Salt 1.50", "Total 1,382.96", "Box B12.5 v1.22 A4 USB3.00"]
+    words = page_of(*rows)
+    assert [words[c.words[0]].text for c in letters(words)] == ["114.0C", "55.DC", "S0.46"]
+    assert not letters(page_of("Water 36.5C", "Oven 20.0C", "Tea 12.00"))
+
+
 def test_unsure_words_are_given_only_when_asked_for_and_numbers_must_be_surer():
     from textreader.checks import best_of, hard_to_read
     def word(text, sure):

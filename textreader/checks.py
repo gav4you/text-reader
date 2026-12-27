@@ -3,7 +3,8 @@
 A receipt's cash less its total is its change, and its lines add up to its total. Card numbers, book
 numbers and IBANs hold digits worked out from the others. Where such a sum holds, its numbers
 were almost surely read right. Where one would hold if a single digit were another one, that number is in doubt.
-Where it fails in any other way nothing is said: discounts, notes and missing lines break a sum too."""
+Where it fails in any other way nothing is said: discounts, notes and missing lines break a sum too.
+A letter inside a price, as in "114.0C", puts it in doubt as well."""
 import re
 from dataclasses import dataclass, replace
 
@@ -12,6 +13,8 @@ KIND = (("change", r"change|kembali(?:an)?|kmbali|due back"), ("cash", r"cash|tu
         ("less", r"disc(?:ount)?|diskon|promo|voucher|potongan|hemat"), ("part", r"sub ?-?total|s\.?total|subttl"),
         ("more", r"tax|pajak|ppn|pb1?|vat|service|serv|svc|srv|charge|round(?:ing)?|pembulatan|tip"),
         ("total", r"(?:grand|net)? ?(?:total|ttl|jumlah|amount)(?: due)?"))
+PRICE = re.compile(r"[$€£]?\d{1,3}(?:[.,]?\d{3})*[.,]\d\d")
+ALIKE = str.maketrans("OoQDCIlSB", "000001158")      # letters that faint digits are read as
 COUNT = re.compile(r"\b(?:items?|qty|pcs|quantity)\b|#", re.I)      # "TOTAL ITEMS 5" is not money
 HARD = 1 / 3, 3             # from this share of unsure words, among at least so many, a picture is too poor to trust
 ROUNDED = 100               # a gap of one unit is how the till rounds, and says nothing either way
@@ -24,7 +27,7 @@ IBANS = dict(zip("AT BE BG CH CY CZ DE DK EE ES FI FR GB GI GR HR HU IE IL IT LI
 
 @dataclass(frozen=True)
 class Check:
-    kind: str           # "change", "total", "lines", "card", "book" or "iban"
+    kind: str           # "change", "total", "lines", "letter", "card", "book" or "iban"
     words: tuple        # the places of its numbers in the list of words
     holds: bool
     doubtful: tuple = ()    # where it fails: the words of which ones, with one other digit, would mend it
@@ -163,6 +166,14 @@ def numbers(words):
     return out
 
 
+def letters(words):
+    """The prices with a letter in them, on a page that has at least three others with cents: elsewhere "36.5C" is no price."""
+    if sum(bool(PRICE.fullmatch(w.text)) for w in words) < 3:
+        return []
+    return [Check("letter", (i,), False, (i,)) for i, w in enumerate(words)
+            if not PRICE.fullmatch(w.text) and any(map(str.isdigit, w.text)) and PRICE.fullmatch(w.text.translate(ALIKE))]
+
+
 def check(words):
     """Every check a page's words allow. The words themselves stay as they are."""
-    return receipt(words) + numbers(words)
+    return receipt(words) + letters(words) + numbers(words)
