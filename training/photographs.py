@@ -5,10 +5,11 @@
 Two openly licensed sets, fetched when needed and never kept in this repository:
 the train split of CORD (photographed Indonesian receipts, CC BY 4.0) and the
 train split of TextOCR (words on signs and things, CC BY 4.0) on photos from
-Open Images (CC BY 2.0). Their other splits are left alone, for tests.
+Open Images (CC BY 2.0). Their other splits are left alone, for tests. CORD has some
+photos twice, also across its splits, so those are skipped.
 
-Some of their answers are wrong, and a wrong answer teaches wrong letters. So both recognisers read
-every line, and lines whose answer they surely contradict are left out. The lines go into the folders
+Some of their answers are wrong, and a wrong answer teaches wrong letters. So two recognisers read
+every line (always the same two, which hadn't learned from these photos), and lines whose answer they surely contradict are left out. The lines go into the folders
 `receipts` and `signs`. The last twentieth of each set, from other photos, goes into `dev`, for practice:
 never train on that one.
 """
@@ -33,6 +34,11 @@ PARTS = ("00000-of-00004-b4aaeceff1d90ecb", "00001-of-00004-7dbbe248962764c5",
 TEXTOCR = "https://dl.fbaipublicfiles.com/textvqa/data/textocr/TextOCR_0.1_train.json"
 PHOTO = "https://open-images-dataset.s3.amazonaws.com/train/{}.jpg"
 KNOWN = frozenset(LATIN) | {" "}
+REPEATS = frozenset((          # photos of CORD's train split, counted from 0, that are also in its test or validation split, or earlier in this one
+    6, 15, 44, 56, 84, 97, 107, 109, 133, 148, 164, 207, 215, 221, 227, 234, 251, 256, 263, 283, 285, 325, 353, 354, 360, 391, 405, 420, 426,
+    428, 463, 466, 470, 483, 489, 504, 525, 533, 552, 566, 578, 589, 593, 615, 626, 627, 636, 641, 646, 648, 650, 654, 658, 663, 665, 673,
+    679, 684, 691, 698, 703, 704, 723, 726, 732, 733, 746, 753, 760, 764, 765, 766, 773, 785, 792, 797, 798))
+JUDGES = "https://raw.githubusercontent.com/gav4you/text-reader/ffbcdd0aee659772f9fb66feb66cbd1d800f07bd/textreader/models/{}.onnx"
 LEAST = 9             # pixels; smaller letters can't be made out
 STEEP = 25            # degrees; the line finder gives upright lines
 
@@ -41,8 +47,11 @@ def fetch(url, path):
     if not path.exists():
         part = path.with_name(path.name + ".part")
         with urllib.request.urlopen(url, timeout=120) as r, part.open("wb") as f:
+            size = 0
             while block := r.read(1 << 20):
-                f.write(block)
+                size += f.write(block)
+        if size != int(r.headers.get("Content-Length", size)):
+            raise OSError(f"{url} broke off")
         part.rename(path)
     return path
 
@@ -108,15 +117,20 @@ def rows(img, words):
     return out
 
 
-def receipts(path):
+def receipts(job):
+    """The lines of every receipt in one file, whose first one is number `at` of the split."""
     import pyarrow.parquet as pq
+    path, at = job
     out = []
     for batch in pq.ParquetFile(path).iter_batches(batch_size=8):
         for r in batch.to_pylist():
+            at += 1
+            if at - 1 in REPEATS:
+                continue
             img = cv2.imdecode(np.frombuffer(r["image"]["bytes"], np.uint8), 1)
             words = [(w["text"], np.float32([[w["quad"][f"x{k}"], w["quad"][f"y{k}"]] for k in range(1, 5)]))
                      for line in json.loads(r["ground_truth"])["valid_line"] for w in line["words"]]
-            out += rows(img, words)
+            out.append(rows(img, words))
     return out
 
 
@@ -155,25 +169,26 @@ def doubtful(kind, label, large, small):
 _readers = None
 
 
-def reread(rows):
-    """What both recognisers read on each line."""
+def reread(job):
+    """What the larger and the smaller recogniser read on each line."""
     global _readers
-    from textreader.reader import MODEL, SECOND
     from textreader.recognizer import Recognizer
 
     from .train import cut
-    _readers = _readers or [Recognizer(SECOND, 1), Recognizer(MODEL, 1)]
+    rows, judges = job
+    _readers = _readers or [Recognizer(path, 1) for path in judges]
     crops = [cut(r) for r in rows]
     return list(zip(*([("".join(c[0] for c in chars).strip(), min((c[1] for c in chars if not c[0].isspace()), default=0))
                        for chars, *_ in reader(crops)] for reader in _readers)))
 
 
-def keep(kind, found, pool, out):
-    """Saves the lines worth learning from, and practice lines from other photos."""
-    parts = [found[i:i + 64] for i in range(0, len(found), 64)]
+def keep(kind, photos, pool, out, judges):
+    """Saves the lines worth learning from, and practice lines from other photos. `photos` holds the lines of each photo."""
+    found = [r for lines in photos for r in lines]
+    parts = [(found[i:i + 64], judges) for i in range(0, len(found), 64)]
     read = [r for part in pool.map(reread, parts) for r in part]
     good = [not doubtful(kind, row[2], *r) for row, r in zip(found, read)]
-    split = int(len(found) * 0.95)
+    split = sum(map(len, photos[:int(len(photos) * 0.95)]))
     for folder, some in ((kind, range(split)), ("dev", range(split, len(found)))):
         rows = [found[i] for i in some if good[i]]
         (out / folder).mkdir(parents=True, exist_ok=True)
@@ -191,9 +206,9 @@ def main():
     a = p.parse_args()
     (a.cache / "photos").mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(a.workers) as pool:
-        files = [fetch(CORD.format(k), a.cache / f"cord-{k}.parquet") for k in PARTS]
-        found = [r for part in pool.map(receipts, files) for r in part]
-        keep("receipts", found, pool, a.out)
+        judges = [fetch(JUDGES.format(name), a.cache / f"judge-{name}.onnx") for name in ("latin-large", "latin")]
+        files = [(fetch(CORD.format(k), a.cache / f"cord-{k}.parquet"), 200 * i) for i, k in enumerate(PARTS)]
+        keep("receipts", [lines for part in pool.map(receipts, files) for lines in part], pool, a.out, judges)
         marks = json.loads(fetch(TEXTOCR, a.cache / "textocr-train.json").read_bytes())
         jobs = []
         for k in random.Random(a.seed).sample(sorted(marks["imgs"]), len(marks["imgs"])):
@@ -206,8 +221,7 @@ def main():
         del marks
         with ThreadPoolExecutor(24) as get:                     # many small files
             got = list(get.map(photo, [j[:2] for j in jobs]))
-        found = [r for part in pool.map(signs, [j[1:] for j, ok in zip(jobs, got) if ok], chunksize=16) for r in part]
-        keep("signs", found, pool, a.out)
+        keep("signs", list(pool.map(signs, [j[1:] for j, ok in zip(jobs, got) if ok], chunksize=16)), pool, a.out, judges)
 
 
 if __name__ == "__main__":

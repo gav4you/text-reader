@@ -8,6 +8,7 @@ import argparse
 import io
 import pickle
 import random
+import re
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -51,6 +52,11 @@ class Slip:
         return r.choice([str.upper, str.upper, str.title, str.capitalize, str])(words)
 
     def line(self):
+        """Mostly with every digit as likely as the next. Real prices are full of zeros, and teach the reader to take a faint 9 or 6 for one."""
+        line = self.usual()
+        return line if self.rng.random() < 0.3 else re.sub(r"\d", lambda _: self.rng.choice("0123456789"), line)
+
+    def usual(self):
         r, d = self.rng, lambda n: "".join(self.rng.choice("0123456789") for _ in range(n))
         if r.random() < self.prices:
             return " ".join(self.money() for _ in range(r.choice([1, 1, 1, 2]))).strip()[:44]

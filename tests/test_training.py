@@ -1,3 +1,4 @@
+import json
 import pickle
 import random
 
@@ -11,7 +12,8 @@ from torch import nn  # noqa: E402
 from training.blend import blend  # noqa: E402
 from training.blur import camera  # noqa: E402
 from training.donor import extend  # noqa: E402
-from training.photographs import doubtful, keep, rows, runs  # noqa: E402
+from training.photographs import REPEATS, doubtful, fetch, keep, receipts, rows, runs  # noqa: E402
+from training.print import Slip, printed  # noqa: E402
 from training.train import cut  # noqa: E402
 
 
@@ -76,15 +78,45 @@ def test_an_answer_both_readers_contradict_is_left_out(kind, answer, large, smal
 
 def test_practice_lines_are_kept_apart(tmp_path, monkeypatch):
     import training.photographs as p
-    monkeypatch.setattr(p, "reread", lambda part: [((r[2], 1.0), (r[2], 1.0)) for r in part])
-    lines = [(b"", (0, 0, 1, 1), str(i)) for i in range(100)]
+    wrong = {"7", "298"}
+    monkeypatch.setattr(p, "reread", lambda job: [((r[2] + "x" * (r[2] in wrong), 1.0),) * 2 for r in job[0]])
+    photos = [[(b"", (0, 0, 1, 1), str(n)) for n in range(i, i + 3)] for i in range(0, 300, 3)]
+    def good(photos): return [r for lines in photos for r in lines if r[2] not in wrong]
 
     class Here:
         map = staticmethod(map)
-    keep("receipts", lines, Here, tmp_path)
+    keep("receipts", photos, Here, tmp_path, None)
     learned, practice = (pickle.loads((tmp_path / d / "receipts.pkl").read_bytes()) for d in ("receipts", "dev"))
-    assert learned == lines[:95] and practice == lines[95:]
+    assert learned == good(photos[:95]) and practice == good(photos[95:])
 
+
+def test_a_download_that_breaks_off_is_not_kept(tmp_path, monkeypatch):
+    class Cut:
+        headers = {"Content-Length": "10"}
+        parts = [b"half", b""]
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def read(self, _): return self.parts.pop(0)
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_, **__: Cut())
+    with pytest.raises(OSError):
+        fetch("https://example.org/a", tmp_path / "a")
+    assert not (tmp_path / "a").exists()
+
+
+def test_drawn_print_has_every_digit_about_as_often():
+    class Words:
+        word = invented = line = staticmethod(lambda: "tea")
+    slip = Slip(Words, 1, prices=0.5)
+    digits = "".join(c for _ in range(3000) for c in slip.line() if c.isdigit())
+    assert all(0.06 < digits.count(c) / len(digits) < 0.16 for c in "0123456789")
+
+
+def test_the_share_of_lines_with_a_camera_blur():
+    img = np.full((60, 300, 3), 255, np.uint8)
+    cv2.putText(img, "Total 12", (20, 42), 0, 1.0, (0, 0, 0), 2)
+    row = cv2.imencode(".png", img)[1].tobytes(), (15, 12, 200, 48), "Total 12"
+    def sharp(share): return np.mean([cv2.Laplacian(cut(row, random.Random(s), share), cv2.CV_64F).var() for s in range(60)])
+    assert sharp(1.0) < 0.7 * sharp(0.0)
 
 def test_a_camera_spreads_a_point_and_keeps_the_light():
     img = np.full((60, 60, 3), 40, np.uint8)
@@ -92,3 +124,20 @@ def test_a_camera_spreads_a_point_and_keeps_the_light():
     for seed in range(20):
         out = camera(img, 40, random.Random(seed))
         assert out.shape == img.shape and out.dtype == np.uint8 and out.max() <= 215 and abs(out[:10].mean() - 40) < 3
+
+
+def test_printed_text_lies_in_its_box():
+    from PIL import ImageFont
+    face = ImageFont.load_default(20).path.getvalue()
+    for seed in range(30):
+        img, (x0, y0, x1, y1) = printed("TOTAL 12.50", face, random.Random(seed))
+        assert 0 < x0 < x1 < img.shape[1] and 0 < y0 < y1 < img.shape[0] and x1 - x0 > 2 * (y1 - y0)
+
+
+def test_a_photo_that_is_also_a_test_photo_is_skipped(tmp_path):
+    pa, pq = pytest.importorskip("pyarrow"), pytest.importorskip("pyarrow.parquet")
+    data = cv2.imencode(".png", np.full((60, 200, 3), 255, np.uint8))[1].tobytes()
+    corners = dict(x1=20, y1=20, x2=80, y2=20, x3=80, y3=40, x4=20, y4=40)
+    photos = [dict(image=dict(bytes=data), ground_truth=json.dumps(dict(valid_line=[dict(words=[dict(text=str(n), quad=corners)])]))) for n in range(100, 110)]
+    pq.write_table(pa.Table.from_pylist(photos), tmp_path / "a.parquet")
+    assert [r[2] for lines in receipts((tmp_path / "a.parquet", 100)) for r in lines] == [str(n) for n in range(100, 110) if n not in REPEATS]

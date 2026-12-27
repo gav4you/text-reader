@@ -244,6 +244,10 @@ def main():
     print("after", words, flush=True)
     if error <= best:
         save(steady, a.out)
+    else:                                                  # the practice lines may not hold what this round was for
+        last = Path(a.out).with_suffix(".last.pt")
+        save(steady, last)
+        print(f"{a.out} holds earlier weights, which made fewer mistakes on the practice lines; the last ones are in {last}")
 
 
 if __name__ == "__main__":
