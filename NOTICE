@@ -22,6 +22,12 @@ Copyright (c) PaddlePaddle Authors, licensed under the Apache License 2.0.
 Changes: all weights were trained further on drawn pages so that it marks
 emojis as well as text. The derived model is textreader/models/finder.onnx.
 
+It also includes PP-OCRv6_medium_det
+(https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx),
+Copyright (c) PaddlePaddle Authors, licensed under the Apache License 2.0.
+Changes: none but that its weights are stored with 16 bits. It is
+textreader/models/finder-medium.onnx.
+
 It also includes a model derived from the image half of OpenCLIP's
 CLIP-convnext_base_w-laion2B-s13B-b82K-augreg
 (https://huggingface.co/laion/CLIP-convnext_base_w-laion2B-s13B-b82K-augreg, MIT),
@@ -43,7 +49,7 @@ CC0 1.0, as textreader/words/en.txt.xz, taken from the npm package
 an-array-of-english-words (MIT).
 
 It uses, without including them: RapidOCR (Apache-2.0), which carries the
-PP-OCRv6 small line finder (Apache-2.0); ONNX Runtime (MIT); and Tesseract
+PP-OCRv6 small line finder and recogniser (Apache-2.0); ONNX Runtime (MIT); and Tesseract
 (Apache-2.0).
 
 The licence of OpenCLIP:
