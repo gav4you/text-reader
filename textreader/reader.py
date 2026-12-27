@@ -492,14 +492,14 @@ def respace(chars, crop, listed=lambda text: None):
             most = max(most, run)
         return most
 
-    def apart(i, j):
-        """Whether they stand as far apart as cells. Judged by how dark the two are: beside a black bullet, blurred letters seem blank."""
+    def clear(i, j):
+        """The same, judged by how dark the two are: beside a black bullet, or where letters differ in weight, a blur seems blank."""
         a, b = (int((chars[k][2] + chars[k][3]) / 2 * len(ink)) for k in (i, j))
         weaker = min(dark[max(0, k - 12):k + 13].max(initial=0) for k in (a, b))
-        return blank(i, j, dark > min(max(12, 0.3 * weaker), max(25, np.ptp(line) / 4))) >= APART
+        return blank(i, j, dark > min(max(12, 0.3 * weaker), max(25, np.ptp(line) / 4)))
 
     listed_at = {k for m in re.finditer(r"[^\W\d_]+", text) if len(m[0]) > 2 and listed(m[0]) for k in range(*m.span())}
-    far = [(i, j) for i, j in far if not {i, j} <= listed_at and apart(i, j)]
+    far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART]
     others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
         asked = doubt = glued = []
@@ -508,9 +508,9 @@ def respace(chars, crop, listed=lambda text: None):
         if (i, j) in far:
             out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
         elif (i, j) in doubt:
-            if blank(i, j) <= max(others) + CLOSE and not apart(i, j):
+            if blank(i, j) <= max(others) + CLOSE and clear(i, j) < APART:
                 del out[j - 1]
-        elif blank(i, j) > max(others) + CLOSE if (i, j) in glued else blank(i, j) >= max(GAP, 2 * np.median(others)):
+        elif blank(i, j) > max(others) + CLOSE if (i, j) in glued else clear(i, j) >= max(GAP, 2 * np.median(others)):
             out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
     return out
 

@@ -559,6 +559,18 @@ def test_a_faint_number_beside_a_black_dot_stays_whole():
     assert "".join(c[0] for c in respace(chars, crop, lambda text: False)).startswith("• 1831")
 
 
+def test_a_blurred_code_is_not_cut_between_a_letter_and_a_digit():
+    wide = 300
+    crop = np.full((48, wide, 3), 250, np.uint8)
+    chars = []
+    for k, c in enumerate("DCT2He"):
+        x = 20 + 40 * k + 10 * (k > 2)
+        crop[10:38:4, x:x + 32] = 20 if k < 2 else 100
+        crop[10:38:4, x + 32:x + 50] = 60 if k < 2 else 205                    # the blur joins them, fainter beside faint letters
+        chars.append((c, 1.0, x / wide, (x + 32) / wide))
+    assert "".join(c[0] for c in respace(chars, crop, lambda text: False)) == "DCT2He"
+
+
 def test_the_clear_finder_leads_unless_it_leaves_out_ink():
     def quad(x0, x1):
         return np.float32([[x0, 10], [x1, 10], [x1, 30], [x0, 30]])
