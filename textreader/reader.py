@@ -76,7 +76,7 @@ ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
 AMOUNT = re.compile(r"[$€£]?\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d\d)?")      # a number that the leading finder may cut at a comma
-AND_THE = re.compile(r"[- ](?:Haque?|Huda|Hud|Islam|Hass?an|Huss?ain|Ain|Abi?deen|Amin|Mulk|Din|Zaman|Re?ahman|Hamee?d|Nisa)\b")      # after "Ul" in names
+AND_THE = re.compile(r"[- ](?:Haq(?:ue)?|Huda|Hud|Islam|Hass?an|Huss?ain|Ain|Abi?deen|Amin|Mulk|Din|Zaman|Re?ahman|Hamee?d|Nisa)\b")      # after "Ul" in names
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
