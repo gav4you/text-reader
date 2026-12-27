@@ -1,13 +1,9 @@
-"""A second opinion on emojis: which one it is, or that it is an icon after all (ONNX, CPU)."""
-import json
+"""A second opinion on the emojis of a line, from the emoji reader: which one it is, or that it is an icon after all."""
 from dataclasses import dataclass
-from pathlib import Path
 
-import cv2
 import numpy as np
-import onnxruntime as ort
 
-NAMER = Path(__file__).parent / "models" / "emoji.onnx"
+from emojireader import EmojiReader
 
 
 @dataclass(frozen=True)
@@ -21,22 +17,8 @@ class Looks:
 LOOKS = Looks()
 
 
-def window(crop, x, side):
-    """The square of a line crop (RGB) around `x` pixels from its left, edges repeated where it sticks out."""
-    h, w = crop.shape[:2]
-    left = int(round(x - h / 2))
-    before, after = max(0, -left), max(0, left + h - w)
-    part = crop[:, min(max(0, left), w - 1):max(0, left) + h - before - after]
-    if part.shape[1] == 0:
-        part = crop[:, -1:] if left > 0 else crop[:, :1]
-        before = h - 1 if left <= 0 else 0
-        after = 0 if left <= 0 else h - 1
-    part = cv2.copyMakeBorder(part, 0, 0, before, after, cv2.BORDER_REPLICATE)
-    return cv2.resize(part, (side, side), interpolation=cv2.INTER_AREA if h > side else cv2.INTER_CUBIC)
-
-
 def combine(own, other, share=LOOKS.share, icon=LOOKS.icon):
-    """Both opinions as one. `own` (namer): "not an emoji" first; `other` (recogniser): emojis only, as it
+    """Both opinions as one. `own` (emoji reader): "not an emoji" first; `other` (recogniser): emojis only, as it
     reads nearly every icon as some emoji and so has no say on that."""
     score = np.log(own + 1e-6)
     score[:, 1:] += share * np.log(other + 1e-4)
@@ -46,33 +28,23 @@ def combine(own, other, share=LOOKS.share, icon=LOOKS.icon):
 
 
 class Namer:
-    def __init__(self, charset, model=NAMER, threads=0, looks=LOOKS):
-        """`charset`: the recogniser's characters, to line its opinion up with ours."""
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = threads
-        self.session = ort.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
-        meta = self.session.get_modelmeta().custom_metadata_map
-        self.emojis = json.loads(meta["emojis"])
-        self.known = frozenset(json.loads(meta["known"]))        # it has seen drawings of these
-        self.columns = [1 + charset.index(e) for e in self.emojis]
-        self.side = self.session.get_inputs()[0].shape[2]
-        self.looks = looks
+    def __init__(self, charset, reader=None, looks=LOOKS):
+        """`charset`: the recogniser's characters, to line its opinion up with the emoji reader's."""
+        self.reader, self.looks = reader or EmojiReader(), looks
+        self.columns = [1 + charset.index(e) for e in self.reader.emojis]
 
-    def ask(self, crop, places, batch=32):
-        x = np.stack([window(crop, at, self.side) for at in places]).transpose(0, 3, 1, 2).astype(np.float32) / 255
-        return np.concatenate([self.session.run(None, {"image": x[i:i + batch]})[0] for i in range(0, len(x), batch)])
-
-    def middle(self, c, h, w):
-        return (c[2] + c[3]) / 2 * w - self.looks.late * h
+    def place(self, c, h, w):
+        """The middle and size of a character's square on its line."""
+        return (c[2] + c[3]) / 2 * w - self.looks.late * h, h / 2, h
 
     def __call__(self, crop, chars):
         """The characters of one line with its emojis named again and icons turned into spaces."""
         chars = list(chars)
         h, w = crop.shape[:2]
-        at = [i for i, c in enumerate(chars) if c[0] in self.known]
+        at = [i for i, c in enumerate(chars) if c[0] in self.reader.known]
         if at:
-            own = self.ask(crop, [self.middle(chars[i], h, w) for i in at])
+            own = self.reader.chances(crop, [self.place(chars[i], h, w) for i in at])
             for i, p in zip(at, combine(own, np.stack([chars[i][4][self.columns] for i in at]), self.looks.share, self.looks.icon)):
                 k = int(p.argmax())
-                chars[i] = (self.emojis[k - 1] if k else " ", float(p[k]), *chars[i][2:])
+                chars[i] = (self.reader.emojis[k - 1] if k else " ", float(p[k]), *chars[i][2:])
         return chars
