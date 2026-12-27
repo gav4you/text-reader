@@ -600,7 +600,12 @@ def together(clear, blurred, image):
         away = np.abs(grey - np.median(grey)).max(0)
         return (away[left] > max(12, away.max() / 4)).sum() <= edge
 
-    theirs, ours = flat(clear), flat(blurred)
+    def high(quad):
+        return min(np.linalg.norm(quad[0] - quad[3]), np.linalg.norm(quad[0] - quad[1]))
+
+    ours = flat(blurred)                                   # in a blur, theirs can run several lines or the whole picture together
+    clear = [q for q, box in zip(clear, flat(clear)) if not any(_centre_in(b, box) and high(q) > 2 * high(o) for o, b in zip(blurred, ours))]
+    theirs = flat(clear)
     out, gone = [], set()
     for quad, box in zip(blurred, ours):
         inside = [i for i, t in enumerate(theirs) if _centre_in(t, box)]
@@ -837,7 +842,7 @@ class TextReader:
 
         `unsure` also gives the words that are otherwise dropped, because more of them are wrong than right."""
         image = rgb(image)
-        turns = turns_needed(image, lambda picture: self.find_lines(picture, max(self.scales)), self.recognize) if self.turn else 0
+        turns = turns_needed(image, lambda picture: self.find_with(self.finders[max(self.scales)], picture), self.recognize) if self.turn else 0
         readings = self.readings(np.ascontiguousarray(np.rot90(image, turns)))
         words = self.combine(readings)
         if unsure:

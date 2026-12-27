@@ -560,6 +560,8 @@ def test_the_clear_finder_leads_unless_it_leaves_out_ink():
     assert spans(cells, [row]) == [(8, 58), (108, 158)]
     assert spans(cells[:1], [row]) == [(8, 158)]                             # the clear one lost half of the line
     assert spans([row], cells) == [(8, 158)]
+    page = np.float32([[0, 0], [300, 0], [300, 41], [0, 41]])
+    assert spans([page], [row, word]) == [(8, 158), (200, 260)]              # one box around all, as it draws in a heavy blur
     assert spans([], [row, word]) == [(8, 158), (200, 260)] and spans([word], []) == [(200, 260)]
 
 
