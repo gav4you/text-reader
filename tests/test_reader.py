@@ -199,7 +199,7 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
     assert read("the Ul Design of a Ul, Ul-based") == "the UI Design of a UI, UI-based"
     assert read("so it goes.…") == "so it goes…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Eid Ul Adha", "Eid-Ul-Fitr", "Als", "Bls", "Pauls"):
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Eid Ul Adha", "Eid-Ul-Fitr", "Ul Edith", "Bl 12", "Rd Bl Gn Ye", "Als", "Bls", "Pauls"):
         assert read(text) == text
 
 
@@ -630,6 +630,12 @@ def test_a_whole_amount_is_not_glued_to_the_number_beside_it():
     assert merge(two, [Word("315,884.60", (0, 0, 100, 20), 0.99)], Rules()) == two
     cents = [two[0], Word("884.60", (18, 0, 100, 20), 1.0)]
     assert merge(cents, [Word("8,884.60", (0, 0, 100, 20), 0.99)], Rules()) == cents
+    for lead, meant in ((("1,250", "000"), "1,250,000"), (("1", ",234.50"), "1,234.50"), (("$1", "234.50"), "$1,234.50")):
+        words = [Word(lead[0], (0, 0, 40, 20), 1.0), Word(lead[1], (44, 0, 90, 20), 1.0)]
+        whole = Word(meant, (0, 0, 90, 20), 0.99)
+        assert merge(words, [whole], Rules()) == [whole]
+        words[1] = replace(words[1], box=(56, 0, 90, 20))                                 # further apart than a comma
+        assert merge(words, [whole], Rules()) == words
     one = [Word("5,000", (12, 0, 60, 20), 1.0)]
     assert merge(one, [Word("15,000", (0, 0, 60, 20), 0.98)], Rules()) == one
 
@@ -668,6 +674,18 @@ def test_a_long_thin_line_is_read_whole():
     ImageDraw.Draw(img).text((10, 1), text, fill="black", font=font)
     assert img.width > 24 * img.height
     assert [w.text for w in sorted(TextReader(tesseract=False).read(img), key=lambda w: w.box[0])] == text.split()
+
+
+def test_a_very_wide_strip_gets_a_margin_before_it_is_read_in_pieces(monkeypatch):
+    seen = []
+
+    def pieces(finder, image):
+        seen.append(image.shape)
+        return [[[0, 700], [900, 700], [900, 800], [0, 800]]]
+
+    monkeypatch.setattr("textreader.reader.find", pieces)
+    quad, = TextReader(tesseract=False).find_lines(np.zeros((200, 10000, 3), np.uint8), 2)
+    assert seen == [(2500, 10000, 3)] and quad[:, 1].tolist() == [-450, -450, -350, -350]
 
 
 @pytest.mark.parametrize("size", [(3, 3), (20, 3000), (3000, 20), (900, 60)])

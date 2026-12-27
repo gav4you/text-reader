@@ -76,10 +76,11 @@ RANGE = re.compile(r"(?<![\w-])[(\[]?(?!(?:\d{3}|\d{5})-\d{4}\b)\d+(-)\d+(?![\w-
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
 AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
+CODE = re.compile(r" (?:\d|[A-Z][a-z](?!\w))")
 CENTS = re.compile(r"\d[.,]\d\d$")
 AMOUNT = re.compile(r"[$€£]?\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d\d)?")      # a number that the leading finder may cut at a comma
-NAME = re.compile(r"[- ](?!(?:Kit|Toolkit|Design\w*|Component|Element|Control|Librar|Framework|Test|Automation|Engineer|Develop|Layer|State|Thread|Build|Pattern|"
-                  r"Guideline|Setting|Team|Bug|Change|Update|Improvement|Refresh|Theme|Mode|Edit|Text|Strings?\b|Tool|[A-Z]{2}))[A-Z]")      # "Zia Ul Haq", "Eid-Ul-Fitr", but "Ul Kit"
+NAME = re.compile(r"[- ](?!(?:Kit|Toolkit|Design\w*|Components?|Elements?|Controls?|Library|Libraries|Framework|Tests?|Testing|Automation|Engineer\w*|Develop\w*|Layers?|States?|Threads?|Build\w*|Patterns?|"
+                  r"Guidelines?|Settings?|Team|Bugs?|Changes?|Updates?|Improvements?|Refresh|Themes?|Mode|Editor|Text|Strings?|Tools?|[A-Z]{2,})\b)[A-Z]")      # "Zia Ul Haq", "Eid-Ul-Fitr", but "Ul Kit"
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
@@ -179,7 +180,12 @@ def regroup(lead, helper, rules, listed):
             cut = sorted((w for w in lead if _within(w.box, h.box) > 0.7), key=lambda w: w.box[0])
             whole = [w for w in cut if AMOUNT.fullmatch(w.text)]
             clear = all(b.box[0] > a.box[2] - 0.2 * (h.box[3] - h.box[1]) for a, b in zip(cut, cut[1:]))
-            apart = ((whole and "".join(w.text for w in cut) == h.text or clear and any(w in whole or CENTS.search(w.text) for w in cut))
+            joined = "".join(w.text for w in cut)
+            comma = (joined != h.text or any(w.text[0] in ".," for w in cut[1:])) and all(
+                b.box[0] - a.box[2] <= 0.3 * (h.box[3] - h.box[1]) for a, b in zip(cut, cut[1:]))        # "1,250" and "000" lack only that
+            if len(cut) > 1 and comma and re.sub("[.,]", "", joined) == re.sub("[.,]", "", h.text):
+                clear = whole = False
+            apart = ((whole and joined == h.text or clear and any(AMOUNT.fullmatch(w.text) or CENTS.search(w.text) for w in cut))
                      and sum(any(map(str.isdigit, w.text)) for w in cut) > 1)
             if apart or len(cut) == 1 and whole and whole[0].confidence >= rules.unsure:          # "8" and "15,884.60" in two columns
                 continue
@@ -330,6 +336,7 @@ def tidy(chars):
         before = "".join(c[0] for c in chars[:a + 1]).split(" ")
         second = word == "Il" and len(before) > 1 and before[-1] == "" and before[-2][:1].isupper()     # "War Il", not "Il Trovatore"
         named = word == "Ul" and NAME.match("".join(c[0][0] for c in chars[b:b + 12]))                # "Zia Ul Haq"
+        named = named or word == "Bl" and CODE.match("".join(c[0][0] for c in chars[b:b + 4]))              # "Bl 12", "Rd Bl Gn"
         short = word in ("Vl", "Xl") or word in ("Bl", "Ul") and after[:1] != "." and not named      # "Power Bl", but "Ul. Mokotowska"
         plural = rest[-1:] == "s" and len(rest) > 2 and rest[:-1].isupper()                     # "APls"
         if "l" in word and (rest.isupper() and (len(rest) > 1 or short or second) or plural) and not formula:
@@ -602,13 +609,14 @@ class TextReader:
     def find_lines(self, image, scale=1):
         """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
         high, wide = image.shape[:2]
-        if wide > 8 * high or high <= 30:                      # RapidOCR sets such a strip in a margin
-            high = 2 * max(wide // 8, 30)
+        pad = max(0, 2 * max(wide // 8, 30) - high) // 2 if wide > 8 * high or high <= 30 else 0       # RapidOCR sets such a strip in a margin
+        high += 2 * pad
         size = high * wide * max(1, SHORT / min(high, wide)) ** 2
         if scale == "keen" and size > THIN * LARGE and min(high, wide) < SHORT:
             return []                                          # a strip that would be enlarged beyond measure
         if size > (LARGE // 4 if scale == "keen" else LARGE):       # it takes several times the memory
-            return [np.asarray(b, np.float32) for b in find(self.finders[scale], image[:, :, ::-1])]
+            framed = cv2.copyMakeBorder(image, pad, pad, 0, 0, cv2.BORDER_REPLICATE) if pad else image
+            return [np.asarray(b, np.float32) - np.float32([0, pad]) for b in find(self.finders[scale], framed[:, :, ::-1])]
         found = self.finders[scale](image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
