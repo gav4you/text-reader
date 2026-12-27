@@ -208,8 +208,7 @@ Ten networks and a word list, all run on the processor:
    engine of its own, with its own folder, three networks, tests and training:
    [emojireader/](emojireader/README.md).
 6. **The word list** settles letters the recogniser is unsure of: a doubtful
-   "canvoys" becomes "convoys" if the picture allows it. In a word of six letters or
-   more, "toumament" becomes "tournament", because a blur joins r and n, but stays unsure. It is English; use
+   "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").

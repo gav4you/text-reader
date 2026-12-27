@@ -12,11 +12,14 @@ alone, so what it knows about ordinary text is kept. The copy sees the clean pic
 sees a worn one.
 
     python -m training.lines --whole --apart 0.35 --codes 0.12 --out work/pages-lead
-    python -m training.finder train --lead --camera 0.5 --data work/pages-lead --out work/lead.pt
+    python -m training.finder train --lead --camera 0.5 --data work/pages-lead --photos PHOTOS --out work/lead.pt
     python -m training.finder export work/lead.pt --out textreader/models/lead.onnx
 
-trains the one that leads at the larger size: emojis are left to the other one, and it learns to see
-lines that a camera has blurred, letters far larger than usual, and prices as one piece.
+trains the one that finds blurred lines at the larger size, beside PP-OCRv6's own: emojis are left to the
+other one, and it learns to see lines that a camera has blurred, letters far larger than usual, and prices as
+one piece. PHOTOS is a folder of photos in the form that training.lines --whole saves pages in, with no boxes: .pkl files
+with lists of (JPEG bytes, []). What to answer on them the donor and PP-OCRv6 medium's finder (--keen) say. Ours
+were from TextOCR's training part, which has to be downloaded and packed by hand (DONORS.md).
 """
 import argparse
 import math
@@ -269,8 +272,8 @@ def main():
     t.add_argument("--out", default="work/finder.pt")
     t.add_argument("--minutes", type=float, default=60)
     t.add_argument("--camera", type=float, default=0.0, help="the share of the crops that get the blur of a camera")
-    t.add_argument("--lead", action="store_true", help="train the finder that leads: text only, large letters and whole prices")
-    t.add_argument("--photos", help="a folder of photos as pages, the other half of the crops")
+    t.add_argument("--lead", action="store_true", help="train the finder for blurred lines: text only, large letters and whole prices")
+    t.add_argument("--photos", help="a folder of photos packed as pages, the other half of the crops")
     t.add_argument("--keen", default="work/finder-medium.onnx", help="PP-OCRv6 medium's line finder, which helps to answer for photos")
     t.add_argument("--batch", type=int, default=4)
     t.add_argument("--rate", type=float, default=2e-4)

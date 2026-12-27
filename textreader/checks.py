@@ -155,12 +155,19 @@ def numbers(words):
             at += [i] * (len(line) - len(at))
         for kind, pattern, fits in (("card", CARD, luhn), ("book", BOOK, article), ("iban", IBAN, iban)):
             for m in pattern.finditer(line):
-                bare = re.sub(r"[ -]", "", m[0])
-                if line[m.start() - 1:m.start()].isalnum() or line[m.end():m.end() + 1].isalnum():
+                end = m.end()
+                if kind == "iban":                             # its country says where it ends: a word may follow it
+                    ends = [i + 1 for i in range(m.start(), end) if line[i] != " "]
+                    size = IBANS.get(m[0][:2], len(ends) + 1)
+                    if len(ends) < size:
+                        continue
+                    end = ends[size - 1]
+                if line[m.start() - 1:m.start()].isalnum() or line[end:end + 1].isalnum():
                     continue
-                if kind == "iban" and len(bare) != IBANS.get(bare[:2]):
+                if kind == "book" and " " in m[0] and re.match(r" \d", line[end:]):       # two telephone numbers in a row
                     continue
-                places = tuple(dict.fromkeys(at[m.start():m.end()]))
+                bare = re.sub(r"[ -]", "", line[m.start():end])
+                places = tuple(dict.fromkeys(at[m.start():end]))
                 holds = fits(bare)
                 out.append(Check(kind, places, holds, () if holds else places))
     return out

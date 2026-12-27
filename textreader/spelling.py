@@ -11,7 +11,6 @@ brands and invented words, which must come through unharmed.
 import codecs
 import lzma
 import math
-import re
 from bisect import bisect_left
 from pathlib import Path
 
@@ -22,7 +21,6 @@ TRUST = (1.0, 4.0) # how much worse a listed word may fit, in natural logs of ch
 LONG = 7           # letters in a long word
 SURE = 0.9995      # a word read with at least this confidence is left alone
 SHORTEST, LONGEST = 3, 24
-TOUCHING = 6, 9, 0.9            # letters from which an m may be an r and an n that touch, those when it could be a name, and how sure that is at most
 NEVER = -1e9
 # Slurs and obscenities (in rot13): right when read, but never put in place of something else.
 UNFIT = frozenset(codecs.decode(
@@ -114,14 +112,6 @@ class Speller:
         found = [(add(*v), t) for t, v in beams.items() if t in self.known and t not in UNFIT]
         return (max(found)[0], case(max(found)[1])) if found else (NEVER, "")
 
-    def parted(self, word):
-        """The listed word that a longer unlisted one becomes when one m is an r and an n that touch, or the other way round."""
-        if len(word) < TOUCHING[word[0].isupper()] or word.isupper():
-            return None
-        fits = {word[:m.start()] + new + word[m.end():] for old, new in (("m", "rn"), ("rn", "m")) for m in re.finditer(old, word)}
-        fits = [w for w in fits if w.lower() in self.known and w.lower() not in UNFIT]
-        return fits[0] if len(fits) == 1 else None
-
     def __call__(self, chars, grid):
         """The characters of one line, with doubtful words settled. `grid`: chance of each class at each step."""
         ends = [-1, *(i for i, c in enumerate(chars) if c[0].isspace()), len(chars)]
@@ -139,12 +129,6 @@ class Speller:
                 out[i:j] = [(c[0], math.sqrt(c[1]), *c[2:]) for c in chars[i:j]]
                 continue
             if word not in (word.lower(), word.capitalize(), word.upper()) or word.isupper() and len(word) < 5:
-                continue
-            parted = self.parted(word)
-            if parted:
-                sure = min(TOUCHING[2], *(c[1] for c in chars[i:j]))
-                at = np.linspace(chars[i][2], chars[j - 1][3], len(parted) + 1)
-                out[i:j] = [(c, sure, float(p), float(q), *chars[i][4:]) for c, p, q in zip(parted, at, at[1:])]
                 continue
             if min(c[1] for c in chars[i:j]) >= SURE:
                 continue

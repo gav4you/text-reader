@@ -8,7 +8,7 @@ Checked 24 to 27 December 2026.
 |---|---|---|---|
 | [PP-OCRv6 small, recogniser](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_safetensors) | The starting network and weights for our model | Apache-2.0 (code and weights) | Yes, changed: `textreader/models/latin.onnx` |
 | [PP-OCRv6 medium, recogniser](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_safetensors) | The starting network and weights for the larger recogniser, which reads unsure lines again | Apache-2.0 (code and weights) | Yes, changed: `textreader/models/latin-large.onnx` |
-| [PP-OCRv6 small, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det) | Finds the lines of text. We use it as it comes, and a copy trained further to notice emojis | Apache-2.0 (code and weights) | The trained copy, yes: `textreader/models/finder.onnx`. The original comes with RapidOCR |
+| [PP-OCRv6 small, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det) | Finds the lines of text. We use it as it comes, a copy trained further to notice emojis, and one trained further on blurred lines | Apache-2.0 (code and weights) | The trained copies, yes: `textreader/models/finder.onnx` and `lead.onnx`. The original comes with RapidOCR |
 | [PP-OCRv6 medium, line finder](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx) | Finds the lines of the third reading: logos, labels, poor print | Apache-2.0 (code and weights) | Yes, as it comes, its weights stored with 16 bits: `textreader/models/finder-medium.onnx` |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) | Runs the line finders, and carries PP-OCRv6's own small recogniser, which does the third reading | Apache-2.0 | No, a dependency |
 | [Letterpress word list](https://github.com/lorenbrichter/Words) | English words, to settle unsure letters | CC0-1.0 (public domain) | Yes, its words of 3 to 24 letters, taken from the npm copy `an-array-of-english-words` (MIT): `textreader/words/en.txt.xz` |
@@ -50,7 +50,7 @@ Used only to draw training and test pictures, never included here:
 | [Toss Face](https://github.com/toss/tossface) | Testing | Its own free licence |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
 | [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), train split: 800 photographed receipts, by Park et al. | Training the recogniser and, with 250 of them, the emoji finder, no photo shared | CC-BY-4.0 |
-| [TextOCR](https://textvqa.org/textocr), train split: words on 5,000 photos of signs and things, by Singh et al. | Training the recogniser and, with 450 of them, the emoji finder, no photo shared | CC-BY-4.0; the photos are from [Open Images](https://storage.googleapis.com/openimages/web/index.html), CC-BY-2.0 as listed there |
+| [TextOCR](https://textvqa.org/textocr), train split: words on 5,000 photos of signs and things, by Singh et al. | Training the recogniser, the finder for blurred lines and, with 450 of them, the emoji finder, no photo shared | CC-BY-4.0; the photos are from [Open Images](https://storage.googleapis.com/openimages/web/index.html), CC-BY-2.0 as listed there |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
 | Sample photos in scikit-image and scikit-learn | Both, no photo shared | Each has its own open licence, listed in those packages |
 

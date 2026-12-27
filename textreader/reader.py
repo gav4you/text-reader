@@ -1,8 +1,8 @@
 """Finds the lines in a picture, reads them, and combines several readings.
 
-Lines are found at two sizes. At the larger one, which leads, by a copy of PP-OCRv6's
-detector that we trained to see blurred lines too. At the smaller one by the copy we trained
-to notice emojis too. A small, quick recogniser reads every line. A larger one
+Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's detector and
+by a copy of it that we trained to see blurred lines, which adds what the first leaves out.
+At the smaller one by the copy we trained to notice emojis too. A small, quick recogniser reads every line. A larger one
 reads the lines it is unsure of again, and the emoji reader (emojireader/) has
 a second look at every emoji. Where the readings of a word differ, all the
 strips it was read from are asked again (evidence.py). Tesseract is an optional helper, off unless asked for: it
