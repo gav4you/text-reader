@@ -19,7 +19,7 @@ from ..reader import EMOJIS as EMOJI
 
 STYLES = ("fluent-emoji-flat", "fluent-emoji", "noto-v1", "fxemoji", "emojione")          # what the recogniser learns from
 MORE = ("noto", "streamline-emojis", "blob", "noto-2020", "fluent-modern", "emojitwo",      # and the namer as well
-        "xero-emoji", "withicons-anime", "withicons-soft3d", "withicons-kawaii", "iconito", "fluent-3d")
+        "xero-emoji", "withicons-anime", "withicons-soft3d", "withicons-kawaii", "iconito")
 EMOJITWO = "https://codeload.github.com/EmojiTwo/emojitwo/tar.gz/refs/heads/master"
 
 

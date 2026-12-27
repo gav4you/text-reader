@@ -2,7 +2,8 @@
 from dataclasses import replace
 
 STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰")          # drawn like signs: where the line's reading has a sign, it stays
-APART = 0.24         # emojis side by side are one word unless this share of their height lies between them. Set on the development pages
+APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
+                     # Twemoji and 0.27 OpenMoji, and this errs least over nine of them
 
 
 def _middle_in(a, b):

@@ -14,7 +14,7 @@ EMOJIS = (HERE / "emojis.txt").read_text(encoding="utf-8").strip()
 FILLS = 0.8        # an emoji's share of the square it is judged in, about as in training
 STEP = 4           # the finder answers for squares of this many pixels
 SURE = 0.3         # and marks an emoji from here on. Set on the development pages
-KEEP = 0.2         # a named emoji is reported from this confidence on. Set there too
+KEEP = 0.35        # a named emoji is reported from this confidence on. Set there too
 
 
 class Emoji(NamedTuple):

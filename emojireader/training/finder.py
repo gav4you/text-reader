@@ -114,7 +114,7 @@ def draw_some(job):
 
 
 def draw(a):
-    icons, art, files = icon_sets(), styles.load(styles.STYLES + styles.MORE), samples(a.photos)
+    icons, art, files = icon_sets(), styles.load((*styles.STYLES, *styles.MORE, "fluent-3d")), samples(a.photos)
     plain = others.coloured(random.Random(3))
     a.out.mkdir(parents=True, exist_ok=True)
     jobs = [(a.seed * 1000 + i, 5, a.group, a.fonts, icons, art, files, plain, a.calm) for i in range(math.ceil(a.pages / 5))]
