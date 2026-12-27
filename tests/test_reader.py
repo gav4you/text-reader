@@ -617,11 +617,12 @@ def test_check_digits_put_a_misread_number_in_doubt():
 
 
 def test_unsure_words_are_given_only_when_asked_for_and_numbers_must_be_surer():
-    from textreader.checks import hard_to_read
+    from textreader.checks import best_of, hard_to_read
     def word(text, sure):
         return Word(text, (0, 0, 9, 9), sure)
     assert [w.unsure for w in (word("Total", 0.96), word("Total", 0.9), word("43.50", 0.96), word("43.50", 0.99))] == [False, True, True, False]
     assert hard_to_read([word("a", 0.5), word("b", 0.99), word("c", 0.99)]) and not hard_to_read([word("a", 0.99)] * 5 + [word("b", 0.5)])
+    assert best_of([[word("invoice", 0.8)], [word("invoice", 0.99)], [word("it", 0.99)]]) == 1
     reader = TextReader(namer=None, second=None, turn=False)
     lines = [Word("faint", (0, 0, 50, 20), 0.3), Word("clear", (0, 40, 50, 60), 0.99), Word("smudge", (0, 80, 50, 99), 0.02)]
     assert [w.text for w in reader.combine([lines])] == ["clear"]
