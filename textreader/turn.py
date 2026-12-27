@@ -14,6 +14,8 @@ ASKED = 10                  # lines that are read both ways round
 FINE = 0.93                 # a picture whose lines are read this surely, with
 ENOUGH = 40                 # this many letters, is the right way up without a look at the other ways. A picture with fewer is never turned:
 #                             it may be a chart with labels that run both up and down, which are read line by line
+SHORT = 60                  # so many short pieces, such as the numbers of a table, are read before a picture is turned
+FEW = 8                     # and this many letters in them, read as surely as FINE, keep it as it is
 GUESS = 0.75                # text that is upside down is still read as something, with chances around this
 BETTER = 1.5                # a turned picture must read this much better: leaving one as it is does less harm than turning one wrongly
 LEAST = 2.0                 # and have at least this much to show for it
@@ -26,12 +28,15 @@ def runs(quad):
 
 
 def lines(image, find):
-    """The longest lines of a picture, cut out, each with how many quarter turns it was given."""
+    """The longest lines of a picture, cut out, each with how many quarter turns it was given. And its shorter upright ones."""
     scale = min(1.0, SIDE / max(image.shape[:2]))
+    if min(image.shape[:2]) * scale < 4:
+        return [], []
     small = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     found = [(crop_quad(image, np.asarray(q, np.float32) / scale)[0], runs(np.asarray(q))) for q in find(small)]
-    found = [(c, k) for c, k in found if c.shape[1] >= LONG * c.shape[0] and c.shape[0] >= 4]
-    return sorted(found, key=lambda c: -c[0].shape[1] / c[0].shape[0])[:ASKED]
+    long = [(c, k) for c, k in found if c.shape[1] >= LONG * c.shape[0] and c.shape[0] >= 4]
+    short = [c for c, k in found if k == 0 and 4 <= c.shape[0] <= 1.5 * c.shape[1] and c.shape[1] < LONG * c.shape[0]]
+    return sorted(long, key=lambda c: -c[0].shape[1] / c[0].shape[0])[:ASKED], short[:SHORT]
 
 
 def shows(crops, recognize):
@@ -43,9 +48,10 @@ def shows(crops, recognize):
 
 def turns_needed(image, find, recognize):
     """How many quarter turns to the left put the picture upright: 0 to 3. `find` gives the corners of the lines of a picture."""
-    shown, letters = np.zeros(4), np.zeros(4)
+    shown, letters, short = np.zeros(4), np.zeros(4), []
     for quarter in (0, 1):
-        found = lines(np.ascontiguousarray(np.rot90(image, quarter)), find)
+        found, others = lines(np.ascontiguousarray(np.rot90(image, quarter)), find)
+        short = others if quarter == 0 else short
         for runs_so in sorted({k for _, k in found}):
             crops = [c for c, k in found if k == runs_so]
             for half in (0, 2):
@@ -56,7 +62,10 @@ def turns_needed(image, find, recognize):
                 shown[turns] += much
                 letters[turns] += count
     best = int(shown.argmax())
-    return best if letters[best] >= ENOUGH and shown[best] >= max(LEAST, shown[0] + LEAST, BETTER * shown[0]) else 0
+    if letters[best] < ENOUGH or shown[best] < max(LEAST, shown[0] + LEAST, BETTER * shown[0]):
+        return 0
+    much, count, _ = shows(short, recognize)            # a chart with one long label up its side has many short numbers that stand upright
+    return 0 if count >= FEW and much / count + GUESS >= FINE else best
 
 
 def turned_back(box, turns, shape):

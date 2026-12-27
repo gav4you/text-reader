@@ -459,10 +459,11 @@ def second_guess(chars, charset):
     return out
 
 
-def respace(chars, crop, listed=lambda text: None):
+def respace(chars, crop, listed=lambda text: None, spaces=()):
     """Mends spaces by the width without ink. One goes in between a letter and a digit that stand clearly apart, as in
     table cells that almost touch, or after the I of "Ialready",
-    and between any two that stand as far apart as cells do, unless they make a listed word. One goes out of a number or an address that is no wider there than between its letters."""
+    and between any two that stand as far apart as cells do, if another reading of the line has one of its `spaces` there. The
+    gap alone doesn't tell: a till's "91000" has as much room beside its thin 1. One goes out of a number or an address that is no wider there than between its letters."""
     solid = [i for i, c in enumerate(chars) if not c[0].isspace()]
     pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
     asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
@@ -472,9 +473,8 @@ def respace(chars, crop, listed=lambda text: None):
     glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if m[0].lower() not in NAMES and listed(m[1]) and listed(m[0]) is False]
     link = {m.start(k) for m in LINK.finditer(text) for k in range(1, 4) if m[k]}
     doubt = [(k - 1, k + 1) for k in link | {m.start(1) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL}]
-    wide = crop.shape[1] * 48 / crop.shape[0]
     far = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalnum() and chars[j][0].isalnum()
-           and (chars[j][2] + chars[j][3] - chars[i][2] - chars[i][3]) / 2 * wide > APART]
+           and any(chars[i][2] + chars[i][3] < 2 * x < chars[j][2] + chars[j][3] for x in spaces)]
     if not asked and not doubt and not glued and not far:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
@@ -499,43 +499,7 @@ def respace(chars, crop, listed=lambda text: None):
         return blank(i, j, dark > min(max(12, 0.3 * weaker), max(25, np.ptp(line) / 4)))
 
     listed_at = {k for m in re.finditer(r"[^\W\d_]+", text) if len(m[0]) > 2 and listed(m[0]) for k in range(*m.span())}
-    def reach(k):
-        """Where the ink of a character begins and ends, at most half way to its neighbours."""
-        at = [int((chars[x][2] + chars[x][3]) / 2 * len(ink)) for x in (max(k - 1, 0), k, min(k + 1, len(chars) - 1))]
-        first, last = (at[0] + at[1]) // 2 if k else 0, (at[1] + at[2]) // 2 if k < len(chars) - 1 else len(ink) - 1
-        inked = [x for x in range(max(first, at[1] - 6), min(last, at[1] + 6) + 1) if ink[x]]
-        if not inked:
-            return at[1], at[1]
-        a = b = min(inked, key=lambda x: abs(x - at[1]))
-        while a > first and ink[a - 1]:
-            a -= 1
-        while b < last and ink[b + 1]:
-            b += 1
-        return a, b
-
-    def spread(i, j):
-        """Whether they only stand in the wide even steps of a till's print: "91000" has much room beside its thin 1, but none between
-        its cells. Then others of the same number or word are as many steps apart without being parted, or the room is small for so wide digits."""
-        digits = chars[i][0].isdigit() and chars[j][0].isdigit()
-        kind = (lambda c: c.isdigit() or c in ".,") if digits else str.isalpha
-        a, b = i, j
-        while a > 0 and kind(chars[a - 1][0]):
-            a -= 1
-        while b < len(chars) - 1 and kind(chars[b + 1][0]):
-            b += 1
-        ends = {k: reach(k) for k in range(a, b + 1)}
-        middle = {k: sum(v) / 2 for k, v in ends.items()}
-        step = middle[j] - middle[i]
-        pointed = digits and any(chars[k][0] in ".," for k in range(a + 1, b))     # "71.10" set wide has no pair that stands close
-        if kind(chars[i][0]) and kind(chars[j][0]) and any(
-                k != i and middle[k + 1] - middle[k] >= 0.9 * step and (pointed or clear(k, k + 1) < APART) for k in range(a, b)):
-            return True
-        if "1" not in (chars[i][0], chars[j][0]) or not digits:
-            return False
-        full = max((ends[k][1] - ends[k][0] + 1 for k in ends if chars[k][0] != "1"), default=0)
-        return full == 0 or step - full < 0.6 * full
-
-    far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART and not spread(i, j)]
+    far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART]
     others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
         asked = doubt = glued = []
@@ -647,7 +611,13 @@ def together(clear, blurred, image):
         return min(np.linalg.norm(quad[0] - quad[3]), np.linalg.norm(quad[0] - quad[1]))
 
     ours = flat(blurred)                                   # in a blur, theirs can run several lines or the whole picture together
-    clear = [q for q, box in zip(clear, flat(clear)) if not any(_centre_in(b, box) and high(q) > 2 * high(o) for o, b in zip(blurred, ours))]
+
+    def several(quad, box):
+        """Whether it runs lines of ours together, which then hold all that it does. The raised 99 of a price is no such line."""
+        low = [b for o, b in zip(blurred, ours) if _centre_in(b, box) and high(quad) > 2 * high(o)]
+        return low and bare(box, low)
+
+    clear = [q for q, box in zip(clear, flat(clear)) if not several(q, box)]
     theirs = flat(clear)
     out, gone = [], set()
     for quad, box in zip(blurred, ours):
@@ -729,9 +699,10 @@ class TextReader:
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
-    def correct(self, chars, grid, crop):
+    def correct(self, chars, grid, crop, spaces=()):
         chars = tidy(second_guess(chars, self.recognize.charset))
-        chars = respace(self.spell(chars, grid), crop, self.spell.lists) if self.spell else respace(chars, crop)
+        listed = {"listed": self.spell.lists} if self.spell else {}
+        chars = respace(self.spell(chars, grid) if self.spell else chars, crop, spaces=spaces, **listed)
         return part_notes(chars, crop)
 
     def read_once(self, image, scale=1, quads=None):
@@ -752,7 +723,8 @@ class TextReader:
             line = split_words(chars)
             out.strips.append(Strip.of(grid, line, back, crop.shape[:2], scale, False, crop))
             if i in seconds:
-                other = split_words(self.correct(*seconds[i], crop))
+                spaces = [(c[2] + c[3]) / 2 for c in chars if c[0] == " "]            # the larger one leaves out spaces between lone digits
+                other = split_words(self.correct(*seconds[i], crop, spaces))
                 if not chars and not (len(other) == 1 and other[0][0] in DIGITS):       # the first often leaves out a lone digit
                     continue
                 out.strips.append(Strip.of(seconds[i][1], other, back, crop.shape[:2], scale, True, crop))
@@ -861,8 +833,8 @@ class TextReader:
     def combine(self, readings, rules=None):
         lead, *helpers = readings
         rules = rules or self.rules
-        turned = [t for r in readings for t in getattr(r, "turned", ())]           # read across, an 8 in such a line looks like "∞"
-        lead = [w for w in lead if any(map(str.isalnum, w.text)) or not any(_inside(w.box, t) > 0.7 for t in turned)]
+        turned = [t for r in readings for t in getattr(r, "turned", ())]           # read across, an 8 in such a line looks like "∞", a 1 like "T"
+        lead = [w for w in lead if len(w.text) > 1 and any(map(str.isalnum, w.text)) or not any(_inside(w.box, t) > 0.7 for t in turned)]
         for helper in helpers:
             lead = merge(lead, helper, rules, self.listed)
         lead = [w for w in lead if w.confidence >= rules.keep]
@@ -876,9 +848,16 @@ class TextReader:
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def glimpsed(self, readings, words):
-        """The words below the limit, where `words` has nothing."""
-        more = self.combine(readings, replace(self.rules, keep=self.rules.glimpse))
-        return [w for w in more if w.confidence < self.rules.keep and not _has_emoji(w.text) and not any(touches(w.box, v.box) for v in words)]
+        """The words below the limit, and those that only another reading saw, where `words` has nothing."""
+        turned = [t for r in readings for t in getattr(r, "turned", ())]
+        more = [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
+        more += sorted((w for r in readings[1:] for w in r if w.confidence >= self.rules.glimpse
+                        and not any(_inside(w.box, t) > 0.7 for t in turned)), key=lambda w: -w.confidence)
+        out = []
+        for w in more:
+            if w.unsure and not _has_emoji(w.text) and not any(touches(w.box, v.box) for v in [*words, *out]):
+                out.append(replace(w, confidence=round(w.confidence, 4)))
+        return out
 
     def read(self, image, unsure=False):
         """The words in an RGB picture (a Pillow image or a uint8 array). Their boxes are places in the picture as it was given.
