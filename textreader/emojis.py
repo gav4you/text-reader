@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 
-STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰")          # drawn like signs: where the line's reading has a sign, it stays
+STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰🟰")          # drawn like signs: where the line's reading has a sign, it stays
 CLEAR = 0.8          # a word with letters or digits read at least this surely is not taken for an emoji
 SURER = 0.95         # unless it has no digit and the emoji is at least this sure, as with 🔙, which reads BACK
 APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
@@ -53,6 +53,9 @@ def _within(words, found, is_emoji):
                     named.add(i)
                     used.add(k)
                     text[i] = found[k].text
+            more = (w.box[3] - w.box[1]) / 3
+            whole = (w.box[0] - more, w.box[1], w.box[2] + more, w.box[3])
+            used |= {k for k, e in enumerate(found) if e.text in STROKES and _middle_in(e.box, whole)}      # the "!" itself
             w, found = replace(w, text="".join(text)), [e for k, e in enumerate(found) if k not in used]
         out.append(w)
     return out, found

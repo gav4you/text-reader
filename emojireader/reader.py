@@ -36,15 +36,15 @@ def square(picture, x, y, size, side):
 
 def rgb(picture):
     """A Pillow image or a uint8 array, grey or with see-through parts or not, as an RGB array. What shows through
-    is white, or black where most of the picture's own ink is light."""
+    is white, unless black or grey is unlike more of the picture's own ink."""
     if hasattr(picture, "convert"):
         picture = picture.convert("RGBA" if picture.has_transparency_data else "RGB")
     picture = np.asarray(picture)
     if picture.ndim == 2:
         return cv2.cvtColor(picture, cv2.COLOR_GRAY2RGB)
     if picture.shape[2] == 4:
-        ink = picture[picture[..., 3] > 127][:, :3].mean(1)
-        behind = 0 if len(ink) and np.median(ink) > 200 and picture[..., 3].min() < 128 else 255
+        ink = picture[..., :3][picture[..., 3] > 30].mean(1)
+        behind = min((255, 0, 128), key=lambda c: (np.abs(ink - c) < 60).mean().round(2)) if len(ink) else 255
         a = picture[..., 3:] / 255
         return np.round(picture[..., :3] * a + behind * (1 - a)).astype(np.uint8)
     return picture

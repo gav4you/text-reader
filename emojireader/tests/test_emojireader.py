@@ -73,11 +73,12 @@ def test_it_takes_pictures_of_every_kind(reader):
 
 
 def test_what_shows_through_is_unlike_the_ink():
-    for ink, behind in ((255, 0), (0, 255)):
+    for ink, behind in (((255, 255), 0), ((0, 0), 255), ((90, 255), 0), ((0, 255), 128)):
         picture = np.zeros((20, 20, 4), np.uint8)
-        picture[5:15, 5:15] = (ink, ink, ink, 255)
+        picture[5:15, 2:12] = (*[ink[0]] * 3, 255)
+        picture[5:15, 12:15] = (*[ink[1]] * 3, 255)
         seen = rgb(picture)
-        assert seen[0, 0, 0] == behind and seen[10, 10, 0] == ink
+        assert seen[0, 0, 0] == behind and seen[10, 13, 0] == ink[1]
 
 
 def test_a_long_page_is_searched_in_parts(reader):
