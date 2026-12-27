@@ -179,7 +179,7 @@ def regroup(lead, helper, rules, listed):
         if h.confidence >= rules.sure and AMOUNT.fullmatch(h.text):                 # "35" and "5,000", or only ",000", for "35,000"
             cut = sorted((w for w in lead if _within(w.box, h.box) > 0.7), key=lambda w: w.box[0])
             whole = [w for w in cut if AMOUNT.fullmatch(w.text)]
-            clear = all(b.box[0] > a.box[2] - 0.2 * (h.box[3] - h.box[1]) for a, b in zip(cut, cut[1:]))
+            clear = all(b.box[0] >= a.box[2] for a, b in zip(cut, cut[1:]))               # the 5 of "35" and "5,000" is one digit, read twice
             joined = "".join(w.text for w in cut)
             comma = (joined != h.text or any(w.text[0] in ".," for w in cut[1:])) and all(
                 b.box[0] - a.box[2] <= 0.3 * (h.box[3] - h.box[1]) for a, b in zip(cut, cut[1:]))        # "1,250" and "000" lack only that

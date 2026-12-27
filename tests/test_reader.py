@@ -615,7 +615,7 @@ def test_a_large_picture_is_doubled_only_for_small_letters(size, doubled):
 
 def test_an_amount_cut_at_its_comma_is_taken_whole_from_the_other_size():
     whole = Word("35,000", (0, 0, 60, 20), 0.99)
-    for lead in ([("35", 0, 20), ("5,000", 14, 60)], [(",000", 22, 60)], [("35", 0, 20), ("000", 26, 60)]):
+    for lead in ([("35", 0, 20), ("5,000", 14, 60)], [("35", 0, 20), ("5,000", 18, 60)], [(",000", 22, 60)], [("35", 0, 20), ("000", 26, 60)]):
         words = [Word(t, (a, 0, b, 20), 1.0) for t, a, b in lead]
         assert merge(words, [whole], Rules()) == [whole]
         assert merge(words, [replace(whole, confidence=0.8)], Rules()) == words                  # not when the other is unsure
