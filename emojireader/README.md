@@ -71,33 +71,37 @@ poor JPEG. Measured through the text reader, 27 December 2026.
 
 | Style | Named, clean | Named, blurred | Exact, clean | Exact, blurred | Learned from it? |
 |---|---|---|---|---|---|
-| Fluent, 3D (Microsoft) | 99.3% | 93.9% | 94.5% | 90.6% | Yes |
-| Fluent, flat (Microsoft) | 99.0% | 93.6% | 93.9% | 90.5% | Yes |
-| Noto (Google, Android) | 98.5% | 95.8% | 93.2% | 89.0% | Yes |
-| Samsung | 92.7% | 77.6% | 89.8% | 74.8% | No |
-| Twemoji (X, Discord) | 89.5% | 79.8% | 79.5% | 69.2% | No |
-| Apple | 87.6% | 71.8% | 84.8% | 68.7% | No |
-| WhatsApp | 85.9% | 68.4% | 83.5% | 65.4% | No |
-| Facebook | 85.9% | 72.3% | 82.9% | 69.3% | No |
-| Messenger (726 emojis) | 84.2% | 71.6% | 81.6% | 67.4% | No |
-| Toss Face | 75.5% | 65.0% | 71.3% | 60.2% | No |
-| OpenMoji | 65.1% | 50.3% | 60.1% | 46.0% | No |
-| Noto Emoji, black outlines (Google) | 19.6% | 23.1% | 17.8% | 20.4% | No |
+| Fluent, 3D (Microsoft) | 99.1% | 94.9% | 94.2% | 91.6% | Yes |
+| Fluent, flat (Microsoft) | 98.8% | 93.8% | 93.5% | 90.5% | Yes |
+| Noto (Google, Android) | 99.0% | 96.6% | 93.9% | 90.8% | Yes |
+| Samsung | 94.4% | 79.8% | 92.0% | 76.5% | No |
+| Twemoji (X, Discord) | 91.9% | 82.1% | 80.3% | 70.6% | No |
+| Apple | 90.3% | 74.3% | 88.4% | 71.3% | No |
+| WhatsApp | 90.0% | 72.8% | 87.7% | 70.1% | No |
+| Facebook | 89.2% | 74.7% | 86.9% | 72.2% | No |
+| Messenger (726 emojis) | 87.5% | 74.0% | 85.1% | 70.3% | No |
+| Toss Face | 81.2% | 68.7% | 77.4% | 64.8% | No |
+| OpenMoji | 70.8% | 54.9% | 65.8% | 50.6% | No |
+| Noto Emoji, black outlines (Google) | 25.0% | 28.1% | 22.9% | 25.3% | No |
 
-Before it found emojis by itself, Apple's got 67.7% and 51.7% exact, Samsung's
-71.3% and 55.9%.
+Before, with one network for naming, it got about 2 to 6 points less in the styles
+it never learned from, such as 87.6% and 71.8% for Apple's.
 
 What to know about these numbers:
 
-- **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
-  likely, and a clearly read word stays unless the emoji is at least 95% sure.
-  That rule came after these scores and cost 0.4 points at most on Apple's and
-  Twemoji, whose rows include it. The other rows don't.
+- **A number, $ or % stays,** however unsurely it was read and even where an
+  emoji such as 💯 looks likely, and a clearly read word stays unless the emoji
+  is at least 95% sure.
+- **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
+  typed ones unless they were found with a sure name. Elsewhere about one in five
+  is still read wrongly.
+- **An empty round or square button** that only the line's reading takes for an
+  emoji is left out, which also loses a few real ⚪, ⭕ and 🔲.
 - **These pages were looked at along the way.** The limits for finding and
   reporting were tried on Apple's, and the space between emojis was set on nine
   of these styles. Expect a little less on a style of your own.
 - **Styles it learned from are easy for it.** The other rows say how it does on
-  a drawing it was never shown. The namer's donor learned from pictures found on
+  a drawing it was never shown. The namer's donors learned from pictures found on
   the web, so nobody can rule out that it had seen some of them.
 - **Most of what is missed is naming:** one of two near twins (🔹 and 🔷, 😄 and
   😀, 👨 and 👱, 🌆 and 🌇), or an emoji it was too unsure of to report. Some
@@ -107,9 +111,9 @@ What to know about these numbers:
   in styles with room around the drawing. One limit has to fit all.
 - **Emojis drawn as black outlines** look like icons, and it learned to leave
   icons alone.
-- On blurred pages it reports more wrong emojis than before: 241 wrong or extra words
-  instead of 204 on 30 practice pages. On 18 real web pages it now and then reports an emoji for a picture that is
-  none: a thumbnail, a chart, a tick. No word was lost to that there.
+- **It still sees some that aren't there:** 16 on 80 photos and scans without
+  emojis, and now and then one on a web page, for a thumbnail or a tick. No word
+  was lost to that there.
 - Not tested: the emojis of Windows 10, which come only with Windows, and
   JoyPixels, whose licence covers personal use only.
 

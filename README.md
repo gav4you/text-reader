@@ -101,13 +101,13 @@ What the tables do not show:
 
   | Drawn by | Clean | Blurred |
   |---|---|---|
-  | Microsoft and Google, which it learned from | 98.5% to 99.3% | 93.6% to 95.8% |
-  | Samsung | 92.7% | 77.6% |
-  | Twemoji (X, Discord) | 89.5% | 79.8% |
-  | Apple | 87.6% | 71.8% |
-  | WhatsApp, Facebook, Messenger | 84.2% to 85.9% | 68.4% to 72.3% |
+  | Microsoft and Google, which it learned from | 98.8% to 99.1% | 93.8% to 96.6% |
+  | Samsung | 94.4% | 79.8% |
+  | Twemoji (X, Discord) | 91.9% | 82.1% |
+  | Apple | 90.3% | 74.3% |
+  | WhatsApp, Facebook, Messenger | 87.5% to 90.0% | 72.8% to 74.7% |
 
-  It is weaker on Toss Face and OpenMoji, and reads hardly any emoji drawn as a black
+  It is weaker on Toss Face and OpenMoji, and reads only a quarter of the emojis drawn as a black
   outline. [Its own page](emojireader/README.md#how-well-it-reads) has every style, what these
   numbers leave out and what it still gets wrong.
 - **What is still missed on real pages.** Of the 22 plain words missed when clean, more than
