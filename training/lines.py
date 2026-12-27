@@ -22,7 +22,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import emoji as emoji_art
+from emojireader.training import styles as emoji_art
+
 from .charset import EMOJI, LATIN
 from .fonts import face_css, load, package
 from .words import Text, dictionary
