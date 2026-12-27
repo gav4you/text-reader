@@ -499,7 +499,43 @@ def respace(chars, crop, listed=lambda text: None):
         return blank(i, j, dark > min(max(12, 0.3 * weaker), max(25, np.ptp(line) / 4)))
 
     listed_at = {k for m in re.finditer(r"[^\W\d_]+", text) if len(m[0]) > 2 and listed(m[0]) for k in range(*m.span())}
-    far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART]
+    def reach(k):
+        """Where the ink of a character begins and ends, at most half way to its neighbours."""
+        at = [int((chars[x][2] + chars[x][3]) / 2 * len(ink)) for x in (max(k - 1, 0), k, min(k + 1, len(chars) - 1))]
+        first, last = (at[0] + at[1]) // 2 if k else 0, (at[1] + at[2]) // 2 if k < len(chars) - 1 else len(ink) - 1
+        inked = [x for x in range(max(first, at[1] - 6), min(last, at[1] + 6) + 1) if ink[x]]
+        if not inked:
+            return at[1], at[1]
+        a = b = min(inked, key=lambda x: abs(x - at[1]))
+        while a > first and ink[a - 1]:
+            a -= 1
+        while b < last and ink[b + 1]:
+            b += 1
+        return a, b
+
+    def spread(i, j):
+        """Whether they only stand in the wide even steps of a till's print: "91000" has much room beside its thin 1, but none between
+        its cells. Then others of the same number or word are as many steps apart without being parted, or the room is small for so wide digits."""
+        digits = chars[i][0].isdigit() and chars[j][0].isdigit()
+        kind = (lambda c: c.isdigit() or c in ".,") if digits else str.isalpha
+        a, b = i, j
+        while a > 0 and kind(chars[a - 1][0]):
+            a -= 1
+        while b < len(chars) - 1 and kind(chars[b + 1][0]):
+            b += 1
+        ends = {k: reach(k) for k in range(a, b + 1)}
+        middle = {k: sum(v) / 2 for k, v in ends.items()}
+        step = middle[j] - middle[i]
+        pointed = digits and any(chars[k][0] in ".," for k in range(a + 1, b))     # "71.10" set wide has no pair that stands close
+        if kind(chars[i][0]) and kind(chars[j][0]) and any(
+                k != i and middle[k + 1] - middle[k] >= 0.9 * step and (pointed or clear(k, k + 1) < APART) for k in range(a, b)):
+            return True
+        if "1" not in (chars[i][0], chars[j][0]) or not digits:
+            return False
+        full = max((ends[k][1] - ends[k][0] + 1 for k in ends if chars[k][0] != "1"), default=0)
+        return full == 0 or step - full < 0.6 * full
+
+    far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART and not spread(i, j)]
     others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
         asked = doubt = glued = []

@@ -545,6 +545,20 @@ def test_letters_and_digits_as_far_apart_as_cells_are_parted(read, gap, meant):
     assert "".join(c[0] for c in respace(chars, crop, lambda text: text == "FOUNDATION")) == meant
 
 
+@pytest.mark.parametrize("number, digit, step, meant", [("91000", 39, 57, "91000"), ("110", 39, 57, "110"), ("111", 39, 57, "111"),
+                                                        ("71.10", 20, 40, "71.10"), ("1021", 16, 42, "1 0 2 1")])
+def test_a_thin_one_leaves_no_gap_in_a_number(number, digit, step, meant):
+    """A till sets every digit as wide as the next, so much room stands beside a 1 there; the cells of a score table stand apart."""
+    wide = step * len(number)
+    crop = np.full((48, wide, 3), 255, np.uint8)
+    chars = []
+    for k, c in enumerate(number):
+        middle, half = step * k + step // 2, {"1": digit // 3, ".": 3}.get(c, digit) // 2
+        crop[34 if c == "." else 10:38, middle - half:middle + half + 1] = 0
+        chars.append((c, 1.0, (middle - 4) / wide, (middle + 4) / wide))
+    assert "".join(c[0] for c in respace(chars, crop)) == meant
+
+
 def test_a_faint_number_beside_a_black_dot_stays_whole():
     wide = 400
     crop = np.full((48, wide, 3), 250, np.uint8)
