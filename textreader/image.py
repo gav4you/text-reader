@@ -40,3 +40,10 @@ def crop_quad(image, quad):
     crop = cv2.warpPerspective(image, there, (w, h), flags=cv2.INTER_CUBIC,
                                borderMode=cv2.BORDER_REPLICATE)
     return crop, np.linalg.inv(there)
+
+
+def turn(crop, back, way):
+    """A crop turned by 90 degrees, to the left for 1 and to the right for -1, and its matrix back to the page."""
+    h, w = crop.shape[:2]
+    there = [[0, -1, w], [1, 0, 0], [0, 0, 1]] if way == 1 else [[0, 1, 0], [-1, 0, h], [0, 0, 1]]
+    return np.ascontiguousarray(np.rot90(crop, way)), back @ np.float32(there)
