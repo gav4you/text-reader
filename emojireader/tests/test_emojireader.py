@@ -65,6 +65,20 @@ def test_it_finds_an_emoji_on_a_page(reader):
     assert found.text in "❤♥" and all(abs(a - b) < 6 for a, b in zip(found.box, (102, 52, 122, 72)))
 
 
+def test_a_faint_mark_needs_a_sure_name(reader, monkeypatch):
+    box, picture = (10.0, 10.0, 50.0, 50.0), np.full((60, 60, 3), 255, np.uint8)
+    marks = np.zeros((5, 4, 4), np.float32)
+    marks[0, 1, 1], marks[1:3, 1, 1] = 0.2, 8
+    assert len(boxes_of(marks)) == 1 and not boxes_of(marks, 0.3)
+    for chance, sure, left in ((0.2, 0.7, []), (0.2, 0.9, [True]), (0.5, 0.7, [False]), (0.5, 0.3, [])):
+        chances = np.zeros((1, len(EMOJIS) + 1), np.float32)
+        chances[0, 1:3] = sure, 1 - sure if sure > 0.5 else sure          # and none for "not an emoji"
+        chances[0, 3:7] = 0 if sure > 0.5 else 0.1
+        monkeypatch.setattr(reader, "find", lambda p, at=chance: [(box, at)])
+        monkeypatch.setattr(reader, "chances", lambda *a, p=chances: p.copy())
+        assert [e.faint for e in reader.read(picture)] == left
+
+
 def test_it_takes_pictures_of_every_kind(reader):
     drawn = heart(24)
     clear = np.dstack([drawn, np.full(drawn.shape[:2], 255, np.uint8)])

@@ -8,11 +8,14 @@
     cp work/namer.pt work/first.pt
     python -m emojireader.training.train train --start work/first.pt --minutes 110 --rate 1.5e-4 --side 96 --seed 1
     python -m emojireader.training.train blend --start work/first.pt
-    python -m emojireader.training.train export --side 96
+    # and again for the larger network: --donor convnext_large_mlp.clip_laion2b_augreg --side 96 --batch 64
+    # --model work/large.pt all along. Three rounds at --rate 1e-4, then the average of the last two (blend with --share 0.5)
+    python -m emojireader.training.train export --side 96 --beside work/large.pt
 
 The model here was made this way, except that the first round went on from a 20-minute training at `--rate 1e-4`,
 that the first blend took half of the donor's share from that one, and that the second round had more drawings
-and icons than the first.
+and icons than the first. The larger network is the average of its second and third round, each moved back
+three tenths first; the third brought next to nothing.
 
 The recogniser reads whole lines and has few numbers to spare for 1,306 coloured
 pictures. This network sees one emoji at a time, in colour, and may also answer
@@ -51,6 +54,7 @@ from . import styles
 
 EMOJI = list(EMOJIS)
 DONOR = "convnext_base.clip_laion2b_augreg"
+LARGE = "convnext_large_mlp.clip_laion2b_augreg"      # knows more, and with the first one more than either alone
 
 ICONS = ("ri", "solar", "carbon", "heroicons", "iconoir", "mingcute", "ion", "fluent", "hugeicons", "game-icons", "streamline", "fa7-solid", "tdesign")
 ART = 96           # drawings are kept at this size, and views are put together at it
@@ -248,11 +252,11 @@ class Views(torch.utils.data.IterableDataset):
 class Namer(nn.Module):
     """RGB in [0, 1] in, a score for "not an emoji" and each emoji out."""
 
-    def __init__(self, side=VIEW, donor=False):
+    def __init__(self, side=VIEW, donor=False, name=DONOR):
         super().__init__()
         import timm
         self.side = side
-        self.net = timm.create_model(DONOR, pretrained=donor, num_classes=len(EMOJI) + 1, drop_path_rate=0.1)
+        self.net = timm.create_model(name, pretrained=donor, num_classes=len(EMOJI) + 1, drop_path_rate=0.1)
         self.register_buffer("mean", torch.tensor(self.net.pretrained_cfg["mean"]).view(1, 3, 1, 1), False)
         self.register_buffer("std", torch.tensor(self.net.pretrained_cfg["std"]).view(1, 3, 1, 1), False)
 
@@ -270,7 +274,7 @@ def head(a, views=20000):
     """The donor's weights as they are, with a last layer for our emojis. Without it, training from its small numbers stalls."""
     torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)
-    model = Namer(a.side, donor=True).eval()
+    model = Namer(a.side, True, a.donor).eval()
     last, seen, label = model.net.get_classifier(), [], []
     hook = last.register_forward_pre_hook(lambda _, x: seen.append(x[0].float().detach()))
     with torch.no_grad(), torch.autocast("cpu", torch.bfloat16):
@@ -316,7 +320,7 @@ def train(a):
     dev = {}
     if a.dev:
         dev |= {k: (torch.from_numpy(x), torch.from_numpy(y)) for k, (x, y) in pickle.loads(a.dev.read_bytes()).items()}
-    model = Namer(a.side)
+    model = Namer(a.side, name=a.donor)
     if a.start:
         model.load_state_dict(torch.load(a.start, weights_only=True))
     model = model.to(memory_format=torch.channels_last)
@@ -324,7 +328,7 @@ def train(a):
     opt = torch.optim.AdamW(model.parameters(), lr=a.rate, weight_decay=0.05)
     slow = {k: v.clone().float() for k, v in model.state_dict().items()}         # a running average is steadier
     start, told, total, seen = time.time(), 0.0, 0.0, 0
-    steady = Namer(a.side)
+    steady = Namer(a.side, name=a.donor)
     for step, (x, y) in enumerate(loader(a)):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
@@ -369,7 +373,7 @@ def smaller(graph):
     nodes = []
     for old in list(graph.initializer):
         x = numpy_helper.to_array(old)
-        if x.ndim < 2 or x.size < 4096:
+        if x.dtype != np.float32 or x.ndim < 2 or x.size < 4096 or old.name.endswith("scales"):
             continue
         graph.initializer.remove(old)
         if len(EMOJI) + 1 in x.shape:
@@ -397,28 +401,64 @@ def smaller(graph):
     graph.node.extend(nodes + rest)
 
 
+class Together(nn.Module):
+    """The mean of what several namers say."""
+
+    def __init__(self, namers):
+        super().__init__()
+        self.namers = nn.ModuleList(namers)
+
+    def forward(self, x):
+        return sum(n(x).softmax(-1) for n in self.namers) / len(self.namers)
+
+
+def split(made, out, most=95e6):
+    """Saves the model with its numbers in files beside it, since GitHub takes none over 100 MB."""
+    import onnx
+    from onnx.external_data_helper import set_external_data
+    for old in out.parent.glob(f"{out.stem}-*.data"):
+        old.unlink()
+    part, size = 1, 0
+    for t in made.graph.initializer:
+        n = len(t.raw_data)
+        if n < 1024:
+            continue
+        if size + n > most:
+            part, size = part + 1, 0
+        set_external_data(t, f"{out.stem}-{part}.data")
+        size += n
+    onnx.save(made, out)
+
+
 def export(a):
     import onnx
     import onnxruntime as ort
-    model = Namer(a.side)
-    model.load_state_dict(torch.load(a.model, weights_only=True))
-    full = nn.Sequential(model, nn.Softmax(-1)).eval()
+    from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
+    namers = []
+    for file, donor in zip([a.model, *a.beside], [a.donor] + [LARGE] * len(a.beside)):
+        namers.append(Namer(a.side, name=donor))
+        namers[-1].load_state_dict(torch.load(file, weights_only=True))
+    full = Together(namers).eval()
     torch.onnx.export(full, (torch.rand(2, 3, VIEW, VIEW),), str(a.out), input_names=["image"], output_names=["probs"],
                       dynamic_axes={"image": {0: "n"}, "probs": {0: "n"}}, opset_version=17, dynamo=False)
-    made = onnx.load(a.out)
+    # The big layers keep 4 bits for each number, with a scale for every 64. That loses nothing we could measure.
+    less = MatMulNBitsQuantizer(onnx.load(a.out), bits=4, block_size=64, is_symmetric=True, accuracy_level=4)
+    less.process()
+    made = less.model.model
     smaller(made.graph)
     drawn = set(pickle.loads(a.data.read_bytes())["label"].tolist())
     for key, value in (("emojis", EMOJI), ("known", [e for k, e in enumerate(EMOJI, 1) if k in drawn])):
         entry = made.metadata_props.add()
         entry.key, entry.value = key, json.dumps(value, ensure_ascii=False)
-    onnx.save(made, a.out)
+    split(made, a.out)
     x, y = next(iter(Views(a.data, 1024, 999)))
     x = x.float() / 255
     with torch.no_grad():
         ours = full(x).numpy()
     saved = ort.InferenceSession(str(a.out)).run(None, {"image": x.numpy()})[0]
     same = float((ours.argmax(1) == saved.argmax(1)).mean())
-    print(f"saved {a.out}, {a.out.stat().st_size / 1e6:.0f} MB; right {(ours.argmax(1) == y.numpy()).mean():.1%} before, "
+    size = sum(f.stat().st_size for f in [a.out, *a.out.parent.glob(f"{a.out.stem}-*.data")])
+    print(f"saved {a.out}, {size / 1e6:.0f} MB; right {(ours.argmax(1) == y.numpy()).mean():.1%} before, "
           f"{(saved.argmax(1) == y.numpy()).mean():.1%} after; same answer {same:.1%}")
     if same < 0.98:
         raise SystemExit("the saved model does not match the trained one")
@@ -429,6 +469,8 @@ def main():
     p.add_argument("do", choices=["draw", "head", "train", "blend", "export"])
     p.add_argument("--data", type=Path, default=Path("work/namer.pkl"))
     p.add_argument("--dev", type=Path, help="extra pictures to report on: {name: (bytes, labels)}")
+    p.add_argument("--donor", default=DONOR, help="the network to start from, by its name in timm")
+    p.add_argument("--beside", nargs="*", default=[], help=f"export: trained models that started from {LARGE}, to answer together with --model")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--model", default="work/namer.pt")
     p.add_argument("--start", help="a saved model to go on from")

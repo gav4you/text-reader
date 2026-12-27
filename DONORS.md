@@ -13,9 +13,10 @@ Checked 24 to 27 December 2026.
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) | Runs the line finders, and carries PP-OCRv6's own small recogniser, which does the third reading | Apache-2.0 | No, a dependency |
 | [Letterpress word list](https://github.com/lorenbrichter/Words) | English words, to settle unsure letters | CC0-1.0 (public domain) | Yes, its words of 3 to 24 letters, taken from the npm copy `an-array-of-english-words` (MIT): `textreader/words/en.txt.xz` |
 | [Tesseract](https://github.com/tesseract-ocr/tesseract) | Optional second opinion; reads 100+ languages | Apache-2.0 (code and models) | No, installed separately |
-| [OpenCLIP ConvNeXt-Base](https://huggingface.co/laion/CLIP-convnext_base_w-laion2B-s13B-b82K-augreg), its picture half, from [timm's copy](https://huggingface.co/timm/convnext_base.clip_laion2b_augreg) | The starting network and weights for the emoji reader, which takes a second look at emojis | MIT (timm's copy: Apache-2.0) | Yes, changed: `emojireader/model.onnx` |
+| [OpenCLIP ConvNeXt-Base](https://huggingface.co/laion/CLIP-convnext_base_w-laion2B-s13B-b82K-augreg), its picture half, from [timm's copy](https://huggingface.co/timm/convnext_base.clip_laion2b_augreg) | The starting network and weights for the emoji reader, which takes a second look at emojis | MIT (timm's copy: Apache-2.0) | Yes, changed: `emojireader/model.onnx` and the `.data` files beside it |
+| [OpenCLIP ConvNeXt-Large](https://huggingface.co/laion/CLIP-convnext_large_d.laion2B-s26B-b102K-augreg), its picture half, from [timm's copy](https://huggingface.co/timm/convnext_large_mlp.clip_laion2b_augreg) | The same for a second, larger network that names emojis together with the first | MIT (timm's copy: Apache-2.0) | Yes, changed: in the same files |
 | [ResNet-18](https://huggingface.co/timm/resnet18.a1_in1k), without its last part | The starting network and weights for the emoji reader's finder, which marks the emojis on a page | Apache-2.0 | Yes, changed: `emojireader/finder.onnx` |
-| [timm](https://github.com/huggingface/pytorch-image-models) | Those two networks in PyTorch, for training | Apache-2.0 | No, training only |
+| [timm](https://github.com/huggingface/pytorch-image-models) | Those three networks in PyTorch, for training | Apache-2.0 | No, training only |
 | [Transformers](https://github.com/huggingface/transformers) | The donor network in PyTorch, for training | Apache-2.0 | No, training only |
 
 Used only to draw training and test pictures, never included here:
@@ -48,8 +49,8 @@ Used only to draw training and test pictures, never included here:
 | [Noto Emoji](https://www.npmjs.com/package/@fontsource/noto-emoji), Google's black outlines | Testing | OFL-1.1 |
 | [Toss Face](https://github.com/toss/tossface) | Testing | Its own free licence |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
-| [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), train split: 800 photographed receipts, by Park et al. | Training the recogniser, no photo shared | CC-BY-4.0 |
-| [TextOCR](https://textvqa.org/textocr), train split: words on 5,000 photos of signs and things, by Singh et al. | Training the recogniser, no photo shared | CC-BY-4.0; the photos are from [Open Images](https://storage.googleapis.com/openimages/web/index.html), CC-BY-2.0 as listed there |
+| [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), train split: 800 photographed receipts, by Park et al. | Training the recogniser and, with 250 of them, the emoji finder, no photo shared | CC-BY-4.0 |
+| [TextOCR](https://textvqa.org/textocr), train split: words on 5,000 photos of signs and things, by Singh et al. | Training the recogniser and, with 450 of them, the emoji finder, no photo shared | CC-BY-4.0; the photos are from [Open Images](https://storage.googleapis.com/openimages/web/index.html), CC-BY-2.0 as listed there |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
 | Sample photos in scikit-image and scikit-learn | Both, no photo shared | Each has its own open licence, listed in those packages |
 
@@ -60,7 +61,7 @@ did not publish ([their paper](https://arxiv.org/abs/2606.13108) calls it
 in-house). The licence lets us use and change the weights. Nobody outside can
 check what the pictures behind them were.
 
-The emoji reader's donor learned from two billion pictures found on the web (LAION-2B)
+The two donors of the emoji reader's namer learned from two billion pictures found on the web (LAION-2B)
 with their captions. We never train on Twemoji, OpenMoji or Toss Face, but
 nobody can say whether some of their drawings were among those pictures. So
 the scores on "unseen" styles may flatter it, by how much we can't know.
