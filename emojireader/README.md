@@ -31,10 +31,11 @@ says to install for training.
 |---|---|
 | `reader.py` | The reader |
 | `finder.onnx` | What it learned about finding emojis |
-| `model.onnx` | What it learned about naming them |
+| `model.onnx`, `model-1.data`, `model-2.data` | What it learned about naming them, in parts because GitHub takes no file over 100 MB |
 | `emojis.txt` | The emojis it can name |
 | `training/styles.py` | The drawing styles it learns from, with their licences |
 | `training/others.py` | Small things that are no emojis: logos, flags, buttons, pins |
+| `training/empty.py` | Fetches photos and receipts without emojis, for the finder |
 | `training/finder.py` | How it learns to find them |
 | `training/train.py` | How it learns to name them |
 | `benchmark/pages.py` | Test pages that hold every emoji once, in any style |
@@ -46,10 +47,12 @@ says to install for training.
    is small, about a second for a page on one processor core, and started from a
    network that knew everyday pictures.
 2. **The namer** looks at each place in colour and gives a chance to each emoji
-   and to "not an emoji". It takes about 0.14 seconds an emoji. It starts from the
-   picture half of OpenCLIP, which had learned from web pictures what a tiger or a
-   trumpet looks like, however it is drawn. An emoji it is less than 35% sure of
-   isn't reported.
+   and to "not an emoji". It is two networks, a smaller and a larger one, whose
+   answers are averaged: together they know more than either alone. That takes
+   about 0.3 seconds an emoji on one processor core, 0.14 on four. Both start from
+   the picture half of OpenCLIP, which had learned from web pictures what a tiger
+   or a trumpet looks like, however it is drawn. An emoji they are less than 35%
+   sure of isn't reported.
 
 The text reader puts what this finds among the words
 ([emojis.py](../textreader/emojis.py)). An emoji that only the line's reading
@@ -111,6 +114,7 @@ What to know about these numbers:
 Apple's, Samsung's, WhatsApp's, Facebook's and Messenger's drawings belong to
 those companies. They were used only to measure, not to train, and are not in
 this repository.
+
 ## Test it on a style
 
 ```
@@ -125,8 +129,8 @@ Apple's: use your own copy, and neither commit it nor train on it.
 
 ## Train it
 
-The namer takes about four hours on four processor cores, the finder about
-three. The commands are at the top of [training/train.py](training/train.py)
+On four processor cores the first namer takes about four hours, the larger one
+six, and the finder about four. The commands are at the top of [training/train.py](training/train.py)
 and [training/finder.py](training/finder.py). What mattered most:
 
 - Starting the namer from a network that already knew pictures, and moving the
@@ -136,5 +140,11 @@ and [training/finder.py](training/finder.py). What mattered most:
   it found 80% of the emojis on sparse ones, and 98% after.
 - Showing the finder logos, flags, buttons and small photos that are no emojis.
   Without them it marked many on real web pages.
-- What brought nothing: a third round for the namer, also with those logos and
-  buttons, and averaging its answers over shifted views.
+- Showing it real photos and scanned receipts without emojis. On 80 of those kept
+  for practice it marked 113 emojis that aren't there, and 16 after.
+- Asking a second, larger network too. It names 2 to 3 more emojis in a hundred
+  right on clean pages in styles they never saw. Its big layers are kept in 4 bits
+  a number, which lost nothing we could measure.
+- What brought nothing: a third round for either namer, averaging answers over
+  shifted views or over namers with the same start, and teaching the small
+  network what both know.
