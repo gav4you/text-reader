@@ -11,7 +11,8 @@ everywhere except on lines with an emoji and on icons, which are to be left
 alone, so what it knows about ordinary text is kept. The copy sees the clean picture while the trained one
 sees a worn one.
 
-    python -m training.finder train --lead --camera 0.5 --out work/lead.pt
+    python -m training.lines --whole --apart 0.35 --codes 0.12 --out work/pages-lead
+    python -m training.finder train --lead --camera 0.5 --data work/pages-lead --out work/lead.pt
     python -m training.finder export work/lead.pt --out textreader/models/lead.onnx
 
 trains the one that leads at the larger size: emojis are left to the other one, and it learns to see
@@ -62,6 +63,11 @@ def decode(page):
 
 def has_emoji(text):
     return any(c in _EMOJI for c in text)
+
+
+def priced(text):
+    """A price that stands alone. In a line with more words the donor says where the words part."""
+    return PRICE.search(text) and len(text.split()) == 1
 
 
 def tensor(image):
@@ -115,7 +121,7 @@ class Crops(torch.utils.data.Dataset):
         clean = cv2.resize(img[y:y + side, x:x + side], (SIZE, SIZE), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
         near = [(((a - x) * s, (b - y) * s, (c - x) * s, (d - y) * s), text) for (a, b, c, d), text in rows
                 if a < x + side and c > x and b < y + side and d > y]
-        own = PRICE.search if self.lead else has_emoji
+        own = priced if self.lead else has_emoji
         core, area = marks([b for b, t in near if t and own(t)], [b for b, t in near if not t and not self.lead], (SIZE, SIZE))
         high = float(np.median([b[3] - b[1] for b, t in near if t] or [0]))
         return tensor(wear(clean, rng, self.share, high)), tensor(clean), torch.from_numpy(core), torch.from_numpy(area), torch.tensor(s)

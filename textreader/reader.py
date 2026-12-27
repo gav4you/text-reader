@@ -24,7 +24,8 @@ from .turn import turned_back, turns_needed
 
 SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
-FINDERS = {1: FINDER, 2: None}
+LEAD = MODEL.with_name("lead.onnx")
+FINDERS = {1: FINDER, 2: LEAD}
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters

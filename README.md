@@ -108,9 +108,15 @@ two seconds. `TextReader(turn=False)` does without it.
 
 Four networks and a word list, all run on the processor:
 
-1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
-   size and leads, because it is best at ordinary text. A copy trained to
-   notice emojis does it at the picture's own size and fills in.
+1. **The line finder** marks where lines are. Both finders started as PP-OCRv6's own.
+   The one that leads works at double size. It was trained to still see lines that a
+   camera has blurred, and otherwise to answer as PP-OCRv6's does. The other was
+   trained to notice emojis, works at the picture's own size and fills in.
+   On photos of random letters taken out of focus on purpose (six practice photos for
+   each step), letters read right went from 61% to 86% at one step of blur and from none
+   to 50% at the next, where 5% were read wrong. Two steps on, nearly nothing is read.
+   On twenty ordinary practice pages the score stayed about the same: 5,110 of 5,136 words
+   before and after when clean, and 9,846 and 9,847 of 10,272 over two kinds of blur.
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
@@ -231,6 +237,9 @@ python -m training.lines --whole --pages 200 --out work/pages
 python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pages-dev
 python -m training.finder train --minutes 60 && python -m training.finder export
 ```
+
+The one that leads, about two hours. The commands are at the top of `training/finder.py`. The words
+of some lines are drawn far apart, or it learns to join the cells of a table when they are blurred.
 
 The namer, about four hours. The commands are at the top of `training/namer.py`.
 Two things mattered most there: starting from a network that already knew
