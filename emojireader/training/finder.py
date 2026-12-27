@@ -4,6 +4,9 @@
     python -m emojireader.training.finder draw --pages 540 --calm 1 --seed 2       # pages with much room on them
     python -m emojireader.training.finder draw --group dev --pages 12 --seed 900 --out work/emoji-pages-dev
     python -m emojireader.training.finder train --minutes 60                       # three times; from the second on with --start
+    python -m emojireader.training.empty                                           # photos and receipts without emojis
+    cp work/emoji-finder.pt work/before.pt
+    python -m emojireader.training.finder train --start work/before.pt --empty work/no-emojis --minutes 70 --rate 4e-4
     python -m emojireader.training.finder export
 
 For each point of a grid of 4 by 4 pixels it says whether the middle of an
@@ -162,22 +165,52 @@ def wear(img, rng):
     return img
 
 
+def scan(img, rng):
+    """As from an old scanner: grey, hard, with specks, smudges and creases."""
+    r = np.random.default_rng(rng.randrange(1 << 30))
+    g, side = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32), img.shape[0]
+    if g.mean() < 100:
+        g = 255 - g
+    paper = np.percentile(g, 90)
+    g = (g - paper) * rng.uniform(1, 3) + rng.uniform(225, 255)
+    if rng.random() < 0.5:                                             # letters break up or run together
+        g += cv2.GaussianBlur(r.normal(0, 1, g.shape).astype(np.float32), (0, 0), rng.uniform(0.6, 1.5)) * rng.uniform(20, 110)
+    for _ in range(rng.choice([0, 3, 10, 40])):                        # specks and smudges
+        x, y, a = rng.randrange(side), rng.randrange(side), rng.uniform(0.5, 6)
+        cv2.ellipse(g, (x, y), (max(1, int(a)), max(1, int(a * rng.uniform(0.3, 1)))), rng.uniform(0, 180), 0, 360, rng.uniform(0, 150), -1)
+    for _ in range(rng.choice([0, 0, 1, 3])):                          # creases and stray lines
+        x, y, t, n = rng.randrange(side), rng.randrange(side), rng.choice([0, 90, rng.uniform(0, 180)]), rng.uniform(5, side)
+        cv2.line(g, (x, y), (int(x + n * math.cos(math.radians(t))), int(y + n * math.sin(math.radians(t)))), rng.uniform(0, 170), rng.choice([1, 1, 2, 4]))
+    if rng.random() < 0.4:
+        g = (g - 128) * 6 + 128
+    return cv2.cvtColor(np.clip(g, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+
 class Crops(torch.utils.data.IterableDataset):
-    def __init__(self, folder, batch, seed):
+    """Pieces of the drawn pages, and with `empty` also of real photos and scans, in which nothing is an emoji."""
+
+    def __init__(self, folder, batch, seed, empty=None):
         self.files, self.batch, self.seed = sorted(Path(folder).glob("*.pkl")), batch, seed
+        self.empty = [p for f in sorted(Path(empty).glob("*.pkl")) for p in pickle.loads(f.read_bytes())] if empty else []
 
     def __iter__(self):
         info = torch.utils.data.get_worker_info()
         cv2.setNumThreads(1)
         rng = random.Random(self.seed * 1000 + (info.id if info else 0))
-        some = []
+        some, bare = [], []
         while True:
+            if self.empty:
+                if len(bare) > 11:
+                    bare.pop(rng.randrange(len(bare)))
+                photo = cv2.imdecode(np.frombuffer(rng.choice(self.empty), np.uint8), 1)
+                most = rng.uniform(900, 1800) / max(photo.shape[:2])
+                bare.append((cv2.resize(photo, None, fx=most, fy=most, interpolation=cv2.INTER_AREA) if most < 1 else photo, np.zeros((0, 4), np.float32)))
             if len(some) > 5:
                 some.pop(rng.randrange(len(some)))
             png, boxes = rng.choice(pickle.loads(rng.choice(self.files).read_bytes()))
             some.append((cv2.imdecode(np.frombuffer(png, np.uint8), 1), np.array(boxes, np.float32).reshape(-1, 4)))
             for _ in range(3):
-                yield tuple(torch.from_numpy(np.stack(v)) for v in zip(*(self.one(*rng.choice(some), rng) for _ in range(self.batch))))
+                yield tuple(torch.from_numpy(np.stack(v)) for v in zip(*(self.one(*rng.choice(bare if bare and rng.random() < 0.3 else some), rng) for _ in range(self.batch))))
 
     def one(self, img, boxes, rng):
         H, W = img.shape[:2]
@@ -193,6 +226,8 @@ class Crops(torch.utils.data.IterableDataset):
         b = (boxes - [x, y, x, y]) * s
         middle = (b[:, :2] + b[:, 2:]) / 2
         b = b[(middle > 0).all(1) & (middle < SIZE).all(1)]
+        if self.empty and not len(b) and rng.random() < 0.3:
+            part = scan(part, rng)
         return (wear(part, rng)[:, :, ::-1].transpose(2, 0, 1).copy(), *goal(b, SIZE // STEP))
 
 
@@ -220,7 +255,7 @@ def loss_of(got, peak, rest, at):
 
 def check(model, pages):
     """On whole pages at three sizes: emojis found, and marks where none is, for each 100 emojis."""
-    from ..reader import boxes_of, overlap
+    from ..reader import SURE, boxes_of, overlap
     model.eval()
     out = {}
     for scale in (0.75, 1, 2):
@@ -232,7 +267,7 @@ def check(model, pages):
                 got = model(torch.from_numpy(part[:h, :w, ::-1].copy()).permute(2, 0, 1)[None].float() / 255)[0].float().numpy()
             b = boxes * scale
             b = b[(b[:, 2] < w) & (b[:, 3] < h)]
-            marks = [m for m, _ in boxes_of(got)]
+            marks = [m for m, _ in boxes_of(got, SURE)]
             hit = np.array([[overlap(m, t) > 0.4 for t in b] for m in marks]).reshape(len(marks), len(b))
             true, found, wrong = true + len(b), found + hit.any(0).sum(), wrong + (~hit.any(1)).sum()
         out[scale] = f"{found / true:.1%} +{100 * wrong / true:.1f}"
@@ -252,7 +287,7 @@ def train(a):
     opt = torch.optim.AdamW(model.parameters(), lr=a.rate, weight_decay=0.02)
     steady = Finder()
     start, told, total, seen = time.time(), 0.05, 0.0, 0
-    for step, (x, *want) in enumerate(torch.utils.data.DataLoader(Crops(a.data, a.batch, a.seed), batch_size=None, num_workers=1, prefetch_factor=4)):
+    for step, (x, *want) in enumerate(torch.utils.data.DataLoader(Crops(a.data, a.batch, a.seed, a.empty), batch_size=None, num_workers=1, prefetch_factor=4)):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
             break
@@ -304,6 +339,7 @@ def main():
     p.add_argument("--photos", default="work/photos")
     p.add_argument("--out", type=Path, default=Path("work/emoji-pages"), help="where drawn pages go")
     p.add_argument("--data", type=Path, default=Path("work/emoji-pages"))
+    p.add_argument("--empty", help="a folder of real photos and scans without emojis: as empty.py makes it")
     p.add_argument("--dev", type=Path, default=Path("work/emoji-pages-dev"))
     p.add_argument("--model", default="work/emoji-finder.pt")
     p.add_argument("--save", type=Path, default=FINDER)

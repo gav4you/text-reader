@@ -16,6 +16,8 @@ STEP = 4           # the finder answers for squares of this many pixels
 SURE = 0.3         # and marks an emoji from here on. Set on the development pages
 TALL = 2048        # a longer page is searched in parts of this many rows, to spare memory
 LAP = 256          # which share this many
+FAINT = 0.15       # it marks these too, but then the name must be sure
+NAMED = 0.8        # by this much
 KEEP = 0.35        # a named emoji is reported from this confidence on. Set there too
 
 
@@ -23,6 +25,7 @@ class Emoji(NamedTuple):
     text: str | None          # None: an icon, a word or nothing
     confidence: float
     box: tuple | None = None  # left, top, right, bottom
+    faint: bool = False       # hardly noticed: where anything else was read clearly, that is right
 
 
 def square(picture, x, y, size, side):
@@ -58,7 +61,7 @@ def overlap(a, b):
     return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
 
 
-def boxes_of(marks, sure=SURE):
+def boxes_of(marks, sure=FAINT):
     """The finder's answer as (box, chance) pairs, surest first: each point that beats its neighbours and overlaps no surer one."""
     peak = marks[0]
     top = (peak >= sure) & (peak >= cv2.dilate(peak, np.ones((3, 3), np.uint8)))
@@ -101,7 +104,7 @@ class EmojiReader:
         for box, p, known in zip(boxes, self.chances(picture, places), sure or [0] * len(boxes)):
             p[0] *= 1 - known
             k = int(p.argmax())
-            out.append(Emoji(self.emojis[k - 1] if k else None, float(p[k] / p.sum()), tuple(box)))
+            out.append(Emoji(self.emojis[k - 1] if k else None, float(p[k] / p.sum()), tuple(box), 0 < known < SURE))
         return out
 
     def find(self, picture):
@@ -123,4 +126,4 @@ class EmojiReader:
         """The emojis in a picture (a Pillow image or a uint8 array, RGB), in no particular order."""
         picture = rgb(picture)
         found = self.find(picture)
-        return [e for e in self.name(picture, [box for box, _ in found], [sure for _, sure in found]) if e.text and e.confidence >= KEEP]
+        return [e for e in self.name(picture, [box for box, _ in found], [sure for _, sure in found]) if e.text and e.confidence >= (NAMED if e.faint else KEEP)]

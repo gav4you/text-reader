@@ -13,7 +13,8 @@ reader = EmojiReader()
 reader.read(page)                                # every emoji in an RGB picture, with its place
 reader.name(picture)                             # a picture of one emoji
 reader.name(page, [(40, 18, 64, 42)])            # or places you know: left, top, right, bottom
-# [Emoji(text='🚗', confidence=0.97, box=(40, 18, 64, 42))]
+# [Emoji(text='🚗', confidence=0.97, box=(40, 18, 64, 42), faint=False)]
+# faint: the finder hardly noticed it, so where anything else was read clearly, that is right
 # name() gives the text None for an icon, a word or nothing
 ```
 
@@ -31,10 +32,11 @@ says to install for training.
 |---|---|
 | `reader.py` | The reader |
 | `finder.onnx` | What it learned about finding emojis |
-| `model.onnx` | What it learned about naming them |
+| `model.onnx`, `model-1.data`, `model-2.data` | What it learned about naming them, in parts because GitHub takes no file over 100 MB. They must lie in one folder |
 | `emojis.txt` | The emojis it can name |
 | `training/styles.py` | The drawing styles it learns from, with their licences |
 | `training/others.py` | Small things that are no emojis: logos, flags, buttons, pins |
+| `training/empty.py` | Fetches photos and receipts without emojis, for the finder |
 | `training/finder.py` | How it learns to find them |
 | `training/train.py` | How it learns to name them |
 | `benchmark/pages.py` | Test pages that hold every emoji once, in any style |
@@ -46,10 +48,13 @@ says to install for training.
    is small, about a second for a page on one processor core, and started from a
    network that knew everyday pictures.
 2. **The namer** looks at each place in colour and gives a chance to each emoji
-   and to "not an emoji". It takes about 0.14 seconds an emoji. It starts from the
-   picture half of OpenCLIP, which had learned from web pictures what a tiger or a
-   trumpet looks like, however it is drawn. An emoji it is less than 35% sure of
-   isn't reported.
+   and to "not an emoji". It is two networks, a smaller and a larger one, whose
+   answers are averaged: together they know more than either alone. That takes
+   about 0.3 seconds an emoji on one processor core, 0.14 on four. Both start from
+   the picture half of OpenCLIP, which had learned from web pictures what a tiger
+   or a trumpet looks like, however it is drawn. An emoji they are less than 35%
+   sure of isn't reported, and where the finder hardly noticed something, one
+   they are less than 80% sure of.
 
 The text reader puts what this finds among the words
 ([emojis.py](../textreader/emojis.py)). An emoji that only the line's reading
@@ -66,33 +71,40 @@ poor JPEG. Measured through the text reader, 27 December 2026.
 
 | Style | Named, clean | Named, blurred | Exact, clean | Exact, blurred | Learned from it? |
 |---|---|---|---|---|---|
-| Fluent, 3D (Microsoft) | 99.3% | 93.9% | 94.5% | 90.6% | Yes |
-| Fluent, flat (Microsoft) | 99.0% | 93.6% | 93.9% | 90.5% | Yes |
-| Noto (Google, Android) | 98.5% | 95.8% | 93.2% | 89.0% | Yes |
-| Samsung | 92.7% | 77.6% | 89.8% | 74.8% | No |
-| Twemoji (X, Discord) | 89.5% | 79.8% | 79.5% | 69.2% | No |
-| Apple | 87.6% | 71.8% | 84.8% | 68.7% | No |
-| WhatsApp | 85.9% | 68.4% | 83.5% | 65.4% | No |
-| Facebook | 85.9% | 72.3% | 82.9% | 69.3% | No |
-| Messenger (726 emojis) | 84.2% | 71.6% | 81.6% | 67.4% | No |
-| Toss Face | 75.5% | 65.0% | 71.3% | 60.2% | No |
-| OpenMoji | 65.1% | 50.3% | 60.1% | 46.0% | No |
-| Noto Emoji, black outlines (Google) | 19.6% | 23.1% | 17.8% | 20.4% | No |
+| Fluent, 3D (Microsoft) | 99.2% | 95.0% | 94.3% | 91.7% | Yes |
+| Fluent, flat (Microsoft) | 99.1% | 93.9% | 93.6% | 90.6% | Yes |
+| Noto (Google, Android) | 99.2% | 96.6% | 94.1% | 90.8% | Yes |
+| Samsung | 94.5% | 79.8% | 92.1% | 76.5% | No |
+| Twemoji (X, Discord) | 92.3% | 82.2% | 80.7% | 70.7% | No |
+| Apple | 90.6% | 74.3% | 88.8% | 71.3% | No |
+| WhatsApp | 90.2% | 72.9% | 87.9% | 70.2% | No |
+| Facebook | 89.2% | 74.7% | 86.9% | 72.3% | No |
+| Messenger (726 emojis) | 87.6% | 74.0% | 85.2% | 70.3% | No |
+| Toss Face | 81.3% | 68.9% | 77.5% | 64.8% | No |
+| OpenMoji | 70.9% | 55.0% | 65.8% | 50.7% | No |
+| Noto Emoji, black outlines (Google) | 25.0% | 28.1% | 22.9% | 25.3% | No |
 
-Before it found emojis by itself, Apple's got 67.7% and 51.7% exact, Samsung's
-71.3% and 55.9%.
+Before, with one network for naming, it got about 2 to 6 points less in the styles
+it never learned from, such as 87.6% and 71.8% for Apple's.
 
 What to know about these numbers:
 
 - **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
   likely, and a clearly read word stays unless the emoji is at least 95% sure.
-  That rule came after these scores and cost 0.4 points at most on Apple's and
-  Twemoji, whose rows include it. The other rows don't.
+  On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
+  then a scrap of an emoji is read as a number: 39 times on these pages when
+  clean, among 15,000 emojis.
+- **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
+  typed ones unless they were found with a sure name. Elsewhere about one in five
+  is still read wrongly.
+- **An empty round or square button** that only the line's reading takes for an
+  emoji is left out, which also loses a few real ⚪, ⭕ and 🔲.
 - **These pages were looked at along the way.** The limits for finding and
-  reporting were tried on Apple's, and the space between emojis was set on nine
+  reporting were tried on Apple's and Twemoji's, the networks were chosen on those,
+  Samsung's and Toss Face, and the space between emojis was set on nine
   of these styles. Expect a little less on a style of your own.
 - **Styles it learned from are easy for it.** The other rows say how it does on
-  a drawing it was never shown. The namer's donor learned from pictures found on
+  a drawing it was never shown. The namer's donors learned from pictures found on
   the web, so nobody can rule out that it had seen some of them.
 - **Most of what is missed is naming:** one of two near twins (🔹 and 🔷, 😄 and
   😀, 👨 and 👱, 🌆 and 🌇), or an emoji it was too unsure of to report. Some
@@ -102,15 +114,17 @@ What to know about these numbers:
   in styles with room around the drawing. One limit has to fit all.
 - **Emojis drawn as black outlines** look like icons, and it learned to leave
   icons alone.
-- On blurred pages it reports more wrong emojis than before: 241 wrong or extra words
-  instead of 204 on 30 practice pages. On 18 real web pages it now and then reports an emoji for a picture that is
-  none: a thumbnail, a chart, a tick. No word was lost to that there.
+- **It still sees some that aren't there:** 16 on 80 photos and scans without
+  emojis, and one or two on a real web page, for a thumbnail or a tick. No word was
+  lost to that there. On 30 blurred practice pages 245 words are wrong or extra, many of
+  them wrong emojis.
 - Not tested: the emojis of Windows 10, which come only with Windows, and
   JoyPixels, whose licence covers personal use only.
 
 Apple's, Samsung's, WhatsApp's, Facebook's and Messenger's drawings belong to
 those companies. They were used only to measure, not to train, and are not in
 this repository.
+
 ## Test it on a style
 
 ```
@@ -125,8 +139,8 @@ Apple's: use your own copy, and neither commit it nor train on it.
 
 ## Train it
 
-The namer takes about four hours on four processor cores, the finder about
-three. The commands are at the top of [training/train.py](training/train.py)
+On four processor cores the first namer takes about four hours, the larger one
+six, and the finder about four. The commands are at the top of [training/train.py](training/train.py)
 and [training/finder.py](training/finder.py). What mattered most:
 
 - Starting the namer from a network that already knew pictures, and moving the
@@ -136,5 +150,11 @@ and [training/finder.py](training/finder.py). What mattered most:
   it found 80% of the emojis on sparse ones, and 98% after.
 - Showing the finder logos, flags, buttons and small photos that are no emojis.
   Without them it marked many on real web pages.
-- What brought nothing: a third round for the namer, also with those logos and
-  buttons, and averaging its answers over shifted views.
+- Showing it real photos and scanned receipts without emojis. On 80 of those kept
+  for practice it saw 81 emojis that aren't there, and 16 after.
+- Asking a second, larger network too. It names 2 to 3 more emojis in a hundred
+  right on clean pages in styles they never saw. Its big layers are kept in 4 bits
+  a number, which lost nothing we could measure.
+- What brought nothing: a third round for either namer, averaging answers over
+  shifted views or over namers with the same start, and teaching the small
+  network what both know.
