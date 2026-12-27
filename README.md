@@ -32,8 +32,8 @@ A picture is read at its own size and at double size, and the two are joined.
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
-The last rule for spaces in addresses and the present emoji reader (both below) came later
-and aren't in these numbers. The new emoji reader names more emojis, and also sees more that aren't there.
+The last rule for spaces in addresses, the present emoji reader (both below) and the present
+small recogniser came later and aren't in these numbers. [What the new recogniser changed](#photographs-of-print) is below. The new emoji reader names more emojis, and also sees more that aren't there.
 Version 0.2 had no word list and no larger recogniser.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
@@ -123,6 +123,29 @@ What the tables do not show:
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
+### Photographs of print
+
+The small recogniser, which reads every line first, has since learned from photographs too: receipts,
+signs and packaging, and the blur of a camera. These are lines cut out where the answers
+say they are and read by it alone, from practice photos and pages it didn't learn from. A line counts only if every character is right.
+
+| Practice lines | Before | Now |
+|---|---|---|
+| Photographed receipts (CORD) | 87.0% | 97.0% |
+| Signs and packaging (TextOCR) | 63.5% | 74.5% |
+| Drawn thermal and dot-matrix print | 73.3% | 77.7% |
+| Drawn web page lines, clean | 89.9% | 90.3% |
+| The same, blurred | 78.7% | 79.2% |
+| The same, out of focus or shaken | 39.4% | 49.3% |
+
+On whole practice pages with ordinary text it changes little: of 14,049 plain words it misses 14 clean and 111
+blurred, against 14 and 114 before. It has two costs. It takes more icons for words, 98 of 3,154 on clean
+pages instead of 60. And on clean codes and addresses it misses 65 of 2,303 words instead of 59,
+some because it reads a small e as c.
+
+Whole photographs also depend on finding the lines, which is harder there than on a screen, so
+expect less than these numbers.
+
 ## How it works
 
 Five networks and a word list, all run on the processor:
@@ -174,7 +197,7 @@ Some look-alikes are settled by their neighbours:
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
-- A space in a number or an address ("SKU-67 152", "http: //t.co") goes out when the
+- A space in a number or an address ("SKU-67 152", "kim @mit.io") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
   letters of that line. In "http: //" and in "www.mit. edu" the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
   row of numbers may still run together, above all a blurred one or one full of 1s and 7s.
@@ -240,6 +263,25 @@ python -m training.lines --pages 420 --seed 97 --codes 0.18 --marks 0.07 --emoji
 python -m training.lines --pages 300 --seed 98 --codes 0.10 --marks 0.05 --emoji 0.40 --icons 0.10 --out work/emojis
 python -m training.train --start work/model.pt --data work/codes work/emojis --rate 3e-4 --minutes 100 --out work/next.pt
 ```
+
+The recogniser's last three rounds, five and a half hours in all, added lines cut from real photographs
+(receipts, signs and packaging), drawn lines worn as thermal and dot-matrix print is, and the
+blur of a camera. Before them it read photographed receipts worse than the model it started from.
+Each round went on from the one before; the last looked like this:
+
+```
+pip install pyarrow                                           # to read the receipts
+python -m training.photographs                                # downloads 3.4 GB, writes work/photographs
+python -m training.print --lines 24000 --out work/print/lines.pkl
+python -m training.train --start work/model.pt --rate 2e-4 --minutes 120 --camera 0.45 --out work/next.pt \
+    --data work/codes work/emojis work/print work/photographs/signs work/photographs/receipts work/photographs/receipts work/photographs/receipts
+python -m training.blend work/next.pt --with work/model.pt --share 0.8 --out work/better.pt
+```
+
+The receipts stand there three times because there are few of them. The published model learned from
+a slightly milder blur than `training/blur.py` now makes, 0.22 of the letters' height at most instead of 0.28. `work/photographs/dev` holds lines
+from other photos, for practice only. Averaging with the model from before these rounds
+keeps ordinary lines as good as they were.
 
 The line finder, about an hour:
 

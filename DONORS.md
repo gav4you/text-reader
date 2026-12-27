@@ -47,6 +47,8 @@ Used only to draw training and test pictures, never included here:
 | [Noto Emoji](https://www.npmjs.com/package/@fontsource/noto-emoji), Google's black outlines | Testing | OFL-1.1 |
 | [Toss Face](https://github.com/toss/tossface) | Testing | Its own free licence |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
+| [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), train split: 800 photographed receipts, by Park et al. | Training the recogniser, no photo shared | CC-BY-4.0 |
+| [TextOCR](https://textvqa.org/textocr), train split: words on 5,000 photos of signs and things, by Singh et al. | Training the recogniser, no photo shared | CC-BY-4.0; the photos are from [Open Images](https://storage.googleapis.com/openimages/web/index.html), CC-BY-2.0 as listed there |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
 | Sample photos in scikit-image and scikit-learn | Both, no photo shared | Each has its own open licence, listed in those packages |
 
