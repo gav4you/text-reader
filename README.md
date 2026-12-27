@@ -139,6 +139,13 @@ Five networks and a word list, all run on the processor:
 receipt and tries the check digits of card, book and bank account numbers. It confirms the
 numbers that agree and points at those that may be misread. It never changes one.
 
+`reader.read(picture, unsure=True)`, or `--unsure`, also gives the words that are otherwise
+dropped, and `word.unsure` tells which ones a person should look at. Without it a word below 0.5 is
+left out without a sign. Words must reach 0.95 to count as sure and numbers 0.98. On 40 practice photos of random letters, up to
+badly out of focus (steps 5 to 8), 1 of the 24 words called sure was wrong, against 75 of 116 of the others. A missing
+full stop is the mistake that still passes as sure most often: "2.5" read as "25". `hard_to_read(words)` in checks.py
+tells when a third or more are unsure, so that a sharper picture can be asked for.
+
 Some look-alikes are settled by their neighbours:
 
 - A small l among capitals is read as I ("VIl", "FlFA"), except in formulae

@@ -59,7 +59,8 @@ AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "A
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
-VOTE = 0.2, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
+VOTE = 0.5, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
+DOUBT = 0.95, 0.98           # words and numbers below these are unsure
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
 
@@ -69,6 +70,11 @@ class Word:
     box: tuple          # x0, y0, x1, y1 in the picture's pixels
     confidence: float   # 0 to 1
     source: str = ""
+
+    @property
+    def unsure(self):
+        """Whether a person should look at it. Numbers must be surer, since no sentence shows that one is wrong."""
+        return self.confidence < (DOUBT[1] if any(c.isdigit() for c in self.text) else DOUBT[0])
 
 
 @dataclass(frozen=True)
@@ -82,6 +88,7 @@ class Rules:
     digit: float = 0.97       # and for a lone digit, as in "(7)"
     behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
+    glimpse: float = 0.10     # but those from here on are given to who asks for unsure words too
 
 
 def iou(a, b):
@@ -497,11 +504,11 @@ class TextReader:
             out.append(self.read_tesseract(image))
         return out
 
-    def combine(self, readings):
+    def combine(self, readings, unsure=False):
         lead, *helpers = readings
         for helper in helpers:
             lead = merge(lead, helper, self.rules, self.listed)
-        lead = [w for w in lead if w.confidence >= self.rules.keep]
+        lead = [w for w in lead if w.confidence >= (self.rules.glimpse if unsure else self.rules.keep)]
         strips = [s for r in readings for s in getattr(r, "strips", ())]
         again = disputed(lead, strips, _has_emoji) if self.second else []
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
@@ -510,9 +517,11 @@ class TextReader:
         lead = place(lead, [e for r in readings for e in getattr(r, "emojis", ())], lambda *w: Word(*w, "emojis"), _is_emoji)
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
-    def read(self, image):
-        """The words in an RGB picture (a Pillow image or a uint8 array). Their boxes are places in the picture as it was given."""
+    def read(self, image, unsure=False):
+        """The words in an RGB picture (a Pillow image or a uint8 array). Their boxes are places in the picture as it was given.
+
+        `unsure` also gives the words that are otherwise dropped, because more of them are wrong than right."""
         image = rgb(image)
         turns = turns_needed(image, lambda picture: self.find_lines(picture, max(self.scales)), self.recognize) if self.turn else 0
-        words = self.combine(self.readings(np.ascontiguousarray(np.rot90(image, turns))))
+        words = self.combine(self.readings(np.ascontiguousarray(np.rot90(image, turns))), unsure)
         return [replace(w, box=turned_back(w.box, turns, image.shape)) for w in words] if turns else words

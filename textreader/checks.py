@@ -13,6 +13,7 @@ KIND = (("change", r"change|kembali(?:an)?|kmbali|due back"), ("cash", r"cash|tu
         ("more", r"tax|pajak|ppn|pb1?|vat|service|serv|svc|srv|charge|round(?:ing)?|pembulatan|tip"),
         ("total", r"(?:grand|net)? ?(?:total|ttl|jumlah|amount)(?: due)?"))
 COUNT = re.compile(r"\b(?:items?|qty|pcs|quantity)\b|#", re.I)      # "TOTAL ITEMS 5" is not money
+HARD = 1 / 3, 3             # from this share of unsure words, among at least so many, a picture is too poor to trust
 ROUNDED = 100               # a gap of one unit is how the till rounds, and says nothing either way
 CARD = re.compile(r"[3-6]\d{3}([ -]?)\d{4}\1\d{4}\1\d{4}")
 BOOK = re.compile(r"97[89](?:[ -]?\d){10}")
@@ -27,6 +28,11 @@ class Check:
     words: tuple        # the places of its numbers in the list of words
     holds: bool
     doubtful: tuple = ()    # where it fails: the words of which ones, with one other digit, would mend it
+
+
+def hard_to_read(words):
+    """Whether so many words are unsure that a sharper picture should be asked for. Needs what `read(image, unsure=True)` gives."""
+    return len(words) >= HARD[1] and sum(w.unsure for w in words) >= HARD[0] * len(words)
 
 
 def value(text):
