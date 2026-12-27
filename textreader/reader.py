@@ -17,6 +17,7 @@ import numpy as np
 
 from emojireader import EmojiReader
 from emojireader.reader import MODEL as EMOJI_MODEL
+from emojireader.reader import rgb
 
 from .emojis import place
 from .evidence import INNER, Strip, disputed, weigh
@@ -506,5 +507,4 @@ class TextReader:
 
     def read(self, image):
         """The words in an RGB picture (a Pillow image or a uint8 array)."""
-        image = np.asarray(image.convert("RGB") if hasattr(image, "convert") else image)
-        return self.combine(self.readings(image))
+        return self.combine(self.readings(rgb(image)))

@@ -70,7 +70,7 @@ What the table does not show:
   |---|---|---|
   | Microsoft and Google, which it learned from | 98.5% to 99.3% | 93.6% to 95.8% |
   | Samsung | 92.7% | 77.6% |
-  | Twemoji (X, Discord) | 89.8% | 80.1% |
+  | Twemoji (X, Discord) | 89.5% | 79.9% |
   | Apple | 87.6% | 71.8% |
   | WhatsApp, Facebook, Messenger | 84.2% to 85.9% | 68.4% to 72.3% |
 

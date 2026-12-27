@@ -1,6 +1,6 @@
 # Donors and licences
 
-Checked 24 and 25 December 2026.
+Checked 24 to 27 December 2026.
 
 ## Used
 
@@ -44,6 +44,7 @@ Used only to draw training and test pictures, never included here:
 | [Logos](https://www.npmjs.com/package/@iconify-json/logos) and [Cryptocurrency icons](https://www.npmjs.com/package/@iconify-json/cryptocurrency-color), so the emoji reader learns what is no emoji | Training | CC0-1.0; the logos are the marks of their owners |
 | [Flag Icons](https://github.com/lipis/flag-icons), [Circle Flags](https://github.com/HatScripts/circle-flags), [VSCode Icons](https://github.com/vscode-icons/vscode-icons), [Devicon](https://github.com/devicons/devicon), [Skill Icons](https://github.com/tandpfun/skill-icons), for the same | Training | MIT; the logos are the marks of their owners |
 | [OpenMoji](https://openmoji.org) | Testing | CC-BY-SA-4.0 |
+| [Noto Emoji](https://www.npmjs.com/package/@fontsource/noto-emoji), Google's black outlines | Testing | OFL-1.1 |
 | [Toss Face](https://github.com/toss/tossface) | Testing | Its own free licence |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
 | SCOWL word list (Debian `wamerican`) | Both, no word shared | Permissive, notice required if redistributed |
@@ -60,6 +61,9 @@ The emoji reader's donor learned from two billion pictures found on the web (LAI
 with their captions. We never train on Twemoji, OpenMoji or Toss Face, but
 nobody can say whether some of their drawings were among those pictures. So
 the scores on "unseen" styles may flatter it, by how much we can't know.
+
+The emoji finder's donor learned from ImageNet, photos collected from the web
+whose makers hold the rights to them. Its weights are Apache-2.0.
 
 ## Looked at, not used
 

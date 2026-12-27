@@ -14,6 +14,8 @@ EMOJIS = (HERE / "emojis.txt").read_text(encoding="utf-8").strip()
 FILLS = 0.8        # an emoji's share of the square it is judged in, about as in training
 STEP = 4           # the finder answers for squares of this many pixels
 SURE = 0.3         # and marks an emoji from here on. Set on the development pages
+TALL = 2048        # a longer page is searched in parts of this many rows, to spare memory
+LAP = 256          # which share this many
 KEEP = 0.35        # a named emoji is reported from this confidence on. Set there too
 
 
@@ -30,6 +32,19 @@ def square(picture, x, y, size, side):
     across, down = np.clip(np.arange(left, left + size), 0, w - 1), np.clip(np.arange(top, top + size), 0, h - 1)
     part = picture[down[:, None], across]
     return cv2.resize(part, (side, side), interpolation=cv2.INTER_AREA if size > side else cv2.INTER_CUBIC)
+
+
+def rgb(picture):
+    """A Pillow image or a uint8 array, grey or with see-through parts or not, as an RGB array. See-through is shown on white."""
+    if hasattr(picture, "convert"):
+        picture = picture.convert("RGBA" if picture.has_transparency_data else "RGB")
+    picture = np.asarray(picture)
+    if picture.ndim == 2:
+        return cv2.cvtColor(picture, cv2.COLOR_GRAY2RGB)
+    if picture.shape[2] == 4:
+        a = picture[..., 3:] / 255
+        return np.round(picture[..., :3] * a + 255 * (1 - a)).astype(np.uint8)
+    return picture
 
 
 def overlap(a, b):
@@ -75,7 +90,7 @@ class EmojiReader:
     def name(self, picture, boxes=None, sure=None):
         """An `Emoji` for each (left, top, right, bottom) in an RGB picture. Without boxes, the whole picture is one.
         `sure`: for each box, how sure it is already that an emoji is there."""
-        picture = np.asarray(picture)
+        picture = rgb(picture)
         if boxes is None:
             boxes = [(0, 0, picture.shape[1], picture.shape[0])]
         places = [((a + c) / 2, (b + d) / 2, max(1, round(max(c - a, d - b) / FILLS))) for a, b, c, d in boxes]
@@ -87,14 +102,22 @@ class EmojiReader:
         return out
 
     def find(self, picture):
-        """Where the emojis in an RGB picture are, as (box, chance) pairs."""
+        """Where the emojis in a picture are, as (box, chance) pairs."""
+        if not self.finder:
+            raise ValueError("this reader was made without a finder: it can only name")
+        picture = rgb(picture)
         h, w = picture.shape[:2]
-        whole = cv2.copyMakeBorder(picture, 0, -h % 32, 0, -w % 32, cv2.BORDER_REPLICATE)
-        marks = self.finder.run(None, {"image": whole.transpose(2, 0, 1)[None].astype(np.float32) / 255})[0][0]
-        return [(tuple(float(np.clip(v, 0, most)) for v, most in zip(box, (w, h, w, h))), sure) for box, sure in boxes_of(marks)]
+        parts, tops = [], range(0, max(1, h - LAP), TALL - LAP)
+        for top in tops:
+            part = picture[top:top + TALL]
+            whole = cv2.copyMakeBorder(part, 0, -part.shape[0] % 32, 0, -w % 32, cv2.BORDER_REPLICATE)
+            marks = self.finder.run(None, {"image": whole.transpose(2, 0, 1)[None].astype(np.float32) / 255})[0][0]
+            first, last = LAP // 2 if top else 0, TALL - LAP // 2 if top != tops[-1] else h        # each middle belongs to one part
+            parts += [((a, b + top, c, d + top), sure) for (a, b, c, d), sure in boxes_of(marks) if first <= (b + d) / 2 < last]
+        return [(tuple(float(np.clip(v, 0, most)) for v, most in zip(box, (w, h, w, h))), sure) for box, sure in parts]
 
     def read(self, picture):
-        """The emojis in an RGB picture (a Pillow image or a uint8 array), in no particular order."""
-        picture = np.asarray(picture.convert("RGB") if hasattr(picture, "convert") else picture)
+        """The emojis in a picture (a Pillow image or a uint8 array, RGB), in no particular order."""
+        picture = rgb(picture)
         found = self.find(picture)
         return [e for e in self.name(picture, [box for box, _ in found], [sure for _, sure in found]) if e.text and e.confidence >= KEEP]

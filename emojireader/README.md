@@ -22,9 +22,10 @@ python -m emojireader page.png
 python -m emojireader page.png --box 40 18 64 42
 ```
 
-This folder needs only numpy, OpenCV and ONNX Runtime to read. To train it or
-draw test pages it borrows fonts, words and icons from `training/` and
-`benchmark/` next to it.
+This folder needs only numpy, OpenCV and ONNX Runtime to read, and Pillow for the
+command. To train it or draw test pages it borrows fonts, words and icons from
+`training/` and `benchmark/` next to it, and needs what [the main page](../README.md)
+says to install for training.
 
 | | |
 |---|---|
@@ -42,7 +43,7 @@ draw test pages it borrows fonts, words and icons from `training/` and
 ## How it works
 
 1. **The finder** marks the middle and the size of every emoji on the page. It
-   is small, about half a second for a page on one processor core, and started from a
+   is small, about a second for a page on one processor core, and started from a
    network that knew everyday pictures.
 2. **The namer** looks at each place in colour and gives a chance to each emoji
    and to "not an emoji". It takes about 0.14 seconds an emoji. It starts from the
@@ -56,8 +57,8 @@ has is named here too ([namer.py](../textreader/namer.py)).
 
 ## How well it reads
 
-Each page set holds every emoji once, among ordinary words, some alone, some two
-together. "Named" counts the emojis reported as the right one in the right
+Each page set holds every emoji that the style has a drawing of once, 1,270 to 1,306
+of them, among ordinary words, some alone, some two together. "Named" counts the emojis reported as the right one in the right
 place. "Exact" also asks that two emojis are one word when nothing is between
 them and two words when a space is. Blurred is shrunk to 70% and saved as a
 poor JPEG. Measured through the text reader, 27 December 2026.
@@ -68,8 +69,8 @@ poor JPEG. Measured through the text reader, 27 December 2026.
 | Fluent, flat (Microsoft) | 99.0% | 93.6% | 93.9% | 90.5% | Yes |
 | Noto (Google, Android) | 98.5% | 95.8% | 93.2% | 89.0% | Yes |
 | Samsung | 92.7% | 77.6% | 89.8% | 74.8% | No |
-| Twemoji (X, Discord) | 89.8% | 80.1% | 79.9% | 69.6% | No |
-| Apple | 87.6% | 71.8% | 84.9% | 68.7% | No |
+| Twemoji (X, Discord) | 89.5% | 79.9% | 79.5% | 69.3% | No |
+| Apple | 87.6% | 71.8% | 84.8% | 68.7% | No |
 | WhatsApp | 85.9% | 68.4% | 83.5% | 65.4% | No |
 | Facebook | 85.9% | 72.3% | 82.9% | 69.3% | No |
 | Messenger (726 emojis) | 84.2% | 71.6% | 81.6% | 67.4% | No |
@@ -82,6 +83,9 @@ Before it found emojis by itself, Apple's got 67.7% and 51.7% exact, Samsung's
 
 What to know about these numbers:
 
+- **A clearly read word or number stays,** even where an emoji such as 💯 looks
+  likely. That rule came after these scores and cost 0.4 points at most on Apple's
+  and Twemoji, whose rows include it. The other rows don't.
 - **These pages were looked at along the way.** The limits for finding and
   reporting were tried on Apple's, and the space between emojis was set on nine
   of these styles. Expect a little less on a style of your own.

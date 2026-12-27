@@ -130,7 +130,7 @@ def test_found_emojis_take_their_place_among_the_words():
         return [w.text for w in sorted(out, key=lambda w: w.box[0])]
 
     def at(x, text, w=20):
-        return Emoji(text, 0.9, (x, 0, x + w, 20))
+        return Emoji(text, 0.97, (x, 0, x + w, 20))
 
     deal, both = Word("Deal", (0, 0, 40, 20), 0.99), Word("🐝🐺", (50, 0, 100, 20), 0.9)
     assert put([deal, both], [at(50, "🐝"), at(80, "🦊")]) == ["Deal", "🐝", "🦊"]                    # a space between them
@@ -138,7 +138,31 @@ def test_found_emojis_take_their_place_among_the_words():
     assert put([deal, both], [at(52, "🐝")]) == ["Deal", "🐝", "🐺"]                                 # what only the line has stays
     assert put([deal, Word("TOP", (50, 5, 68, 15), 0.9)], [at(49, "🔝", 22)]) == ["Deal", "🔝"]
     assert put([Word("–", (50, 5, 68, 15), 0.9)], [at(49, "➖", 22)]) == ["–"]
-    assert put([Word("celebrate", (0, 0, 90, 20), 0.9)], [at(35, "🎉")]) == ["celebrate", "🎉"]
+    assert put([Word("celebrate", (0, 0, 90, 20), 0.5)], [at(35, "🎉")]) == ["celebrate", "🎉"]
+
+
+def test_an_emoji_keeps_the_punctuation_beside_it():
+    def put(words, found):
+        return [w.text for w in sorted(place(words, found, lambda *w: Word(*w), _is_emoji), key=lambda w: w.box[0])]
+
+    party = Emoji("🎉", 0.9, (10, 0, 30, 20))
+    assert put([Word("🎉!", (10, 0, 36, 20), 0.9)], [party]) == ["🎉!"]
+    assert put([Word("🎊!!!", (10, 0, 60, 20), 0.9)], [party]) == ["🎉!!!"]                            # named by the one who saw it whole
+    assert put([Word("(🎊)", (2, 0, 38, 20), 0.9)], [party]) == ["(🎉)"]
+    assert put([Word("🎊🎊!", (10, 0, 58, 20), 0.9)], [party, Emoji("🦊", 0.9, (31, 0, 51, 20))]) == ["🎉🦊!"]
+
+
+def test_a_clear_word_is_not_taken_for_an_emoji():
+    def put(word, sure, emoji, chance, box=(5, 5, 35, 25)):
+        out = place([Word(word, box, sure)], [Emoji(emoji, chance, (0, 0, 40, 40))], lambda *w: Word(*w), _is_emoji)
+        return [w.text for w in out]
+
+    assert put("100", 1.0, "💯", 0.99) == ["100"]
+    assert put("X", 0.97, "✖", 0.64) == ["X"]
+    assert put("BACK", 0.97, "🔙", 0.98) == ["🔙"]
+    assert put("O", 0.4, "🔴", 0.6) == ["🔴"]
+    three = [Word(t, (10, y, 60, y + 20), 0.9) for t, y in (("one", 10), ("two", 40), ("3", 70))]
+    assert place(three, [Emoji("🧿", 0.8, (0, 0, 100, 100))], lambda *w: Word(*w), _is_emoji) == three
 
 
 def test_two_opinions_on_an_emoji():

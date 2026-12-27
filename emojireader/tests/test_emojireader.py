@@ -3,6 +3,7 @@ import io
 import cv2
 import numpy as np
 import pytest
+from PIL import Image
 
 from emojireader import EMOJIS, EmojiReader
 from emojireader.benchmark.pages import png, style_font
@@ -62,3 +63,17 @@ def test_it_finds_an_emoji_on_a_page(reader):
     page[50:74, 100:124] = heart(24)
     found, = reader.read(page)
     assert found.text in "❤♥" and all(abs(a - b) < 6 for a, b in zip(found.box, (102, 52, 122, 72)))
+
+
+def test_it_takes_pictures_of_every_kind(reader):
+    drawn = heart(24)
+    clear = np.dstack([drawn, np.full(drawn.shape[:2], 255, np.uint8)])
+    for picture in (drawn, clear, Image.fromarray(clear), Image.fromarray(drawn).convert("P")):
+        assert reader.name(picture)[0].text in "❤♥"
+
+
+def test_a_long_page_is_searched_in_parts(reader):
+    page = np.full((4500, 200, 3), 250, np.uint8)
+    for y in (60, 1910, 2036, 4400):
+        page[y:y + 24, 90:114] = heart(24)
+    assert sorted(round(b[1] / 10) for b, _ in reader.find(page)) == [6, 191, 204, 440]
