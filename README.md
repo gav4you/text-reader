@@ -97,13 +97,13 @@ What the table does not show:
   the same made-up kinds of words as the training lines and used to choose the settings, so
   expect less elsewhere. `training.lines --codes` draws lines of such words.
 - **It is slow:** about 25 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. `scales=(1,)` and `second=None` each make it faster.
+  5 for PP-OCRv6. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
 ## How it works
 
-Four networks and a word list, all run on the processor:
+Six networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
    size and leads, because it is best at ordinary text. A copy trained to
@@ -121,11 +121,16 @@ Four networks and a word list, all run on the processor:
    differ, the larger recogniser also reads the lines it hasn't seen yet. Each
    reading is then tried on every strip the word was read from, and the one that
    fits them all best wins ([evidence.py](textreader/evidence.py)).
-4. **The namer** has a second look at each emoji, in colour. It says which one
+4. **The third reading** is by two donors as they come: PP-OCRv6's medium line
+   finder and its small recogniser, at the picture's own size. They know logos,
+   labels and poor print better, which our training on drawn lines partly
+   drove out. This reading fills gaps and has a say where the others differ, but
+   knows no emojis. `TextReader(keen=None)` does without it.
+5. **The namer** has a second look at each emoji, in colour. It says which one
    it is, or that it is an icon and should be left unread. It starts from the
    picture half of OpenCLIP, which had learned from web pictures what a tiger or
    a trumpet looks like, however it is drawn. It is the largest file here.
-5. **The word list** settles letters the recogniser is unsure of: a doubtful
+6. **The word list** settles letters the recogniser is unsure of: a doubtful
    "canvoys" becomes "convoys" if the picture allows it. It is English; use
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in

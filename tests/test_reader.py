@@ -489,7 +489,7 @@ def test_large_letters_that_both_sizes_miss_are_read_from_a_smaller_picture():
     draw = ImageDraw.Draw(img)
     draw.text((40, 40), "TOTAL 31.000", fill="black", font=ImageFont.load_default(size=100))
     draw.text((40, 300), "small print", fill="black", font=ImageFont.load_default(size=20))
-    reader = TextReader(tesseract=False)
+    reader = TextReader(tesseract=False, keen=None)
     find = reader.find_lines
     reader.find_lines = lambda image, scale=1: [] if scale >= 1 else find(image, scale)         # as on a photographed receipt
     assert [w.text for w in reader.read(img)] == ["TOTAL", "31.000"]
@@ -550,17 +550,40 @@ def test_a_lone_digit_that_the_first_recogniser_leaves_out_is_taken_from_the_lar
         assert [w.text for w in reader.read_once(image, 1, [quad])] == words
 
 
-@pytest.mark.parametrize("way", [90, 270])
-def test_a_line_that_runs_up_or_down_is_read(way):
+@pytest.mark.parametrize("way,options", [(90, {}), (270, {}), (90, {"keen": None})])
+def test_a_line_that_runs_up_or_down_is_read(way, options):
     img = Image.new("RGB", (900, 700), "white")
     side = Image.new("RGB", (420, 60), "white")
     ImageDraw.Draw(side).text((10, 5), "ASPHERICAL", fill="black", font=ImageFont.load_default(size=44))
     img.paste(side.rotate(way, expand=True), (100, 100))
     ImageDraw.Draw(img).text((400, 300), "Total 1", fill="black", font=ImageFont.load_default(size=40))
-    words = {w.text: w.box for w in TextReader(tesseract=False).read(img)}
+    words = {w.text: w.box for w in TextReader(tesseract=False, **options).read(img)}
     assert sorted(words) == ["1", "ASPHERICAL", "Total"]
     x0, y0, x1, y1 = words["ASPHERICAL"]
     assert 95 < x0 < x1 < 165 and 95 < y0 < y1 < 525 and y1 - y0 > 200
+
+
+def test_the_third_recogniser_gives_chances_in_our_order_of_characters():
+    reader = TextReader(scales=(1,), threads=1)
+    assert reader.third.charset == reader.recognize.charset
+    img = Image.new("RGB", (330, 60), "white")
+    ImageDraw.Draw(img).text((10, 5), "Total 31.50", fill="black", font=ImageFont.load_default(size=44))
+    (chars, grid), = reader.third([np.asarray(img)])
+    assert [w[0] for w in split_words(chars)] == ["Total", "31.50"]
+    assert grid.shape[1] == len(reader.recognize.charset) + 1
+    assert grid[:, reader.recognize.charset.index("⛹") + 1].max() == 0                   # one that it doesn't know
+
+
+def test_a_line_that_only_the_third_reading_finds_is_filled_in():
+    img = Image.new("RGB", (500, 300), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((40, 40), "Total 31.50", fill="black", font=ImageFont.load_default(size=30))
+    draw.text((40, 200), "Thank you", fill="black", font=ImageFont.load_default(size=30))
+    reader = TextReader()
+    find = reader.find_lines
+    reader.find_lines = lambda image, scale=1: [q for q in find(image, scale) if scale == "keen" or q[:, 1].max() < image.shape[0] / 2]
+    assert [w.text for w in reader.read(img)] == ["Total", "31.50", "Thank", "you"]
+    assert TextReader(keen=None).third is None
 
 
 def spread(text, step=40, high=30, y=0):

@@ -13,6 +13,7 @@ import shutil
 import unicodedata
 from dataclasses import dataclass, replace
 from itertools import pairwise
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -26,6 +27,7 @@ from .spelling import MARKS, Speller
 
 SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
+KEEN = MODEL.with_name("finder-medium.onnx")
 FINDERS = {1: FINDER, 2: None}
 SHRUNK = (0.5, 0.25)      # in photographs both finders can lose text about 80 pixels tall, all of it, so it is looked for smaller too
 CLEAR = 32                # lines at least this tall gain nothing from doubling a large picture, which takes most of the time
@@ -84,7 +86,7 @@ class Rules:
     fill: float = 0.90        # and this to add a word where the leader has none
     emoji: float = 0.50       # the same for an emoji, which the line finder often misses at one size
     listed: float = 0.60      # the same for a word that is in the word list
-    digit: float = 0.97       # and for a lone digit, as in "(7)"
+    digit: float = 0.97       # and for a lone digit, as in "(7)", or two letters of the third reading
     behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
 
@@ -190,7 +192,9 @@ def fills(word, rules, listed):
     """Whether the helper's word may be added where the leader has none."""
     if _has_emoji(word.text):
         return word.confidence >= rules.emoji
-    if sum(c.isalnum() for c in word.text) >= 2 and word.confidence >= rules.fill:
+    size = sum(c.isalnum() for c in word.text)
+    third = word.source.startswith("third")                       # which takes icons for two letters now and then
+    if size >= 2 and word.confidence >= (rules.digit if third and size == 2 else rules.fill):
         return True
     return word.confidence >= (rules.listed if listed(word.text) else rules.digit if any(c.isdigit() for c in word.text) else 2)
 
@@ -480,10 +484,12 @@ class Reading(list):
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=NAMER, language="en", second=SECOND):
+                 finders=FINDERS, namer=NAMER, language="en", second=SECOND, keen=KEEN):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to keep the recogniser's own names for emojis. `language`: the word list
-        that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without."""
+        that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without. `keen`: the
+        larger line finder of an extra reading, which PP-OCRv6's own recogniser does; None to do without it."""
+        import rapidocr
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
         self.second = Recognizer(second, threads) if second else None
@@ -492,12 +498,20 @@ class TextReader:
         self.name = Namer(self.recognize.charset, namer, threads) if namer else None
         self.spell = Speller(self.recognize.charset, language) if language else None
         self.listed = self.spell.lists if self.spell else lambda text: None
-        made = {f: RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192,
-                                    "Global.use_cls": False, "Global.use_rec": False,
-                                    "Det.model_path": str(f) if f else None,
-                                    "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1})
-                for f in {finders.get(s) for s in (*scales, *SHRUNK)}}
+
+        def finder(path, **how):
+            return RapidOCR(params={"Global.log_level": "critical", "Global.max_side_len": 8192, "Global.use_cls": False,
+                                    "Global.use_rec": False, "Det.model_path": str(path) if path else None,
+                                    "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1,
+                                    **{f"Det.{k}": v for k, v in how.items()}})
+
+        made = {f: finder(f) for f in {finders.get(s) for s in (*scales, *SHRUNK)}}
         self.finders = {s: made[finders.get(s)] for s in (*scales, *SHRUNK)}
+        self.third = None
+        if keen:
+            self.finders["keen"] = finder(keen, thresh=0.2, box_thresh=0.45, unclip_ratio=1.4)      # as its makers set them
+            own = Path(rapidocr.__file__).with_name("models") / "PP-OCRv6_rec_small.onnx"
+            self.third = Recognizer(own, threads, charset=self.recognize.charset)
         self.scales = scales
         self.rules = rules
         found = shutil.which("tesseract") is not None
@@ -507,7 +521,7 @@ class TextReader:
 
     def find_lines(self, image, scale=1):
         """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
-        if image.shape[0] * image.shape[1] > LARGE:
+        if image.shape[0] * image.shape[1] > (LARGE // 4 if scale == "keen" else LARGE):       # it takes several times the memory
             return [np.asarray(b, np.float32) for b in find(self.finders[scale], image[:, :, ::-1])]
         found = self.finders[scale](image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
         boxes = getattr(found, "boxes", None)
@@ -542,6 +556,31 @@ class TextReader:
                 line = settle(line, other, self.listed) if chars else other
             out += [Word(text, out.strips[-1].box(x0, x1), conf, f"model@{scale}x") for text, conf, x0, x1 in line]
         return out
+
+    def read_third(self, image):
+        """A reading at the picture's own size by PP-OCRv6's larger finder and its own recogniser. They know more kinds of
+        lettering than ours, such as logos and poor print, but no emojis. Lines that run up or down are read too."""
+        crops = [crop_quad(image, quad) for quad in self.find_lines(image, "keen")]
+        crops = [c for c in crops if min(c[0].shape[:2]) >= 4]
+        tall = [i for i, (crop, _) in enumerate(crops) if crop.shape[0] >= UPRIGHT * crop.shape[1]]
+        ways = [*crops, *(turn(*crops[i], way) for i in tall for way in (1, -1))]
+        lines = []
+        for (crop, back), (chars, grid) in zip(ways, self.third([crop for crop, _ in ways]) if ways else []):
+            line = split_words(self.correct(chars, grid, crop))
+            lines.append(Strip.of(grid, line, back, crop.shape[:2], 1, True, crop))
+        out = Reading()
+        for i, found in enumerate(lines[:len(crops)]):
+            if i in tall:
+                at = len(crops) + 2 * tall.index(i)
+                best = max(lines[at:at + 2], key=self.sure)
+                found = best if self.sure(best) > max(2, self.sure(found)) else found              # a lone 1 is tall as well
+            out.strips.append(found)
+            out += [Word(text, found.box(x0, x1), conf, "third@1x") for text, conf, x0, x1 in found.words]
+        return out
+
+    def sure(self, strip):
+        """How many letters a line has in words that are surely read."""
+        return sum(len(w[0]) for w in strip.words if w[1] >= self.rules.fill and sum(map(str.isalnum, w[0])) >= 2)
 
     def read_gaps(self, image, scale, known=(), quads=None):
         """The words of lines that the `known` words don't cover, at the picture's own size or smaller: both finders can
@@ -593,7 +632,7 @@ class TextReader:
                   and min(np.linalg.norm(q[0] - q[3]) for q in quads) >= CLEAR)
         out = [self.read_once(image, 1, quads) if single else self.read_once(image, first)]
         out += [self.read_once(image, s) for s in others]
-        out.append(self.read_gaps(image, 1, out[0], quads))
+        out.append(self.read_third(image) if self.third else self.read_gaps(image, 1, out[0], quads))
         out += [self.read_gaps(image, s, out[0]) for s in SHRUNK if min(image.shape[:2]) * s >= 2 * TALL]
         if self.tesseract:
             out.append(self.read_tesseract(image))

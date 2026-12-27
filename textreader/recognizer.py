@@ -28,12 +28,20 @@ def decode(probs, charset):
 
 
 class Recognizer:
-    def __init__(self, model=MODEL, threads=0, batch_size=8):
+    def __init__(self, model=MODEL, threads=0, batch_size=8, charset=None):
+        """`charset`: the characters to choose from, for one of PP-OCR's own models, which know thousands more."""
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads
         self.session = ort.InferenceSession(str(model), options,
                                             providers=["CPUExecutionProvider"])
-        self.charset = json.loads(self.session.get_modelmeta().custom_metadata_map["charset"])
+        about = self.session.get_modelmeta().custom_metadata_map
+        self.entry, self.columns = self.session.get_inputs()[0].name, None
+        if charset is None:
+            self.charset = json.loads(about["charset"])
+        else:
+            self.charset = charset
+            index = {c: i for i, c in enumerate([*about["character"].split("\n"), " "], 1)}
+            self.columns = np.array([0, *(index.get(c, -1) for c in charset)])
         self.batch_size = batch_size
 
     def __call__(self, crops):
@@ -47,7 +55,9 @@ class Recognizer:
             alike.setdefault(padded(s.shape[1]), []).append(i)
         out = [None] * len(strips)
         for part in (some[i:i + self.batch_size] for some in alike.values() for i in range(0, len(some), self.batch_size)):
-            probs = self.session.run(None, {"image": batch([strips[j] for j in part])})[0]
+            probs = self.session.run(None, {self.entry: batch([strips[j] for j in part])})[0]
+            if self.columns is not None:
+                probs = np.where(self.columns < 0, 0, probs[:, :, self.columns])
             for j, p in zip(part, probs):
                 width = strips[j].shape[1]
                 steps = -(-width // STEP)
