@@ -49,6 +49,8 @@ NAMES = frozenset("""iago iain ibid ibook ibooks icar icloud ifor igor ihome iho
     iles ilias ilie imus ione isha ishan isolde isom""".split())       # not "I ran"
 CARON = re.compile(r"[ďťľ](?=['’]s\b)")                    # "Richarď's": the apostrophe is read twice
 CUT = re.compile(r"(?:(?<=\d)(?= \d)|(?<=[\w:/])(?= /)|(?<=\w)(?= @\w+\.)|(?<=[/@])(?= \w))( )")          # "SKU-67 152", "http: //", "kim @mit.io"
+LINK = re.compile(r"https?:( ?)/( ?)/|(?:@|://|www\.)[\w.-]*\w\.( )(?:com|org|net|edu|gov)\b")      # a tight space here is wrong however sure, but "ask @mit.io", "cat /etc"
+WHOLE = re.compile(r"(?<!\S)(?:\d+x\d+|\S+@\w+\.\S+)(?!\S)")            # "819x301", "kim88@mit.io": never two table cells
 PLAIN = re.compile(r"\w'|(?<!\S)'\w|\d-\d")         # the first recogniser takes typeset marks for plain ones: "it’s", "1990–2022"
 INSIDE = re.compile(r"[^\W\d_]['’](?=[^\W\d_])")
 QUOTED = re.compile(r"(?<![^\W\d_])'|'(?![^\W\d_])")       # as in f'hello', where the first one isn't an apostrophe
@@ -337,8 +339,11 @@ def respace(chars, crop, listed=lambda text: None):
     pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
     asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
     text = "".join(c[0][0] for c in chars)
+    whole = [m.span() for m in WHOLE.finditer(text)]
+    asked = [(i, j) for i, j in asked if not any(a <= i < b for a, b in whole)]
     glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if m[0].lower() not in NAMES and listed(m[1]) and listed(m[0]) is False]
-    doubt = [(m.start(1) - 1, m.end(1)) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL]
+    link = {m.start(k) for m in LINK.finditer(text) for k in range(1, 4) if m[k]}
+    doubt = [(k - 1, k + 1) for k in link | {m.start(1) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL}]
     if not asked and not doubt and not glued:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
