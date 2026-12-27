@@ -245,6 +245,16 @@ def test_a_doubtful_letter_is_settled_by_the_word_list():
     assert spell([], np.zeros((0, len(charset) + 1))) == []
 
 
+def test_an_m_that_was_an_r_and_an_n_is_parted_and_stays_unsure():
+    charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:"
+    spell = Speller(charset)
+    for read, meant in (("a toumament, too", "a tournament, too"), ("Intemational", "International"), ("cornmon", "common"),
+                        ("modem", "modem"), ("Camey", "Camey"), ("Bamard", "Bamard")):       # listed itself, or perhaps a name
+        chars = spell(*seen(read, charset))
+        assert "".join(c[0] for c in chars) == meant
+        assert read == meant or min(c[1] for c in chars) <= 0.9
+
+
 def test_the_word_list_leaves_names_and_marked_words_alone():
     charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:'-0123456789"
     spell = Speller(charset)
