@@ -197,6 +197,7 @@ def keep(kind, photos, pool, out, judges):
 
 
 def main():
+    import pyarrow.parquet as pq
     p = argparse.ArgumentParser()
     p.add_argument("--photos", type=int, default=5000, help="how many photos of signs and things")
     p.add_argument("--cache", type=Path, default=Path("work/fetched"))
@@ -207,7 +208,13 @@ def main():
     (a.cache / "photos").mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(a.workers) as pool:
         judges = [fetch(JUDGES.format(name), a.cache / f"judge-{name}.onnx") for name in ("latin-large", "latin")]
-        files = [(fetch(CORD.format(k), a.cache / f"cord-{k}.parquet"), 200 * i) for i, k in enumerate(PARTS)]
+        files, at = [], 0
+        for k in PARTS:
+            path = fetch(CORD.format(k), a.cache / f"cord-{k}.parquet")
+            files.append((path, at))
+            at += pq.ParquetFile(path).metadata.num_rows
+        if at != 800:
+            raise SystemExit(f"CORD's train split has {at} photos now, not 800, so REPEATS no longer names the right ones")
         keep("receipts", [lines for part in pool.map(receipts, files) for lines in part], pool, a.out, judges)
         marks = json.loads(fetch(TEXTOCR, a.cache / "textocr-train.json").read_bytes())
         jobs = []

@@ -144,20 +144,32 @@ counts only if every character is right.
 | The same, blurred | 45.9% | 78.7% | 79.0% |
 | The same, out of focus or shaken | 22.0% | 39.4% | 53.2% |
 
+- **On whole photographs the gain is smaller,** because lines must be found first, and the larger recogniser
+  already mended many of these. Words right with the whole reader, on practice photos it didn't learn from:
+
+  | Photographs | Before | Now |
+  |---|---|---|
+  | Photographed receipts (CORD, 425 words) | 88.7% | 92.0% |
+  | The same, blurred | 85.6% | 89.6% |
+  | Scanned receipts (SROIE, 3,118 words) | 87.8% | 89.0% |
+  | Signs (TextOCR, 339 words) | 43.7% | 45.4% |
+
 - **Signs are still read slightly worse** than by the model it started from, which knows more unusual lettering.
   That one reads few of the icons and symbols on web pages.
 - **Lines with a doubtful answer were left out**, about one in four of the signs and a few of the
   receipts, because many of those answers are wrong. Hard lines went with them, so expect less.
-- **Whole pages with ordinary text change little.** Of 14,049 plain words both recognisers together miss 11 clean
+- **Whole pages with ordinary text change little.** Of 14,049 plain words the whole reader misses 11 clean
   and 100 blurred, against 12 and 103 before.
 - **Codes and addresses got slightly worse:** 63 of 2,303 words missed when clean instead of 51, and 274 instead
-  of 270 blurred. Some are cut in two, and now and then a 1 at the end of a number is read as l, or a small e as c.
+  of 270 blurred. Most are cut in two or run into the word beside
+  them. Now and then a 1 is read as l, a 0 as O, or a small e as c.
 - **More icons are read as text**, often as a number: 58 of 1,577 on clean pages instead of 44, and 68
   instead of 44 when blurred.
-- **On bad print, check the numbers.** On the 497 receipt lines it takes no digit for another, where the one before did in 3.
-  But on faint or coarse dot-matrix print a 9 or a 6 can come out as 0. On 4,000 such lines, drawn in a
-  typeface it hadn't seen, digits were swapped in 473 instead of 382. It was sure of itself in 24 of those instead of 13,
-  while all lines it got wrong while sure went from 72 to 64.
+- **On receipts and bad print, check the numbers.** On the scanned receipts 16 numbers that were right before are now
+  wrong, such as "DS112" read as "D5112", and 12 that were wrong are right. On faint or coarse dot-matrix print a 9 or a 6 can come out as 0. On 4,000 such lines, drawn in a
+  typeface with slashed zeros that it hadn't seen, digits were swapped in 473 instead of 382. It was sure of itself in 24 of those instead of 13,
+  while all lines it got wrong while sure went from 72 to 64. In 11 other typefaces it hadn't seen, it swapped
+  digits in 250 of 5,500 lines instead of 322.
 
 ## How it works
 
