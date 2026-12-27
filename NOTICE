@@ -15,6 +15,12 @@ Changes: the output layer was cut to this project's characters, rows for new
 characters were added, all weights were trained further on drawn lines, and
 they are stored with 16 bits. The derived model is
 textreader/models/latin-large.onnx.
+It was also trained on lines cut from the photos of two data sets, both
+licensed under the Creative Commons Attribution 4.0 licence:
+CORD (https://github.com/clovaai/cord), its training part, by Seunghyun Park and others,
+and TextOCR (https://textvqa.org/textocr), its training part, by Amanpreet Singh
+and others, on photos of Open Images (CC BY 2.0).
+The line finder that leads learned from the same photos of TextOCR.
 
 It also includes a model derived from PP-OCRv6_small_det
 (https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det),

@@ -472,7 +472,7 @@ def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance,
 
 
 @pytest.mark.parametrize("read, chances, meant", [
-    ("it's", (.7, .7, .65, .05, .05), "it’s"), ("it’s", (.3, .1, .1, .05, .05), "it's"), ("it's", (.45,) * 5, "it's"), ("it's", (.45,) * 9, "it’s"),
+    ("it's", (.95, .95, .92, .3, .3), "it’s"), ("it’s", (.6, .4, .4, .05, .05), "it's"), ("it's", (.75,) * 5, "it's"), ("it's", (.75,) * 9, "it’s"),
     ("it's", (.9,) * 4, "it's"), ("f'it'", (.9,) * 5, "f'it'")])
 def test_the_apostrophes_of_a_page_decide_together_which_kind_they_are(read, chances, meant):
     lines = [[(c, 1.0, 0, 1, [0, 0, chance if c in "'’" else 0]) for c in read] for chance in chances]
@@ -615,4 +615,5 @@ def test_unsure_words_are_given_only_when_asked_for_and_numbers_must_be_surer():
     reader = TextReader(namer=None, second=None, turn=False)
     lines = [Word("faint", (0, 0, 50, 20), 0.3), Word("clear", (0, 40, 50, 60), 0.99), Word("smudge", (0, 80, 50, 99), 0.02)]
     assert [w.text for w in reader.combine([lines])] == ["clear"]
-    assert [w.text for w in reader.combine([lines], unsure=True)] == ["faint", "clear"]
+    assert [w.text for w in reader.glimpsed([lines], lines[1:2])] == ["faint"]
+    assert reader.glimpsed([lines], [Word("feint", (0, 0, 48, 20), 0.6)]) == []

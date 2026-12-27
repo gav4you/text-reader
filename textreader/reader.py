@@ -509,11 +509,12 @@ class TextReader:
             out.append(self.read_tesseract(image))
         return out
 
-    def combine(self, readings, unsure=False):
+    def combine(self, readings, rules=None):
         lead, *helpers = readings
+        rules = rules or self.rules
         for helper in helpers:
-            lead = merge(lead, helper, self.rules, self.listed)
-        lead = [w for w in lead if w.confidence >= (self.rules.glimpse if unsure else self.rules.keep)]
+            lead = merge(lead, helper, rules, self.listed)
+        lead = [w for w in lead if w.confidence >= rules.keep]
         strips = [s for r in readings for s in getattr(r, "strips", ())]
         again = disputed(lead, strips, _has_emoji) if self.second else []
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
@@ -522,11 +523,19 @@ class TextReader:
         lead = place(lead, [e for r in readings for e in getattr(r, "emojis", ())], lambda *w: Word(*w, "emojis"), _is_emoji)
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
+    def glimpsed(self, readings, words):
+        """The words below the limit, where `words` has nothing."""
+        more = self.combine(readings, replace(self.rules, keep=self.rules.glimpse))
+        return [w for w in more if w.confidence < self.rules.keep and not _has_emoji(w.text) and not any(touches(w.box, v.box) for v in words)]
+
     def read(self, image, unsure=False):
         """The words in an RGB picture (a Pillow image or a uint8 array). Their boxes are places in the picture as it was given.
 
         `unsure` also gives the words that are otherwise dropped, because more of them are wrong than right."""
         image = rgb(image)
         turns = turns_needed(image, lambda picture: self.find_lines(picture, max(self.scales)), self.recognize) if self.turn else 0
-        words = self.combine(self.readings(np.ascontiguousarray(np.rot90(image, turns))), unsure)
+        readings = self.readings(np.ascontiguousarray(np.rot90(image, turns)))
+        words = self.combine(readings)
+        if unsure:
+            words += self.glimpsed(readings, words)
         return [replace(w, box=turned_back(w.box, turns, image.shape)) for w in words] if turns else words

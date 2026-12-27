@@ -32,8 +32,8 @@ A picture is read at its own size and at double size, and the two are joined.
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
-The last rule for spaces in addresses and the present emoji reader (both below) came later
-and aren't in these numbers. The new emoji reader names more emojis, and also sees more that aren't there.
+The last rule for spaces in addresses, the present emoji reader, the line finder that leads and the
+present larger recogniser (all below) came later and aren't in these numbers. The new emoji reader names more emojis, and also sees more that aren't there.
 Version 0.2 had no word list and no larger recogniser.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
@@ -136,11 +136,6 @@ Five networks and a word list, all run on the processor:
    The one that leads works at double size. It was trained to still see lines that a
    camera has blurred, and otherwise to answer as PP-OCRv6's does. The other was
    trained to notice emojis, works at the picture's own size and fills in.
-   On photos of random letters taken out of focus on purpose (six practice photos for
-   each step), letters read right went from 61% to 86% at one step of blur and from none
-   to 50% at the next, where 5% were read wrong. Two steps on, nearly nothing is read.
-   On twenty ordinary practice pages the score stayed about the same: 5,110 of 5,136 words
-   before and after when clean, and 9,846 and 9,847 of 10,272 over two kinds of blur.
 2. **The recogniser** reads each line, letters and emojis alike.
 3. **The larger recogniser** reads a line again when the first one is unsure of a
    letter, or saw an apostrophe, curly quotes, a dash or a hyphen between two
@@ -168,9 +163,8 @@ numbers that agree and points at those that may be misread. It never changes one
 
 `reader.read(picture, unsure=True)`, or `--unsure`, also gives the words that are otherwise
 dropped, and `word.unsure` tells which ones a person should look at. Without it a word below 0.5 is
-left out without a sign. Words must reach 0.95 to count as sure and numbers 0.98. On 40 practice photos of random letters, up to
-badly out of focus (steps 5 to 8), 1 of the 24 words called sure was wrong, against 75 of 116 of the others. A missing
-full stop is the mistake that still passes as sure most often: "2.5" read as "25". `hard_to_read(words)` in checks.py
+left out without a sign. Words must reach 0.95 to count as sure and numbers 0.98. A missing
+full stop is a mistake that can still pass as sure: "2.5" read as "25". `hard_to_read(words)` in checks.py
 tells when a third or more are unsure, so that a sharper picture can be asked for.
 
 Some look-alikes are settled by their neighbours:
@@ -190,8 +184,8 @@ Some look-alikes are settled by their neighbours:
 - In "they'11" the two ones become letters, and in "Ox1ABE" the O a zero.
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
   look much alike. When a page has five or more, they decide together, and the fewer there
-  are, the surer they must be. On 16 practice pages full of them the reader gets 988 of
-  993 typeset words and 992 of 994 plain ones right, and 913 and 962 when blurred. A page that mixes both kinds comes
+  are, the surer they must be. On 16 practice pages full of them, each drawn with
+  either kind, the reader gets all 277 words with typeset and all 277 with plain ones right, and 257 and 242 when blurred. A page that mixes both kinds comes
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
@@ -211,6 +205,28 @@ turned into the word it resembles: on small blurred lines of 153 names, brands
 and abbreviations picked after the settings were fixed, it broke 5 words that
 had been read right ("Quito" became "Quite") and repaired 14, out of 4,059. On 12 practice pages
 full of such words it changed one miss of 1,967.
+
+## Photos out of focus
+
+The [Helsinki Deblur Challenge 2021](https://doi.org/10.5281/zenodo.4916176) photographed random letters and
+digits, so nothing can be guessed, a little further out of focus at each step. These are ten practice
+photos a step, 290 letters. "With unsure words" also counts those of `unsure=True`.
+
+| Step of blur | Before: right | Now: right | wrong | With unsure words: right | wrong |
+|---|---|---|---|---|---|
+| 4 | 99% | 98% | 2% | 98% | 2% |
+| 5 | 65% | 89% | 4% | 95% | 5% |
+| 6 | 0% | 43% | 3% | 84% | 12% |
+| 7 | 0% | 36% | 7% | 70% | 25% |
+| 8 | 0% | 34% | 4% | 59% | 22% |
+| 9 | 0% | 20% | 3% | 41% | 12% |
+| 10 and more | 0% | 0% | 0% | 0% | 0% |
+
+What is neither right nor wrong wasn't read. Trust only the words that aren't `unsure`: over steps 5 to 9 those
+were 31, of which 2 were wrong, against 108 wrong of the 157 unsure ones.
+
+On ordinary pages the same change won a little: on 20 practice pages 4,706 instead of 4,692 of 4,716
+words are right when clean, and 9,133 instead of 9,035 of 9,432 over two kinds of blur.
 
 ## Train it
 
@@ -250,6 +266,10 @@ python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 1
 python -m training.blend work/large.pt --with work/earlier.pt --donor work/medium --out work/larger.pt
 python -m training.export work/larger.pt --half --donor work/medium --out textreader/models/latin-large.onnx
 ```
+
+The larger one then had three more rounds with `--camera 0.4` to `0.5`, which blurs that share of the lines
+as a camera does, and with lines cut from real photos of receipts and signs. That made it far too ready to
+see typeset apostrophes in blurred pages, so a page now needs more of them to count as typeset.
 
 Both were then trained for another round or two on lines with many codes, addresses and
 foreign names, which they read worst. The recogniser forgets whatever such lines
