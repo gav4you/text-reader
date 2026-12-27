@@ -139,6 +139,9 @@ def page(rng, text, fonts, icons, art, lone, files, count=130, apart=0.0):
             if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
                 head, tail = shown.split(" ", 1)
                 shown = f"<b>{head}</b> {tail}"
+            if apart and rng.random() < 0.2:             # raised numbers of footnotes, which stay apart from the word
+                shown = " ".join(w + f'<sup style="font-size:.7em">{rng.choice(["{}", "[{}]"]).format(rng.randint(1, 99))}</sup>' if rng.random() < 0.3 else w
+                                 for w in shown.split(" "))
             style = rng.choice([None, *art])
             if style:
                 # Each line bends its emojis a little, so the shape is learned and not one exact drawing.
