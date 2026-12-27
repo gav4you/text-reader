@@ -1,8 +1,9 @@
 """Teaches a small network to mark every emoji on a page.
 
-    python -m emojireader.training.finder draw                          # pages with the place of each emoji, about 15 minutes
+    python -m emojireader.training.finder draw --pages 320 --calm 0 --seed 1       # crowded pages, with the place of each emoji
+    python -m emojireader.training.finder draw --pages 540 --calm 1 --seed 2       # pages with much room on them
     python -m emojireader.training.finder draw --group dev --pages 12 --seed 900 --out work/emoji-pages-dev
-    python -m emojireader.training.finder train --minutes 100
+    python -m emojireader.training.finder train --minutes 60                       # three times; from the second on with --start
     python -m emojireader.training.finder export
 
 For each point of a grid of 4 by 4 pixels it says whether the middle of an
