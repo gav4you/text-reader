@@ -150,6 +150,9 @@ def test_an_emoji_keeps_the_punctuation_beside_it():
     assert put([Word("🎊!!!", (10, 0, 60, 20), 0.9)], [party]) == ["🎉!!!"]                            # named by the one who saw it whole
     assert put([Word("(🎊)", (2, 0, 38, 20), 0.9)], [party]) == ["(🎉)"]
     assert put([Word("🎊🎊!", (10, 0, 58, 20), 0.9)], [party, Emoji("🦊", 0.9, (31, 0, 51, 20))]) == ["🎉🦊!"]
+    assert put([Word("🐝!🦊", (10, 0, 58, 20), 0.9)], [party]) == ["🎉!🦊"]                            # only the first was found
+    assert put([Word("(🐝🐺🦊)", (0, 0, 80, 20), 0.9)], [Emoji("🎉", 0.9, (30, 0, 50, 20))]) == ["(🐝🎉🦊)"]
+    assert put([Word("🐝!", (10, 0, 36, 20), 0.9)], [party, Emoji("🦊", 0.9, (36, 0, 56, 20))]) == ["🎉!", "🦊"]
 
 
 def test_a_clear_word_is_not_taken_for_an_emoji():
@@ -158,6 +161,8 @@ def test_a_clear_word_is_not_taken_for_an_emoji():
         return [w.text for w in out]
 
     assert put("100", 1.0, "💯", 0.99) == ["100"]
+    assert put("$", 0.94, "💲", 0.74) == ["$"]
+    assert put("%", 0.99, "♾", 0.9) == ["%"]
     assert put("X", 0.97, "✖", 0.64) == ["X"]
     assert put("BACK", 0.97, "🔙", 0.98) == ["🔙"]
     assert put("O", 0.4, "🔴", 0.6) == ["🔴"]

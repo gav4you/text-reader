@@ -1,11 +1,19 @@
 """Puts the emojis that the emoji reader found among the words."""
+import unicodedata
 from dataclasses import replace
+
+import numpy as np
 
 STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰")          # drawn like signs: where the line's reading has a sign, it stays
 CLEAR = 0.8          # a word with letters or digits read at least this surely is not taken for an emoji
 SURER = 0.95         # unless it has no digit and the emoji is at least this sure, as with 🔙, which reads BACK
 APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
                      # Twemoji and 0.27 OpenMoji, and this errs least over nine of them
+
+
+def _amount(text):
+    """Whether it has a digit, a percent sign or a sign for money."""
+    return any(c.isdigit() or c == "%" or unicodedata.category(c) == "Sc" for c in text)
 
 
 def _middle_in(a, b):
@@ -28,21 +36,24 @@ def join(found, word):
 
 
 def _within(words, found, is_emoji):
-    """The words that hold an emoji beside other characters, as in "🎉!", with the found names in them; what is left of `found`."""
+    """The words that hold an emoji beside other characters, as in "🎉!", with the found names in them; what is left of `found`.
+    Each found emoji names the one nearest to it and leaves the others as they were read."""
     out = []
     for w in words:
-        there = [i for i, c in enumerate(w.text) if is_emoji(c)]
-        text, wide = list(w.text), (w.box[2] - w.box[0]) / len(w.text)
-        spots = [(w.box[0] + i * wide, w.box[1], w.box[0] + (i + 1) * wide, w.box[3]) for i in there]
-        inside = sorted((e for e in found if _middle_in(e.box, w.box) or any(_middle_in(b, e.box) for b in spots)), key=lambda e: e.box[0])
-        if there and inside and len(there) < len(text):
-            if len(inside) != len(there):               # each to the nearest
-                nearest = {i: min(inside, key=lambda e, i=i: abs((e.box[0] + e.box[2]) / 2 - w.box[0] - (i + 0.5) * wide)) for i in there}
-            else:
-                nearest = dict(zip(there, inside))
-            for i, e in nearest.items():
-                text[i] = e.text
-            w, found = replace(w, text="".join(text)), [e for e in found if e not in inside]
+        shares = np.cumsum([0] + [2 if is_emoji(c) else 1 for c in w.text])         # an emoji is about twice as wide as a sign
+        edges = w.box[0] + shares / shares[-1] * (w.box[2] - w.box[0])
+        there = {i: (edges[i], w.box[1], edges[i + 1], w.box[3]) for i, c in enumerate(w.text) if is_emoji(c)}
+        if there and len(there) < len(w.text):
+            text = list(w.text)
+            near = [(abs(b[0] + b[2] - e.box[0] - e.box[2]) / 2, i, k) for i, b in there.items() for k, e in enumerate(found)
+                    if _middle_in(e.box, w.box) or _middle_in(b, e.box)]
+            named, used = set(), set()
+            for far, i, k in sorted(near):
+                if i not in named and k not in used and far < found[k].box[3] - found[k].box[1]:
+                    named.add(i)
+                    used.add(k)
+                    text[i] = found[k].text
+            w, found = replace(w, text="".join(text)), [e for k, e in enumerate(found) if k not in used]
         out.append(w)
     return out, found
 
@@ -55,8 +66,8 @@ def place(words, found, word, is_emoji):
     def stays(w, e):
         if any(map(is_emoji, w.text)) or not _middle_in(w.box, e.box):
             return False
-        if any(c.isalnum() for c in w.text):
-            return w.confidence >= CLEAR and (any(c.isdigit() for c in w.text) or e.confidence < SURER)
+        if _amount(w.text) or any(c.isalnum() for c in w.text):
+            return w.confidence >= CLEAR and (_amount(w.text) or e.confidence < SURER)
         return len(w.text) == 1 and e.text in STROKES
     found = [e for e in found if not any(stays(w, e) for w in words)]
     out = []

@@ -57,8 +57,9 @@ has is named here too ([namer.py](../textreader/namer.py)).
 
 ## How well it reads
 
-Each page set holds every emoji that the style has a drawing of once, 1,270 to 1,306
-of them, among ordinary words, some alone, some two together. "Named" counts the emojis reported as the right one in the right
+Each page set holds every emoji that the style has a drawing of once (726 for
+Messenger, 1,270 to 1,306 for the others), among ordinary words, some alone, some
+two together. "Named" counts the emojis reported as the right one in the right
 place. "Exact" also asks that two emojis are one word when nothing is between
 them and two words when a space is. Blurred is shrunk to 70% and saved as a
 poor JPEG. Measured through the text reader, 27 December 2026.
@@ -69,7 +70,7 @@ poor JPEG. Measured through the text reader, 27 December 2026.
 | Fluent, flat (Microsoft) | 99.0% | 93.6% | 93.9% | 90.5% | Yes |
 | Noto (Google, Android) | 98.5% | 95.8% | 93.2% | 89.0% | Yes |
 | Samsung | 92.7% | 77.6% | 89.8% | 74.8% | No |
-| Twemoji (X, Discord) | 89.5% | 79.9% | 79.5% | 69.3% | No |
+| Twemoji (X, Discord) | 89.5% | 79.8% | 79.5% | 69.2% | No |
 | Apple | 87.6% | 71.8% | 84.8% | 68.7% | No |
 | WhatsApp | 85.9% | 68.4% | 83.5% | 65.4% | No |
 | Facebook | 85.9% | 72.3% | 82.9% | 69.3% | No |
@@ -83,9 +84,10 @@ Before it found emojis by itself, Apple's got 67.7% and 51.7% exact, Samsung's
 
 What to know about these numbers:
 
-- **A clearly read word or number stays,** even where an emoji such as 💯 looks
-  likely. That rule came after these scores and cost 0.4 points at most on Apple's
-  and Twemoji, whose rows include it. The other rows don't.
+- **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
+  likely, and a clearly read word stays unless the emoji is at least 95% sure.
+  That rule came after these scores and cost 0.4 points at most on Apple's and
+  Twemoji, whose rows include it. The other rows don't.
 - **These pages were looked at along the way.** The limits for finding and
   reporting were tried on Apple's, and the space between emojis was set on nine
   of these styles. Expect a little less on a style of your own.

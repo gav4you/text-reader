@@ -70,7 +70,7 @@ What the table does not show:
   |---|---|---|
   | Microsoft and Google, which it learned from | 98.5% to 99.3% | 93.6% to 95.8% |
   | Samsung | 92.7% | 77.6% |
-  | Twemoji (X, Discord) | 89.5% | 79.9% |
+  | Twemoji (X, Discord) | 89.5% | 79.8% |
   | Apple | 87.6% | 71.8% |
   | WhatsApp, Facebook, Messenger | 84.2% to 85.9% | 68.4% to 72.3% |
 
@@ -172,6 +172,7 @@ needed: everything here was trained on four processor cores.
 pip install -e .[train]
 playwright install chromium                                   # or set CHROMIUM to one you have
 python -m training.fonts                                      # downloads the fonts
+python -m training.photos                                     # and photos to draw on
 ```
 
 The recogniser, about four hours over four rounds:

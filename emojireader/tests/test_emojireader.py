@@ -7,7 +7,7 @@ from PIL import Image
 
 from emojireader import EMOJIS, EmojiReader
 from emojireader.benchmark.pages import png, style_font
-from emojireader.reader import boxes_of, square
+from emojireader.reader import boxes_of, rgb, square
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +70,14 @@ def test_it_takes_pictures_of_every_kind(reader):
     clear = np.dstack([drawn, np.full(drawn.shape[:2], 255, np.uint8)])
     for picture in (drawn, clear, Image.fromarray(clear), Image.fromarray(drawn).convert("P")):
         assert reader.name(picture)[0].text in "❤♥"
+
+
+def test_what_shows_through_is_unlike_the_ink():
+    for ink, behind in ((255, 0), (0, 255)):
+        picture = np.zeros((20, 20, 4), np.uint8)
+        picture[5:15, 5:15] = (ink, ink, ink, 255)
+        seen = rgb(picture)
+        assert seen[0, 0, 0] == behind and seen[10, 10, 0] == ink
 
 
 def test_a_long_page_is_searched_in_parts(reader):
