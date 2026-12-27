@@ -34,3 +34,11 @@ def test_a_narrow_line_is_never_cropped_to_nothing():
     for seed in range(300):
         img = cut((data, (9, 6.5, 11.3, 20.5), ","), random.Random(seed))
         assert min(img.shape[:2]) >= 2
+
+
+def test_the_share_of_lines_with_a_camera_blur():
+    img = np.full((60, 300, 3), 255, np.uint8)
+    cv2.putText(img, "Total 12", (20, 42), 0, 1.0, (0, 0, 0), 2)
+    row = cv2.imencode(".png", img)[1].tobytes(), (15, 12, 200, 48), "Total 12"
+    def sharp(share): return np.mean([cv2.Laplacian(cut(row, random.Random(s), share), cv2.CV_64F).var() for s in range(60)])
+    assert sharp(1.0) < 0.7 * sharp(0.0)

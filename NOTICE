@@ -5,8 +5,14 @@ This product includes a model derived from PP-OCRv6_small_rec
 (https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_safetensors),
 Copyright (c) PaddlePaddle Authors, licensed under the Apache License 2.0.
 Changes: the output layer was cut to this project's characters, rows for new
-characters were added, and all weights were trained further on drawn lines.
-The derived model is textreader/models/latin.onnx.
+characters were added, and all weights were trained further on drawn lines and
+on lines cut from photographs. The derived model is textreader/models/latin.onnx.
+Those photographs, none of which is included, are from CORD
+(https://github.com/clovaai/cord), by Park et al. of NAVER CLOVA AI, licensed
+under CC BY 4.0, and from TextOCR (https://textvqa.org/textocr), by Singh et
+al., licensed under CC BY 4.0, whose photos are from Open Images, by their many
+authors on Flickr, under CC BY 2.0. Changes: lines were cut out, straightened,
+blurred and worn, and lines with doubtful answers left out.
 
 It also includes a model derived from PP-OCRv6_medium_rec
 (https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_safetensors),
