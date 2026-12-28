@@ -27,7 +27,7 @@ for word in reader.read(Image.open("page.png")):
 
 A picture is read at its own size and at double size, and the two are joined.
 A picture above 3 megapixels is only doubled if it holds letters small enough
-to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory in all.
+to gain from it. A 12-megapixel photo of a receipt takes 2.5 to 3 GB of memory in all.
 `TextReader(scales=(1,))` leaves the double size out and takes about half the time.
 `TextReader(tesseract=True)`, or `--tesseract`, also asks
 [Tesseract](https://github.com/tesseract-ocr/tesseract) if it is installed.
@@ -122,9 +122,10 @@ What the tables do not show:
   (l, I and 1, or rn read as m), a lost colon ("https//nrk.ly") and lost accents. When blurred, words with
   accents are the worst: 92 of 508 are missed, which is half of all misses there. In made-up words
   such as "iIsms", I and l can't be told apart in many fonts. `python -m benchmark.codes` draws such pages.
-- **It is slow:** 20 to 40 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. Every emoji now adds about a second, so pages with some took a third to a half longer than before. The third reading and the closer look at large, turned and missed
-  lines take about a third of that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
+- **It is slow:** 20 to 40 seconds on one processor core for such a page before it learned to read blurred
+  photographs, against 5 for PP-OCRv6, and about half as long again since. Six small drawn pages of tables and forms
+  went from 10.4 to 15.9 seconds each on one core, and from 3.9 to 6.0 on four. Every emoji adds about a second. The third reading and the closer look at large, turned and missed
+  lines took about a third of the time before that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -176,7 +177,7 @@ counts only if every character is right.
 Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
 photographed on its side was read as nothing at all. The way up was right for 132 of 144
 practice pictures, among them all 36 that were upright. One in which it finds fewer than 40 letters is left as it is. It takes about
-two seconds. `TextReader(turn=False)` does without it.
+two seconds on one processor core. `TextReader(turn=False)` does without it.
 
 Ten networks and a word list, all run on the processor:
 
@@ -275,27 +276,34 @@ full of such words it changed one miss of 1,967.
 
 The [Helsinki Deblur Challenge 2021](https://doi.org/10.5281/zenodo.4916176) photographed random letters and
 digits, so nothing can be guessed, a little further out of focus at each step. These are ten practice
-photos a step, 290 letters. "With unsure words" also counts those of `unsure=True`.
+photos a step, about 290 letters, and from step 10 on six photos, about 176. "With unsure words" also counts those of `unsure=True`.
 
 | Step of blur | Before: right | Now: right | wrong | With unsure words: right | wrong |
 |---|---|---|---|---|---|
 | 4 | 99% | 99.6% | 0.4% | 99.6% | 0.4% |
-| 5 | 65% | 85% | 1% | 91% | 2% |
+| 5 | 65% | 85% | 1% | 94% | 2% |
 | 6 | 0% | 64% | 2% | 87% | 10% |
 | 7 | 0% | 46% | 9% | 76% | 21% |
-| 8 | 0% | 44% | 4% | 72% | 17% |
-| 9 | 0% | 27% | 2% | 46% | 15% |
-| 10 | 0% | 1% | 1% | 1% | 1% |
-| 11 and more | 0% | 0% | 0% | 0% | 0% |
+| 8 | 0% | 44% | 4% | 74% | 20% |
+| 9 | 0% | 27% | 2% | 59% | 32% |
+| 10 | 0% | 1% | 1% | 27% | 45% |
+| 11 | 0% | 0% | 0% | 13% | 53% |
+| 12 | 0% | 0% | 0% | 5% | 29% |
+| 13 and 14 | 0% | 0% | 0% | 1% | 1% |
 
 What is neither right nor wrong wasn't read. Trust only the words that aren't `unsure`: over steps 5 to 9 those
-were 27, of which 2 were wrong, against 98 wrong of the 151 unsure ones.
+were 27, of which 2 were wrong, against 117 wrong of the 171 unsure ones. From
+step 9 on there are hardly any sure words left, and by step 10 more unsure letters are wrong than right.
 
-Ordinary pages change little. On 20 practice pages 5,113 instead of 5,111 of 5,136 words are right when clean, and
-9,968 instead of 9,933 of 10,272 over two kinds of blur. Codes and addresses win, real web pages lose 17 words, most
-because a plain apostrophe is taken for a typeset one. More icons are read as text: 16 instead of 12 of 426 when clean, 38
-instead of 22 of 852 when blurred. On practice receipts 2,121 instead of 2,075 of 3,332 words are right when scanned, and 396 instead of 391
-of 431 when photographed.
+Ordinary pages change little. On 20 practice pages, read without looking for the way up, 5,109 instead of 5,111
+of 5,136 words are right when clean, and 9,962 instead of 9,933 of 10,272 over two kinds of blur. Codes and
+addresses win, real web pages lose 18 of 6,156 words, most because a plain apostrophe is taken for a typeset one. More icons are
+read as text: 16 instead of 12 of 426 when clean, 38 instead of 22 of 852 when blurred. On 27 drawn pages of
+tables, forms and prices it is level: 2,638 instead of 2,640 of 2,793 clean, 2,605 instead of 2,603 blurred.
+
+On practice receipts 2,123 instead of 2,075 of 3,332 words are right when scanned, and 399 instead of 391 of 431
+when photographed. Among them are 1,225 numbers, of which 1,066 instead of 1,032 are right. A few that were right
+before are now wrong, such as "4.20" read as "4,20" and "(@0%)" as "(80%)".
 
 ## Train it
 
