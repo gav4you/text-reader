@@ -29,6 +29,7 @@ from textreader.reader import (
     right_way,
     second_guess,
     settle,
+    spaces_between,
     split_words,
     tidy,
     together,
@@ -588,6 +589,17 @@ def test_a_number_set_wide_is_not_cut_beside_its_thin_one():
         crop[10:38, middle - half:middle + half + 1] = 0
         chars.append((c, 1.0, (middle - 4) / wide, (middle + 4) / wide))
     assert "".join(c[0] for c in respace(chars, crop)) == "91000"
+
+
+def test_lone_letters_of_a_form_are_parted_where_another_reading_parts_them_but_digits_are_not():
+    grid = np.zeros((10, 4))
+    line = Strip.of(grid, [], np.eye(3, dtype=np.float32), (20, 200), 1, True)
+    others = [Word(t, (50 * k + 20, 0, 50 * k + 30, 20), 1.0) for k, t in enumerate("ABCD")]
+    def chars(text):
+        return [(c, 1.0, (50 * k + 15) / 200, (50 * k + 35) / 200) for k, c in enumerate(text)]
+    assert np.allclose(spaces_between(chars("ABCD"), line, others), [0.25, 0.5, 0.75])
+    assert np.allclose(spaces_between(chars("12CD"), line, others), [0.5, 0.75])
+    assert spaces_between(chars("ABCD"), line, []) == [] == spaces_between(chars("ABCD"), line, [Word("ABCD", (10, 0, 190, 20), 1.0)])
 
 
 def test_a_faint_number_beside_a_black_dot_stays_whole():

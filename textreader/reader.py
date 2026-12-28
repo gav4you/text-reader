@@ -515,6 +515,19 @@ def respace(chars, crop, listed=lambda text: None, spaces=()):
     return out
 
 
+def spaces_between(chars, strip, words):
+    """Where in a strip two characters that stand side by side belong to different ones of the `words` that another reading
+    found there. Never between two digits: that reading also cuts numbers that are set wide."""
+    def owner(c):
+        x0, y0, x1, y1 = strip.box((c[2] + c[3]) / 2, (c[2] + c[3]) / 2)
+        x, y, reach = (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) / 4             # the box of a lone letter can be a thin line
+        return next((w for w in words if w.box[0] - reach <= x <= w.box[2] + reach and w.box[1] <= y <= w.box[3]), None)
+
+    owners = [owner(c) for c in chars] if words else []
+    return [(a[3] + b[2]) / 2 for a, b, v, w in zip(chars, chars[1:], owners, owners[1:])
+            if v and w and v is not w and (a[0].isalpha() or b[0].isalpha())]
+
+
 def part_notes(chars, crop):
     """Puts a space before a footnote's raised number, which the line finder may take along with the word: "Europa,19"."""
     text = "".join(c[0][0] for c in chars)
@@ -840,8 +853,17 @@ class TextReader:
         lead = [w for w in lead if w.confidence >= rules.keep]
         strips = [s for r in readings for s in getattr(r, "strips", ())]
         again = disputed(lead, strips, _has_emoji) if self.second else []
+        others = [w for r in readings for w in r if w.source.startswith("third")]
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
-            strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
+            spaces = spaces_between(chars, s, others)
+            chars = self.correct(chars, grid, s.crop, spaces)
+            seen = [(c[2] + c[3]) / 2 for c in chars if c[0] == " "]
+            for x in spaces:                                   # the larger one leaves out spaces between lone letters, so its chances are no evidence
+                if any(abs(x - v) < 0.5 / len(grid) for v in seen):
+                    grid = np.array(grid)
+                    grid[int(x * len(grid))] *= 0.1
+                    grid[int(x * len(grid)), self.recognize.charset.index(" ") + 1] = 0.9
+            strips.append(Strip.of(grid, split_words(chars), s.back, s.size, s.scale, True, s.crop))
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         lead = place(plainer(gather(lead, self.listed), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
                      lambda *w: Word(*w, "emojis"), _is_emoji)
