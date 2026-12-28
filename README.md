@@ -174,7 +174,7 @@ counts only if every character is right.
 ## How it works
 
 Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
-photographed on its side was read as nothing at all. The way up was right for 133 of 144
+photographed on its side was read as nothing at all. The way up was right for 132 of 144
 practice pictures, among them all 36 that were upright. One in which it finds fewer than 40 letters is left as it is. It takes about
 two seconds. `TextReader(turn=False)` does without it.
 

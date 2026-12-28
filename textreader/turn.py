@@ -64,8 +64,9 @@ def turns_needed(image, find, recognize):
     best = int(shown.argmax())
     if letters[best] < ENOUGH or shown[best] < max(LEAST, shown[0] + LEAST, BETTER * shown[0]):
         return 0
-    much, count, _ = shows(short, recognize)            # a chart with one long label up its side has many short numbers that stand upright
-    return 0 if count >= FEW and much / count + GUESS >= FINE else best
+    # A chart with one long label up its side has many short numbers that stand upright. Its dots are read as emojis.
+    sure = [c[1] for chars, _ in (recognize(short) if short else ()) for c in chars if c[0].isalnum()]
+    return 0 if len(sure) >= FEW and np.mean(sure) >= FINE else best
 
 
 def turned_back(box, turns, shape):
