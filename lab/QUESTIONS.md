@@ -63,6 +63,7 @@ where people would use it.
 | Q-09 | Does it read the screenshots that people really make? | Pictures from phones and computers, with the letters and emojis of Apple, Google and Microsoft, light and dark | **People** who give us screenshots that we may use |
 | Q-10 | Should it read Hebrew? | The README says what that takes: letters, fonts, a word list, and lines that go from right to left | **The owner** decides |
 | Q-11 | Can a stranger use it? | They read a picture of their own with nothing but the README, and write down where they got stuck | **A person** who didn't build it, and **the owner** for a first version that can be installed |
+| Q-12 | Does it read numbers and codes right, where one wrong sign matters most? | [TXT-001](experiments/TXT-001-numbers-and-formulas) draws amounts, formulas and codes, and compares the retrained recogniser with the one before it and with PP-OCRv6 | Nothing |
 
 Under "What it needs" stands in bold what GitHub's computers can't do: a real device, a person who didn't
 build the project, or the owner. Numbers are never used again.
