@@ -295,8 +295,8 @@ What is neither right nor wrong wasn't read. Trust only the words that aren't `u
 were 27, of which 2 were wrong, against 117 wrong of the 171 unsure ones. From
 step 9 on there are hardly any sure words left, and by step 10 more unsure letters are wrong than right.
 
-Ordinary pages change little. On 20 practice pages, read without looking for the way up, 5,109 instead of 5,111
-of 5,136 words are right when clean, and 9,962 instead of 9,933 of 10,272 over two kinds of blur. Codes and
+Ordinary pages change little. On 20 practice pages, read without looking for the way up, 5,115 instead of 5,111
+of 5,136 words are right when clean, and 9,971 instead of 9,933 of 10,272 over two kinds of blur. Codes and
 addresses win, real web pages lose 18 of 6,156 words, most because a plain apostrophe is taken for a typeset one. More icons are
 read as text: 16 instead of 12 of 426 when clean, 38 instead of 22 of 852 when blurred. On 27 drawn pages of
 tables, forms and prices it is level: 2,638 instead of 2,640 of 2,793 clean, 2,605 instead of 2,603 blurred.
