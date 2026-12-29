@@ -8,6 +8,8 @@ The numbers here are from its [README](../README.md) of 25 December 2026. Pull r
 [3](https://github.com/gav4you/text-reader/pull/3) and [7](https://github.com/gav4you/text-reader/pull/7)
 are changing how it reads, so they will change, too.
 
+The owner decided on 29 December 2026 that Claude may merge its own pull requests here after a review.
+
 - [What we trust](#what-we-trust)
 - [Where it stands](#where-it-stands)
 - [Next](#next)
