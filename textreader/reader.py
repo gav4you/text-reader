@@ -54,6 +54,8 @@ DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 APART = 20                  # and that part any two letters or digits: "B A C C" in a form, "1 2 3" over a score table
+CUT_OFF = 0.4               # how sure to be of a letter that the end of its strip cuts
+COLUMN = 48                 # a gap as wide as the line is high parts columns, whatever stands beside it
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
 DOUBTFUL = 0.9              # and if the recogniser is less sure of it than this: "Dec 26 2026" can be set just as tight
 RAISED = 8                  # rows of that strip by which a footnote's number stands higher than the word it follows
@@ -463,7 +465,8 @@ def respace(chars, crop, listed=lambda text: None, spaces=()):
     """Mends spaces by the width without ink. One goes in between a letter and a digit that stand clearly apart, as in
     table cells that almost touch, or after the I of "Ialready",
     and between any two that stand as far apart as cells do, if another reading of the line has one of its `spaces` there. The
-    gap alone doesn't tell: a till's "91000" has as much room beside its thin 1. One goes out of a number or an address that is no wider there than between its letters."""
+    gap alone doesn't tell, unless it is as wide as a table's columns are apart: a till's "91000" has as much room
+    beside its thin 1 as many cells. One goes out of a number or an address that is no wider there than between its letters."""
     solid = [i for i, c in enumerate(chars) if not c[0].isspace()]
     pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
     asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
@@ -475,7 +478,7 @@ def respace(chars, crop, listed=lambda text: None, spaces=()):
     doubt = [(k - 1, k + 1) for k in link | {m.start(1) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL}]
     far = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalnum() and chars[j][0].isalnum()
            and any(chars[i][2] + chars[i][3] < 2 * x < chars[j][2] + chars[j][3] for x in spaces)]
-    if not asked and not doubt and not glued and not far:
+    if not pairs:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
     if np.ptp(line) < FAINT:
@@ -501,8 +504,15 @@ def respace(chars, crop, listed=lambda text: None, spaces=()):
     listed_at = {k for m in re.finditer(r"[^\W\d_]+", text) if len(m[0]) > 2 and listed(m[0]) for k in range(*m.span())}
     far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART]
     others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
+    # columns of a table: far wider than a letter, in a line whose other letters stand close
+    far += [(i, j) for i, j in pairs if j == i + 1 and (i, j) not in far and len(others) > 3
+            and blank(i, j) >= max(COLUMN, 4 * np.median(others)) and clear(i, j) >= COLUMN]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
         asked = doubt = glued = []
+    # a letter a column away from the rest and cut by the end of the strip is the edge of another word: no more than a guess
+    cut = [k for (i, j), k, end in ((pairs[0], pairs[0][0], ink[:2]), (pairs[-1], pairs[-1][1], ink[-2:]))
+           if (i, j) in far and blank(i, j) >= COLUMN and end.any()]
+    chars = [(c[0], min(c[1], CUT_OFF), *c[2:]) if k in cut else c for k, c in enumerate(chars)]
     out = list(chars)
     for i, j in sorted({*asked, *doubt, *glued, *far}, reverse=True):
         if (i, j) in far:

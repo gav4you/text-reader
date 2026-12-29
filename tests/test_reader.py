@@ -579,6 +579,31 @@ def test_letters_and_digits_as_far_apart_as_cells_are_parted_where_another_readi
     assert "".join(c[0] for c in respace(chars, crop, known)).replace(" R", "R") == read       # a letter after a digit has a rule of its own
 
 
+def columns(first, second, gap, end):
+    """Characters 16 wide and 4 apart in a strip, two groups of them `gap` apart, the last one `end` away from its end."""
+    wide = 20 * len(first + second) - 8 + gap + 10 + end
+    crop, chars, x = np.full((48, wide, 3), 255, np.uint8), [], 10
+    for k, c in enumerate(first + second):
+        x += gap - 4 if k == len(first) else 0
+        crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / wide, min(1, (x + 16) / wide)))
+        x += 20
+    return chars, crop
+
+
+@pytest.mark.parametrize("gap, between", [(60, " "), (40, "")])
+def test_neighbours_a_column_apart_are_parted_whatever_they_are(gap, between):
+    chars, crop = columns("smith@mit.edu", "£592.52", gap, 10)
+    assert "".join(c[0] for c in respace(chars, crop)) == "smith@mit.edu" + between + "£592.52"
+
+
+@pytest.mark.parametrize("end, sure", [(10, 1.0), (-8, 0.4)])
+def test_a_letter_of_the_next_column_that_the_strip_cuts_is_no_more_than_a_guess(end, sure):
+    chars, crop = columns("#10212", "7", 60, end)
+    out = respace(chars, crop)
+    assert "".join(c[0] for c in out) == "#10212 7" and out[-1][1] == sure and min(c[1] for c in out[:-1]) == 1.0
+
+
 def test_a_number_set_wide_is_not_cut_beside_its_thin_one():
     """A till sets every digit as wide as the next, so there is much room beside a 1."""
     wide = 57 * 5
