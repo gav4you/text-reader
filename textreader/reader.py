@@ -259,21 +259,28 @@ def merge(lead, helper, rules, listed=lambda text: None):
     """The leading words, with unsure ones replaced and empty places filled by the helper.
 
     `listed` tells whether a text is in the word list, None when the list has no say."""
-    out, lead = [], regroup(lead, helper, rules, listed)
-    solid = [w for w in lead if any(map(str.isalnum, w.text))]
-    single = [h for h in helper if sum(_within(w.box, h.box) > 0.7 for w in solid) < 2]      # "¡<3" for "i<=" would repeat the 3 beside it
-    for w in lead:
+    out, taken = [], []
+    for w in regroup(lead, helper, rules, listed):
         if _has_emoji(w.text):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
-            w = max([w, *same], key=lambda h: h.confidence)
+            out.append(max([w, *same], key=lambda h: h.confidence))
         else:
-            w = prefer(w, single, rules, listed)
-        out.append(w)
+            out.append(prefer(w, helper, rules, listed))
+            if out[-1] is not w:
+                taken.append(out[-1])
+    # "www.nrk.no" for "nrk.no" already has the "www" that stands before it as a word of its own
+    out = [w for w in out if not any(w is not h and w.text and _within(w.box, h.box) > 0.7
+                                     and (h.text.startswith(w.text) or h.text.endswith(w.text)) for h in taken)]
     out = whole_emojis(out, helper, rules)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
-        if fills(h, rules, listed) and not any(doubles(h.box, w.box) or again(h, w) for w in out):
-            out.append(h)
+        if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):
+            k = next((k for k, w in enumerate(out) if again(h, w)), None)
+            if k is None:
+                out.append(h)
+            else:                                             # the word is as wide as both, or weigh() would read it without its last digit
+                x0, y0, x1, y1 = out[k].box
+                out[k] = replace(out[k], box=(min(x0, h.box[0]), y0, max(x1, h.box[2]), y1))
     return out
 
 
