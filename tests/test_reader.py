@@ -842,3 +842,6 @@ def test_a_word_that_replaces_one_of_the_leaders_takes_its_pieces_along():
     lead = [Word("24.5Z", (327, 1480, 389, 1514), 0.8, "model@2x"), Word("7", (382, 1478, 388, 1511), 1.0, "model@2x")]
     amount = Word("24.52", (327, 1480, 389, 1514), 0.99, "model@1x")
     assert merge(lead, [amount], Rules()) == [amount, lead[1]]                   # a 7 isn't a piece of it
+    lead = [Word("2", (60, 10, 70, 30), 1.0, "model@2x"), Word("2,50O", (74, 10, 130, 30), 0.7, "model@2x")]
+    price = Word("2,500", (58, 9, 131, 31), 0.99, "model@1x")
+    assert [w.text for w in merge(lead, [price], Rules())] == ["2", "2,500"]     # a quantity before the price

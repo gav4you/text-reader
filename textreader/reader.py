@@ -255,6 +255,15 @@ def whole_emojis(lead, helper, rules):
     return out
 
 
+def piece(word, old, new):
+    """Whether `new`, which replaces `old`, already has this word: the "www" before "nrk.no" when "www.nrk.no" replaces that.
+    A quantity "2" before "2,50O" stays when "2,500" comes, because "2" and "2,50O" don't spell it."""
+    if not word.text or _within(word.box, new.box) <= 0.7 or not (new.text.startswith(word.text) or new.text.endswith(word.text)):
+        return False
+    pair = sorted((word, old), key=lambda w: w.box[0])
+    return _within(word.box, old.box) > 0.7 or re.sub(r"\W", "", pair[0].text + pair[1].text) == re.sub(r"\W", "", new.text)
+
+
 def merge(lead, helper, rules, listed=lambda text: None):
     """The leading words, with unsure ones replaced and empty places filled by the helper.
 
@@ -266,11 +275,9 @@ def merge(lead, helper, rules, listed=lambda text: None):
             out.append(max([w, *same], key=lambda h: h.confidence))
         else:
             out.append(prefer(w, helper, rules, listed))
-            if out[-1] is not w:
-                taken.append(out[-1])
-    # "www.nrk.no" for "nrk.no" already has the "www" that stands before it as a word of its own
-    out = [w for w in out if not any(w is not h and w.text and _within(w.box, h.box) > 0.7
-                                     and (h.text.startswith(w.text) or h.text.endswith(w.text)) for h in taken)]
+            if out[-1] is not w and out[-1].confidence >= rules.keep:
+                taken.append((w, out[-1]))
+    out = [w for w in out if not any(w is not h and piece(w, old, h) for old, h in taken)]
     out = whole_emojis(out, helper, rules)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
