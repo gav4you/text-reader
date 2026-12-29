@@ -9,7 +9,9 @@ characters were added, and all weights were trained further on drawn lines and
 on lines cut from photographs. The derived model is textreader/models/latin.onnx.
 Those photographs, none of which is included, are from CORD
 (https://github.com/clovaai/cord), by Park et al. of NAVER CLOVA AI, licensed
-under CC BY 4.0, and from TextOCR (https://textvqa.org/textocr), by Singh et
+under CC BY 4.0, from CORU or ReceiptSense
+(https://huggingface.co/datasets/abdoelsayed/CORU), by Abdallah et al.,
+licensed under CC BY 4.0, and from TextOCR (https://textvqa.org/textocr), by Singh et
 al., licensed under CC BY 4.0, whose photos are from Open Images, by their many
 authors on Flickr, under CC BY 2.0. Changes: lines were cut out, straightened,
 blurred and worn, and lines with doubtful answers left out.

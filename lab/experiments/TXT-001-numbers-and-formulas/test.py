@@ -1,6 +1,6 @@
 """TXT-001: draws lines of amounts, formulas and codes, and counts how many each of three recognisers reads wrong.
 
-    python test.py FOLDER [--retrained MODEL]
+    python test.py FOLDER [--retrained MODEL] [--seed NUMBER]
 """
 import argparse
 import io
@@ -58,9 +58,8 @@ def picture(words, face, r):
 def planted(kind, words, r):
     """The answer with one mistake in it, as a reader could make it."""
     words = list(words)
-    i = next(i for i, w in enumerate(words) if any(c.isdigit() for c in w))
+    i = next(i for i, w in enumerate(words) if (kind == "formulas" and "O" in w) or (kind != "formulas" and any(c.isdigit() for c in w)))
     if kind == "formulas":
-        i = next(i for i, w in enumerate(words) if "O" in w)
         words[i] = words[i].replace("O", "0", 1)
     elif kind == "zeros" or r.random() < 0.5:
         at = next(k for k, c in enumerate(words[i]) if c.isdigit())
@@ -81,6 +80,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("--retrained", default=MODEL)
+    p.add_argument("--seed", type=int, default=20261230, help="20261229 draws the lines of the first run")
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
     before = a.folder / "before.onnx"
@@ -94,7 +94,7 @@ def main():
     retrained = Recognizer(a.retrained)
     readers = {"before": Recognizer(before), "retrained": retrained, "PP-OCRv6": Recognizer(own, charset=retrained.charset)}
 
-    r = random.Random(20261229)
+    r = random.Random(a.seed)
     lines = [(kind, line(kind, r)) for kind, n in (("amounts", 2000), ("formulas", 600), ("zeros", 400)) for _ in range(n)]
     crops = [picture(words, r.choice(faces), r) for _, words in lines]
     missed = [words for kind, words in lines if right(words, planted(kind, words, r))]

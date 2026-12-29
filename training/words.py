@@ -35,6 +35,23 @@ MIDDLES = "a e i o u ai au ea ee ia ie io oa oo ou y".split()
 ENDS = ["", "", "", *"b ck d ff g k l ll lt m mp n nd ng nk nt p r rd rl rn rt s sk ss st t th tt x z".split()]
 
 
+UNITS = "W V A G KG ML L CM MM M PCS GB MB K X OZ LB".split()
+
+
+def alike(r):
+    """A code in which S looks like 5, I and l like 1, or O like 0. As in real ones letters and digits seldom take turns, so what stands beside a sign helps to name it."""
+    some = lambda letters, low, high: "".join(r.choice(letters) for _ in range(r.randint(low, high)))  # noqa: E731
+    capitals, digits = ALPHABET[26:52], ALPHABET[52:]
+    head = lambda low, high: some(r.choice([capitals, capitals, "SBOIZGDCQ"]), low, high)        # noqa: E731
+    run = lambda low, high: r.choice(["", "", "0", "00", "1", "10"]) + some(digits, low, high)     # noqa: E731
+    return r.choice([
+        lambda: head(1, 3) + run(1, 8), lambda: head(1, 3) + run(1, 8), lambda: f"{head(2, 4)}{r.choice('-/ :')}{run(2, 7)}", lambda: f"{head(1, 3)}{run(2, 9)}-{r.choice([head(1, 1), run(1, 2)])}",
+        lambda: f"({run(4, 7)}-{head(1, 1)})", lambda: run(1, 9), lambda: run(1, 9), lambda: f"{r.choice([r.randrange(1, 100), r.randrange(1, 60) * 50, r.randrange(1, 999)])}{r.choice(['', ' '])}{r.choice(UNITS)}",
+        lambda: f"{r.randrange(1, 10 ** r.randint(1, 4))}.{r.choice(['00', '00', '00', '50', '90', '10', '05'])}", lambda: f"{r.randrange(1, 10 ** r.randint(1, 4))}.{r.choice(['00', '00', '50', '80'])}",
+        lambda: f"{some(digits, 4, 4)}.{some(digits, 4, 5)}", lambda: f"v{r.randrange(4)}.{r.randrange(40)}.{r.randrange(30)}", lambda: some(capitals + digits, 5, 10),
+    ])()
+
+
 class Text:
     """Random lines in the styles found on screens."""
 
@@ -124,7 +141,7 @@ class Text:
         address = lambda: r.choice([  # noqa: E731
             lambda: f"{user()}@{site()}", lambda: f"{user()}@{site()}", lambda: f"http{r.choice(['', 's', 's'])}://{r.choice(['', '', 'www.'])}{site()}{r.choice(['', path(), path() + path()])}",
             lambda: f"www.{site()}{r.choice(['', path()])}", lambda: f"{site()}{path()}{r.choice(['', path()])}", site])()
-        return r.choice([code, address, exact, self.foreign, self.foreign])()
+        return r.choice([code, address, exact, self.foreign, self.foreign, lambda: alike(r)])()
 
     def page_mark(self):
         """What encyclopedias, articles and code add to words."""

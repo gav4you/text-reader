@@ -41,3 +41,21 @@ The three are the recogniser of this repository, the one from before
 
 **What has to fail:** the same answers with one planted mistake each: a digit changed, two amounts joined, an amount cut after its first digit, an O
 turned into a zero. The score has to notice every one of them.
+
+## Result
+
+**First run, 29 December 2026: the prediction failed.** Lines read wrong, all of the
+[output](first-run.txt):
+
+| Lines read wrong | Before | Retrained | PP-OCRv6 small |
+|---|---|---|---|
+| Amounts, one to three side by side (2,000) | 322 | 21 | 186 |
+| Formulas and other words with an O among digits (600) | 392 | 69 | 235 |
+| Codes with a zero, such as "T01" (400) | 97 | **105** | 132 |
+
+The score noticed all 3,000 planted mistakes. The retrained model cured the amounts and most formulas, but it had learned the O of "H2O" too
+well. In another 393 codes such as "F06" it read the zero as an O in 74, and the one before in 22. So this model
+wasn't kept. It was trained for one more round, with such codes beside the formulas.
+
+Before this run the program stopped once with an error of its own, before any recogniser had read a line: it looked for a digit to
+change in "NaOH".

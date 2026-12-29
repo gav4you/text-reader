@@ -302,7 +302,7 @@ python -m training.lines --pages 300 --seed 98 --codes 0.10 --marks 0.05 --emoji
 python -m training.train --start work/model.pt --data work/codes work/emojis --rate 3e-4 --minutes 100 --out work/next.pt
 ```
 
-The recogniser's last four rounds, about seven hours in all, added lines cut from real photographs
+Four more rounds of the recogniser, about seven hours in all, added lines cut from real photographs
 (receipts, signs and packaging), drawn lines worn as thermal and dot-matrix print is, and the
 blur of a camera. Before them it read photographed receipts worse than the model it started from.
 Each round went on from the one before. Here `work/before.pt` is the model from before all four, and
@@ -319,6 +319,25 @@ python -m training.blend work/next.pt --with work/before.pt --share 0.8 --out wo
 The receipts stand there twice because there are few of them. `work/photographs/dev` holds lines
 from other photos, for practice only. Averaging with the model from before these rounds
 keeps ordinary lines as good as they were.
+
+The last four rounds, under two hours each, are about numbers. The first added lines of real Egyptian receipts,
+because numbers drawn as print hadn't made real ones safer. The others added drawn amounts, dates and codes. Many
+typefaces give every digit the same width, which leaves a wide gap beside a 1. After the first of these rounds
+the reader took some of those for a space, and ran prices that stand side by side together. It also took the O of
+"H2O" for a zero, so the third added formulas. Then it took the zero of "F06" for an O, so the last one added such codes,
+too. These are the commands for the last. `work/before.pt` is the same model as above:
+
+```
+python -m training.slips --out work/slips                      # downloads 180 MB
+python -m training.print --lines 40000 --prices 0.15 --codes 0.3 --out work/print2/lines.pkl
+python -m training.amounts --lines 60000 --out work/amounts/lines.pkl
+python -m training.train --start work/last.pt --rate 2e-4 --minutes 105 --camera 0.4 --out work/next.pt \
+    --data work/codes work/emojis work/print2 work/photographs/signs work/photographs/receipts work/photographs/receipts \
+    work/slips/slips work/slips/slips work/slips/slips work/amounts work/amounts
+python -m training.blend work/next.pt --with work/before.pt --share 0.8 --out work/better.pt
+```
+
+`work/slips/dev` holds lines of other receipts, for practice only.
 
 CORD has some photos in more than one of its splits. They are skipped now, but the published model
 learned from some of them in its first rounds. So don't test it on photos 25, 28, 29, 31, 33, 44, 50, 67,

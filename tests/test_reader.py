@@ -231,10 +231,10 @@ def test_look_alikes_are_settled_by_their_neighbours():
     assert read("Pius VIl, XIl's FlFA (1954−1978)") == "Pius VII, XII's FIFA (1954–1978)"
     assert read("World War Il.") == "World War II."
     assert read("Power Bl, a Ul kit, APls and KPls") == "Power BI, a UI kit, APIs and KPIs"
-    assert read("at 942 PM, 1024PM or 4.34 PM") == "at 9:42 PM, 10:24PM or 4:34 PM"
+    assert read("at 4.34 PM") == "at 4:34 PM"
     assert read("the Ul Design of a Ul, Ul-based") == "the UI Design of a UI, UI-based"
     assert read("so it goes.…") == "so it goes…"
-    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Eid Ul Adha", "Eid-Ul-Fitr", "Ul Edith", "Bl 12", "Rd Bl Gn Ye", "Als", "Bls", "Pauls"):
+    for text in ("the opera Il Trovatore", "Al Green is Ill, all well −5", "Smith et Al.", "Al-Qaeda", "HCl, AlN and CCl4", "Il Trovatore", "10−3", "x−y", "URLs", "QWl7-XKl9", "ABl2CD3", "7XKl", "Room 215 PM", "at 1024PM", "$942 PM", "975 PM", "942 PMs", "1942 PM", "radio 740 AM", "154 pm long", "0.5 l of water", "2l", "Ul. Mokotowska", "Zia Ul Haq", "Inzamam-Ul-Haq", "Eid Ul Adha", "Eid-Ul-Fitr", "Ul Edith", "Bl 12", "Rd Bl Gn Ye", "Als", "Bls", "Pauls"):
         assert read(text) == text
 
 
@@ -331,11 +331,16 @@ def test_a_listed_word_is_preferred_where_two_readings_differ():
     assert settle([("gratihed", 0.96, 0, 1)], [("gratified", 0.3, 0, 1)], listed)[0][0] == "gratihed"
 
 
-@pytest.mark.parametrize("read, meant", [("#2,390.16", "$2,390.16"), ("$4.883.11", "$4,883.11"), ("$8,855,69", "$8,855.69"),
+@pytest.mark.parametrize("read, meant", [("$4.883.11", "$4,883.11"), ("$8,855,69", "$8,855.69"),
                                          ("$1.234,56", "$1.234,56"), ("#1579", "#1579"), ("#12.50", "#12.50"), ("1.234.56", "1.234.56"),
-                                         ("a #1,234,567.89 b", "a $1,234,567.89 b")])
+                                         ("$1,234,567.89 b", "$1,234,567.89 b"), ("#1,234.50", "#1,234.50"), ("#1.234.50", "#1.234.50")])
 def test_amounts_of_money(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_an_unsure_hash_before_an_amount_is_a_dollar_sign():
+    for read, meant in (("a #1,234,567.89 b", "a $1,234,567.89 b"), ("#2.390.16", "$2,390.16"), ("#1579", "#1579")):
+        assert "".join(c[0] for c in tidy([(c, 0.6 if c == "#" else 1.0, 0, 1) for c in read])) == meant
 
 
 @pytest.mark.parametrize("gap, apart, ink, meant", [(12, 4, 0, "ab 66"), (3, 4, 0, "ab66"), (12, 10, 0, "ab66"), (12, 4, 232, "ab66")])
@@ -355,7 +360,7 @@ def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, apart
     ("dunkedadrugs", 6, "@", .02, "dunkedadrugs"), ("give | already", 5, "I", .02, "give I already"),
     ("give | already", 5, "I", .001, "give | already"), ("give |already", 5, "I", .02, "give I already"), ("Home | About", 5, "I", .02, "Home | About"),
     ("news |sport | travel", 5, "I", .02, "news |sport | travel"), ("Al tools", 1, "I", .02, "AI tools"), ("Al tools", 1, "I", .001, "Al tools"),
-    ("Al-made", 1, "I", .02, "AI-made"), ("Al Green", 1, "I", .02, "Al Green"), ("et Al.", 4, "I", .02, "et Al.")])
+    ("Al-made", 1, "I", .02, "AI-made"), ("Al Green", 1, "I", .02, "Al Green"), ("Al2O3", 1, "I", .02, "Al2O3"), ("Al 6061-T6", 1, "I", .02, "Al 6061-T6"), ("Al 2027", 1, "I", .02, "AI 2027"), ("et Al.", 4, "I", .02, "et Al.")])
 def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, chance, meant):
     charset = "@I"
     chars = [(c, 1.0, 0, 1, [0, *(chance if (k, o) == (at, other) else 0 for o in charset)]) for k, c in enumerate(read)]

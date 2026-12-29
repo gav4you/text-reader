@@ -1,14 +1,18 @@
 import json
 import pickle
 import random
+import re
 
 import cv2
 import numpy as np
 import pytest
+from PIL import ImageFont
 
+from training.amounts import FORMULAS, amount, drawn, place
 from training.blur import camera
 from training.photographs import REPEATS, doubtful, fetch, keep, receipts, rows, runs
 from training.print import Slip, printed
+from training.slips import shared
 
 
 def quad(x0, y0, x1, y1):
@@ -81,8 +85,17 @@ def test_drawn_print_has_every_digit_about_as_often():
     assert all(0.06 < digits.count(c) / len(digits) < 0.16 for c in "0123456789")
 
 
+def test_receipt_codes_hold_look_alikes_and_mostly_keep_letters_and_digits_apart():
+    class Words:
+        word = invented = line = staticmethod(lambda: "tea")
+    lines = [Slip(Words, seed, codes=1.0).line() for seed in range(400)]
+    assert all(lines) and max(map(len, lines)) <= 44
+    joined = "\n".join(lines)
+    assert all(joined.count(c) > 20 for c in "S5O0I1B8Z2G6")
+    assert len(re.findall(r"\d[A-Z]+\d", joined)) < 0.15 * len(lines)
+
+
 def test_printed_text_lies_in_its_box():
-    from PIL import ImageFont
     face = ImageFont.load_default(20).path.getvalue()
     for seed in range(30):
         img, (x0, y0, x1, y1) = printed("TOTAL 12.50", face, random.Random(seed))
@@ -104,3 +117,37 @@ def test_a_camera_spreads_a_point_and_keeps_the_light():
     for seed in range(20):
         out = camera(img, 40, random.Random(seed))
         assert out.shape == img.shape and out.dtype == np.uint8 and out.max() <= 215 and abs(out[:10].mean() - 40) < 3
+
+
+def test_a_receipt_line_is_shared_out_among_its_pieces():
+    assert shared(["Tax", "62.29", "Visa", "507.00"], ["Tax", "62.29", "Visa 5O7.00"]) == ["Tax", "62.29", "Visa 507.00"]
+    assert shared(["Cash", "Tendered", ":", "2,305"], ["Cash Tendered:", "2,305"]) == ["Cash Tendered:", "2,305"]
+    assert shared(["1", "51.90", "2"], ["1", "51.90"]) == ["1", None]              # nobody read the 2, so it may lie outside
+    assert shared(["Total", "25.000"], ["Total 25. 000"]) == [None]                # a space the answer doesn't have
+    assert shared(["Take", "Away"], ["Subtotal"]) == [None]
+
+
+def test_amounts_side_by_side_keep_one_space_between_them():
+    face = ImageFont.load_default(20).path.getvalue()
+    for seed in range(40):
+        r = random.Random(seed)
+        pieces = [amount(r) for _ in range(3)]
+        picture, (x0, y0, x1, y1), text = drawn(pieces, face, r)
+        assert text == " ".join(pieces)
+        paper = picture[0, 0].astype(int)
+        ink = np.abs(picture.astype(int) - paper).max(2) > 60
+        assert ink[y0:y1, x0:x1].any() and not ink[:, :max(0, x0 - 1)].any() and not ink[:, x1 + 1:].any()
+
+
+def test_half_the_amounts_begin_with_a_one():
+    r = random.Random(3)
+    first = [re.search(r"\d", amount(r)).group() for _ in range(2000)]
+    assert 0.4 < first.count("1") / len(first) < 0.8 and set(first) >= set("23456789")
+
+
+def test_a_code_with_a_zero_is_never_a_formula_with_an_o():
+    """"C02" and "CO2" both exist, but the letter is far more common there."""
+    r = random.Random(1)
+    codes = [w.strip("():") for _ in range(20000) for w in place(r).split()]
+    assert "F06" in codes and "B-03" in codes
+    assert not [c for c in codes if "0" in c and c.replace("0", "O") in FORMULAS]
