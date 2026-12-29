@@ -3,8 +3,8 @@
 # $500 corporate-priority, $1,000 enterprise-priority. A member of a sponsoring
 # organization counts when that membership is public. One-time sponsorships
 # get no label, and neither does a private sponsorship, since a label would make
-# it public. If the DISCORD_WEBHOOK_URL secret is set, each sponsor issue,
-# private ones included, is also posted to Discord.
+# it public. Only qualifying public sponsor issues are posted to Discord when
+# the DISCORD_WEBHOOK_URL secret is set.
 #
 # The sponsorship lookup uses the SPONSORS_TOKEN secret, a classic token of
 # gav4you's with read:user and read:org. Without it the job only warns. The
@@ -64,7 +64,7 @@ jobs:
             const sponsors = getOctokit(process.env.SPONSORS_TOKEN)
             let found = []
             try {
-              // Every active sponsorship of the token's owner, private ones included.
+              // Request public sponsorships only; filter defensively before using results.
               let cursor = null
               const all = []
               do {
@@ -72,7 +72,7 @@ jobs:
                   query($cursor: String) {
                     viewer {
                       login
-                      sponsorshipsAsMaintainer(activeOnly: true, includePrivate: true, first: 100, after: $cursor) {
+                      sponsorshipsAsMaintainer(activeOnly: true, includePrivate: false, first: 100, after: $cursor) {
                         pageInfo { hasNextPage endCursor }
                         nodes {
                           privacyLevel
@@ -87,13 +87,13 @@ jobs:
                     }
                   }`, { cursor })
                 if (page.viewer.login.toLowerCase() !== MAINTAINER)
-                  throw new Error(`SPONSORS_TOKEN belongs to ${page.viewer.login}, not ${MAINTAINER}`)
+                  throw new Error('SPONSORS_TOKEN owner mismatch')
                 const conn = page.viewer.sponsorshipsAsMaintainer
                 all.push(...conn.nodes)
                 cursor = conn.pageInfo.hasNextPage ? conn.pageInfo.endCursor : null
               } while (cursor)
 
-              const recurring = all.filter(s => s.tier && !s.tier.isOneTime && s.sponsorEntity)
+              const recurring = all.filter(s => s.privacyLevel === 'PUBLIC' && s.tier && !s.tier.isOneTime && s.sponsorEntity)
               const own = recurring.filter(s => s.sponsorEntity.__typename === 'User' && s.sponsorEntity.login.toLowerCase() === login.toLowerCase())
               const orgSponsors = recurring.filter(s => s.sponsorEntity.__typename === 'Organization')
               found.push(...own.map(s => ({ ...s, via: 'personal sponsorship' })))
@@ -104,47 +104,41 @@ jobs:
                   await sponsors.rest.orgs.checkPublicMembershipForUser({ org: s.sponsorEntity.login, username: login })
                   found.push({ ...s, via: `member of ${s.sponsorEntity.login}` })
                 } catch (err) {
-                  if (err.status !== 404) core.warning(`Could not check ${login} in ${s.sponsorEntity.login}: ${err.message}`)
+                  if (err.status !== 404) core.warning('Could not check public organization membership.')
                 }
               }
             } catch (err) {
-              core.warning(`Could not look up sponsorships: ${err.message}`)
+              core.warning('Could not look up public sponsorships.')
               return
             }
 
             if (found.length === 0) {
-              core.info(`${login} is not an active monthly sponsor.`)
+              core.info('No qualifying public monthly sponsorship found; no action.')
               return
             }
             found.sort((a, b) => b.tier.monthlyPriceInDollars - a.tier.monthlyPriceInDollars)
-            const best = found.find(s => s.privacyLevel === 'PUBLIC') ?? found[0]
+            const best = found[0]
             const dollars = best.tier.monthlyPriceInDollars
             const label = LABELS.find(l => dollars >= l.min)
-            const isPrivate = best.privacyLevel !== 'PUBLIC'
-            core.info(`${login}: $${dollars}/month (${best.via}, ${isPrivate ? 'private' : 'public'}) -> ${label ? label.name : 'no label (under $25)'}`)
+            core.info(`${login}: $${dollars}/month (${best.via}, public) -> ${label ? label.name : 'no label (under $25)'}`)
 
             if (dryRun || !label) return
 
-            if (isPrivate) {
-              core.info('Private sponsorship: no public label, so the sponsorship stays private.')
-            } else {
-              try {
-                await github.rest.issues.createLabel({ ...context.repo, name: label.name, color: label.color, description: label.description })
-              } catch (err) {
-                if (err.status !== 422) throw err // 422: the label already exists
-              }
-              await github.rest.issues.addLabels({ ...context.repo, issue_number: issue.number, labels: [label.name] })
+            try {
+              await github.rest.issues.createLabel({ ...context.repo, name: label.name, color: label.color, description: label.description })
+            } catch (err) {
+              if (err.status !== 422) throw err // 422: the label already exists
             }
+            await github.rest.issues.addLabels({ ...context.repo, issue_number: issue.number, labels: [label.name] })
 
             const webhook = process.env.DISCORD_WEBHOOK_URL
             if (webhook) {
               const title = issue.title.length > 200 ? `${issue.title.slice(0, 197)}...` : issue.title
-              const tag = isPrivate ? `${label.name}, private sponsor` : label.name
               const res = await fetch(webhook, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  content: `**${tag}** issue in ${context.repo.owner}/${context.repo.repo} by ${login}: ${title}\n${issue.html_url}`,
+                  content: `**${label.name}** issue in ${context.repo.owner}/${context.repo.repo} by ${login}: ${title}\n${issue.html_url}`,
                   allowed_mentions: { parse: [] },
                 }),
               })
