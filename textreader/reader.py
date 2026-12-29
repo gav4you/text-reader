@@ -142,6 +142,16 @@ def doubles(a, b):
     return touches(a, b) or lone and abs(a[0] + a[2] - b[0] - b[2]) < high and abs(a[1] + a[3] - b[1] - b[3]) < high
 
 
+def again(a, word):
+    """Whether `a` is the last or first digit of `word`, whose box stops a little short of it: "l=5" and then "5".
+    On drawn lines such digits overlap the word, and after a space a digit starts at least a quarter of the height away."""
+    if len(a.text) != 1 or not a.text.isdigit() or abs(a.box[1] + a.box[3] - word.box[1] - word.box[3]) > a.box[3] - a.box[1]:
+        return False
+    high = min(a.box[3] - a.box[1], word.box[3] - word.box[1])
+    return (word.text.endswith(a.text) and -0.5 * high < a.box[0] - word.box[2] < 0.08 * high
+            or word.text.startswith(a.text) and -0.5 * high < word.box[0] - a.box[2] < 0.08 * high)
+
+
 def _has_emoji(text):
     return any(ord(c) > 0x2300 for c in text)
 
@@ -249,18 +259,20 @@ def merge(lead, helper, rules, listed=lambda text: None):
     """The leading words, with unsure ones replaced and empty places filled by the helper.
 
     `listed` tells whether a text is in the word list, None when the list has no say."""
-    out = []
-    for w in regroup(lead, helper, rules, listed):
+    out, lead = [], regroup(lead, helper, rules, listed)
+    solid = [w for w in lead if any(map(str.isalnum, w.text))]
+    single = [h for h in helper if sum(_within(w.box, h.box) > 0.7 for w in solid) < 2]      # "¡<3" for "i<=" would repeat the 3 beside it
+    for w in lead:
         if _has_emoji(w.text):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
             w = max([w, *same], key=lambda h: h.confidence)
         else:
-            w = prefer(w, helper, rules, listed)
+            w = prefer(w, single, rules, listed)
         out.append(w)
     out = whole_emojis(out, helper, rules)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
-        if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):
+        if fills(h, rules, listed) and not any(doubles(h.box, w.box) or again(h, w) for w in out):
             out.append(h)
     return out
 

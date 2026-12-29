@@ -821,3 +821,23 @@ def test_unsure_accents_go_from_a_page_without_sure_ones():
     unsure = [Word("TEBRÁU", (0, 0, 9, 9), 0.6), Word("Ťax", (0, 0, 9, 9), 0.95), Word("café", (0, 0, 9, 9), 0.95), Word("Paraná", (0, 0, 9, 9), 0.9)]
     assert [w.text for w in plainer(page + unsure, lists)[20:]] == ["TEBRAU", "Tax", "café", "Paraná"]
     assert plainer([*page, Word("Kraków", (0, 0, 9, 9), 1.0), *unsure], lists)[21:] == unsure
+
+
+def test_merge_adds_no_digit_that_the_word_beside_it_already_ends_with():
+    rules, five = Rules(), Word("5", (103, 84, 108, 116), 1.0, "third@1x")
+    lead = [Word("l=5", (46, 85, 104, 117), 0.99, "model@2x")]                   # its box stops short of the 5
+    assert [w.text for w in merge(lead, [five], rules)] == ["l=5"]
+    first = Word("5", (40, 84, 46, 116), 1.0, "third@1x")
+    assert [w.text for w in merge([Word("5+x", (47, 85, 104, 117), 0.99, "model@2x")], [first], rules)] == ["5+x"]
+    apart = Word("5", (113, 84, 118, 116), 1.0, "third@1x")                       # "15 5", with a space between them
+    assert [w.text for w in merge([Word("15", (46, 85, 104, 117), 0.99, "model@2x")], [apart], rules)] == ["15", "5"]
+    other = Word("6", (103, 84, 108, 116), 1.0, "third@1x")                       # a digit that the word lacks
+    assert [w.text for w in merge(lead, [other], rules)] == ["l=5", "6"]
+
+
+def test_a_word_over_two_of_the_leaders_does_not_replace_one_of_them():
+    lead = [Word("i<=", (39, 281, 61, 303), 0.88, "model@2x"), Word("3", (72, 281, 76, 303), 1.0, "model@2x")]
+    both = Word("¡<3", (39, 280, 76, 303), 0.98, "model@1x")
+    assert [w.text for w in merge(lead, [both], Rules())] == ["i<=", "3"]
+    alone = Word("i<=", (39, 280, 62, 303), 0.98, "model@1x")
+    assert merge(lead, [alone], Rules())[0] == alone                             # one word for one word may still be the better one
