@@ -110,6 +110,7 @@ class Rules:
     digit: float = 0.97       # and for a lone digit, as in "(7)", or two letters of the third reading
     behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
+    short: float = 0.60       # and one or two letters or digits below this: nearly always a piece of an emoji or an icon
 
 
 def iou(a, b):
@@ -313,6 +314,11 @@ def merge(lead, helper, rules, listed=lambda text: None):
                 x0, y0, x1, y1 = out[k].box
                 out[k] = replace(out[k], box=(min(x0, h.box[0]), y0, max(x1, h.box[2]), y1))
     return out
+
+
+def scrap(word, rules):
+    """Whether a word is so short and unsure that it is more likely a piece of an emoji or an icon."""
+    return len(word.text) <= 2 and word.text.isalnum() and word.confidence < rules.short
 
 
 def gather(words, listed):
@@ -814,7 +820,7 @@ class TextReader:
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         lead = place(plainer(gather(lead, self.listed), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
                      lambda *w: Word(*w, "emojis"), _is_emoji)
-        return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
+        return [replace(w, confidence=round(w.confidence, 4)) for w in lead if not scrap(w, self.rules)]
 
     def read(self, image):
         """The words in an RGB picture (a Pillow image or a uint8 array)."""

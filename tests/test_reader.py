@@ -21,6 +21,7 @@ from textreader.reader import (
     look_again,
     merge,
     plainer,
+    scrap,
     part_notes,
     respace,
     right_way,
@@ -882,3 +883,10 @@ def test_a_cut_word_does_not_shut_out_better_readings():
         assert merge([wrong], [right, Word(speck, (95, 0, 99, 20), 0.6, "model@1x")], Rules()) == [right]
     wrong, right = Word("12O.50", (0, 0, 60, 20), 0.7, "model@2x"), Word("120.50", (0, 0, 58, 20), 0.99, "model@1x")
     assert right in merge([wrong], [right, Word("50Total", (20, 0, 99, 20), 0.6, "model@1x")], Rules())        # a longer word across it
+
+
+def test_an_unsure_letter_or_digit_is_a_scrap():
+    """Emojis and icons came out as "0" or "4". A sure one is text, and so is an unsure longer number."""
+    box = (0, 0, 10, 10)
+    seen = [Word("4", box, 0.55, "a"), Word("4", box, 0.61, "a"), Word("4%", box, 0.55, "a"), Word("Qty", box, 0.55, "a"), Word("🚗", box, 0.55, "a")]
+    assert [scrap(w, Rules()) for w in seen] == [True, False, False, False, False]
