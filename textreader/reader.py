@@ -110,7 +110,7 @@ class Rules:
     digit: float = 0.97       # and for a lone digit, as in "(7)", or two letters of the third reading
     behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
-    short: float = 0.60       # and one or two letters or digits below this: nearly always a piece of an emoji or an icon
+    short: float = 0.60       # and one or two letters below this: nearly always a piece of an emoji or an icon
 
 
 def iou(a, b):
@@ -317,8 +317,9 @@ def merge(lead, helper, rules, listed=lambda text: None):
 
 
 def scrap(word, rules):
-    """Whether a word is so short and unsure that it is more likely a piece of an emoji or an icon."""
-    return len(word.text) <= 2 and word.text.isalnum() and word.confidence < rules.short
+    """Whether a word is so short and unsure that it is more likely a piece of an emoji or an icon.
+    Never a digit: an unsure one may be real, and nobody would notice that it is missing."""
+    return len(word.text) <= 2 and word.text.isalpha() and word.confidence < rules.short
 
 
 def gather(words, listed):
