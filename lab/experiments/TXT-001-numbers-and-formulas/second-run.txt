@@ -1,0 +1,16 @@
+3000 lines in 20 faces. The score missed 0 of 3000 planted mistakes.
+
+before     amounts    340 of 2000 wrong, 335 of them only cut or joined. [('688 €882.03 £418', '688€882.03 £418'), ('418.42 €3098 $92.29', '418.42€3098 $92.29'), ('7 £544.35 €8', '7 £544.35€8'), ('£7 5.19 €129,115.91', '£75.19 €129,115.91')]
+before     formulas   344 of 600 wrong,  12 of them only cut or joined. [('Co3O4 filter', 'Co304 filter'), ('V2O5 63%', 'V205 63%'), ('Total Fe2O3', 'Total Fe203'), ('SO2 12%', 'S02 12%')]
+                     not in the training text: 140 of 201
+before     zeros       91 of 400 wrong,  41 of them only cut or joined. [('A0 52', 'A052'), ('Room R10', 'RoomR10'), ('T0 59', 'TO 59'), ('Room A10', 'RoomA10')]
+retrained  amounts     11 of 2000 wrong,  10 of them only cut or joined. [('€5 €1981 €9,163.83', '€5€1981 €9,163.83'), ('2 £3', '2 f3'), ('€88 $1', '€88$1'), ('3.81 89', '3.8189')]
+retrained  formulas    69 of 600 wrong,   5 of them only cut or joined. [('V2O5 63%', 'V205 63%'), ('H2O', 'H20'), ('C8H10N4O2 16%', 'C8H10N4O216%'), ('CeO2 sensor', 'Ce02 sensor')]
+                     not in the training text: 30 of 201
+retrained  zeros       42 of 400 wrong,   5 of them only cut or joined. [('Room L0', 'Room Lo'), ('B02 30', 'BO2 30'), ('C0', 'CO'), ('T0', 'To')]
+PP-OCRv6   amounts    188 of 2000 wrong, 163 of them only cut or joined. [('£7 5.19 €129,115.91', '£75.19 €129,115.91'), ('€70 £5.48 895.02', '€70£5.48 895.02'), ('$658,061.02 £35,104.39', '$658,061.02£35,104.39'), ('$2,275 €8.25 £97,227.36', '$2,275€8.25£97,227.36')]
+PP-OCRv6   formulas   207 of 600 wrong,   4 of them only cut or joined. [('Co3O4 filter', 'Co304 filter'), ('O2 30%', '02 30%'), ('V2O5 63%', 'V205 63%'), ('Water SiO2', 'Water Si02')]
+                     not in the training text: 86 of 201
+PP-OCRv6   zeros      111 of 400 wrong,   5 of them only cut or joined. [('Room H0', 'Room HO'), ('M0 22', 'MO 22'), ('Room C0', 'Room CO'), ('K0 18', 'KO 18')]
+
+The prediction fails: zeros.
