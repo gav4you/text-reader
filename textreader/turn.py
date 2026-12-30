@@ -15,7 +15,7 @@ FINE = 0.93                 # a picture whose lines are read this surely, with
 ENOUGH = 40                 # this many letters, is the right way up without a look at the other ways. A picture with fewer is never turned:
 #                             it may be a chart with labels that run both up and down, which are read line by line
 SHORT = 60                  # so many short pieces, such as the numbers of a table, are read before a picture is turned
-FEW = 8                     # and this many letters in them, read as surely as FINE, keep it as it is
+FEW = 8                     # and this many letters in them, read as surely as FINE, keep it as it is, unless they read better on their heads
 GUESS = 0.75                # text that is upside down is still read as something, with chances around this
 BETTER = 1.5                # a turned picture must read this much better: leaving one as it is does less harm than turning one wrongly
 LEAST = 2.0                 # and have at least this much to show for it
@@ -46,6 +46,12 @@ def shows(crops, recognize):
     return float((chances - GUESS).sum()), len(chances), len(chances) >= ENOUGH and chances.mean() >= FINE
 
 
+def surely(crops, recognize):
+    """How many letters and digits the crops have, and how surely those are read."""
+    chances = [c[1] for chars, _ in (recognize(crops) if crops else ()) for c in chars if c[0].isalnum()]
+    return len(chances), float(np.mean(chances)) if chances else 0.0
+
+
 def turns_needed(image, find, recognize):
     """How many quarter turns to the left put the picture upright: 0 to 3. `find` gives the corners of the lines of a picture."""
     shown, letters, short = np.zeros(4), np.zeros(4), []
@@ -65,8 +71,11 @@ def turns_needed(image, find, recognize):
     if letters[best] < ENOUGH or shown[best] < max(LEAST, shown[0] + LEAST, BETTER * shown[0]):
         return 0
     # A chart with one long label up its side has many short numbers that stand upright. Its dots are read as emojis.
-    sure = [c[1] for chars, _ in (recognize(short) if short else ()) for c in chars if c[0].isalnum()]
-    return 0 if len(sure) >= FEW and np.mean(sure) >= FINE else best
+    count, sure = surely(short, recognize)
+    if count < FEW or sure < FINE:
+        return best
+    # But 0, 1, 6, 8 and 9 are read about as surely on their heads, so then the numbers must also read no worse this way than the other
+    return 2 if best == 2 and surely([np.ascontiguousarray(np.rot90(c, 2)) for c in short], recognize)[1] > sure else 0
 
 
 def turned_back(box, turns, shape):

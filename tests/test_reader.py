@@ -821,6 +821,23 @@ def test_a_table_with_a_long_label_up_its_side_is_not_turned():
     assert turns_needed(np.asarray(image), lambda p: reader.find_lines(p, 2), reader.recognize) == 0
 
 
+def reads(sure):
+    """A recogniser that is as sure of a crop as its colour says: `sure` gives the chance for each colour. Numbers have two letters."""
+    return lambda crops: [([("8", sure[int(c[2, 2, 0])], 0, 1)] * (30 if c.shape[1] > 100 else 2), None) for c in crops]
+
+
+@pytest.mark.parametrize("over, up, turns", [(0.95, 0.99, 2), (0.99, 0.95, 0), (0.97, 0.97, 0)])
+def test_numbers_that_read_well_upside_down_do_not_keep_a_page_on_its_head(over, up, turns):
+    from textreader.turn import turns_needed
+    page, quads = np.full((400, 400, 3), 255, np.uint8), []
+    for i in range(12):                                         # three long lines, then nine numbers, each with a mark at both ends
+        x, y, w = (20, 20 + 30 * i, 300) if i < 3 else (20 + 60 * (i % 3), 120 + 30 * (i // 3), 30)
+        page[y:y + 20, x:x + w // 2], page[y:y + 20, x + w // 2:x + w] = (10, 20) if i < 3 else (30, 40)
+        quads.append(np.float32([[x, y], [x + w, y], [x + w, y + 20], [x, y + 20]]))
+    chances = {10: 0.80, 20: 0.99, 30: over, 40: up}            # the end that a crop begins with tells which way up it is
+    assert turns_needed(page, lambda p: quads if (p == page).all() else [], reads(chances)) == turns
+
+
 @pytest.mark.parametrize("size", [(9000, 2), (2, 9000), (3, 3)])
 def test_a_picture_a_few_pixels_thin_is_not_turned(size):
     from textreader.turn import turns_needed
