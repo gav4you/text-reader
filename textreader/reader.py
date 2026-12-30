@@ -948,14 +948,18 @@ class TextReader:
         lead = place(plainer(gather(lead, self.listed), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
                      lambda *w: Word(*w, "emojis"), _is_emoji)
         image = getattr(readings[0], "image", None)
-        drop, doubt = self.icons(image, lead, readings) if self.icons and image is not None else ((), ())
-        lead = [replace(w, confidence=min(w.confidence, self.rules.keep - 0.01 if i in drop else DOUBT[0] - 0.01 if i in doubt else 1)) for i, w in enumerate(lead)]
-        return [replace(w, confidence=round(w.confidence, 4)) for i, w in enumerate(lead) if i not in drop or rules.keep <= rules.glimpse]
+        if self.icons and image is not None:
+            along = {i for i, w in enumerate(lead) if any(_inside(w.box, t) > 0.7 for t in turned)}       # the check knows no line that runs up or down
+            drop, doubt = self.icons(image, lead, readings, along)
+            readings[0].taken = [replace(w, confidence=min(w.confidence, self.rules.keep - 0.01)) for i, w in enumerate(lead) if i in drop]
+            lead = [replace(w, confidence=min(w.confidence, DOUBT[0] - 0.01)) if i in doubt else w for i, w in enumerate(lead) if i not in drop]
+        return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def glimpsed(self, readings, words):
         """The words below the limit, and those that only another reading saw, where `words` has nothing."""
         turned, stacks = self.turned(readings)
-        more = [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]     # icons too
+        more = list(getattr(readings[0], "taken", ()))                                    # taken for icons
+        more += [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
         more += sorted((w for r in readings[1:] for w in r if w.confidence >= self.rules.glimpse
                         and not any(_inside(w.box, t) > 0.7 for t in turned + stacks)), key=lambda w: -w.confidence)
         out = []

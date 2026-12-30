@@ -1,8 +1,8 @@
 """Tells an icon that was read as a letter or digit from a real one, by a look at the picture.
 
 A small network sees the place of a short word with what stands around it. By itself it would now and then take a real
-digit on a blurred page for an icon. So a word goes only if just one of the reader's readings has it, too, and
-is otherwise marked as unsure. Trained by training/icons.py.
+digit on a blurred page or in a badge for an icon. So a word goes only if the reader was unsure of it anyway and just
+one of its readings has it, and is otherwise marked as unsure. Trained by training/icons.py.
 """
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,13 +12,14 @@ import numpy as np
 
 MODEL = Path(__file__).with_name("models") / "icons.onnx"
 HIGH, WIDE = 40, 80
+MANY = 256                    # looked at together, or a page full of numbers takes gigabytes
 
 
 @dataclass(frozen=True)
 class Limits:
     """Set on the development pages and on tables of lone digits, see lab/experiments/TXT-003-icon-or-letter."""
     signs: int = 2            # longer words are not looked at
-    out: float = 0.9          # how surely an icon, for a word that one reading has to go
+    out: float = 0.9          # how surely an icon, for an unsure word that one reading has to go
     doubt: float = 0.5        # and for any to become unsure
     small: float = 14         # in a box lower than this many pixels a real digit is too much of a smudge to tell
 
@@ -66,17 +67,20 @@ class IconCheck:
         if not boxes:
             return np.zeros(0, np.float32)
         grey = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-        x = level([look(grey, b) for b in boxes])
-        score = (self.session.run(None, {"x": x})[0] + self.session.run(None, {"x": -x})[0]) / 2
-        return 1 / (1 + np.exp(-score))
+        score = []
+        for i in range(0, len(boxes), MANY):
+            x = level([look(grey, b) for b in boxes[i:i + MANY]])
+            score.append((self.session.run(None, {"x": x})[0] + self.session.run(None, {"x": -x})[0]) / 2)
+        return 1 / (1 + np.exp(-np.concatenate(score)))
 
-    def __call__(self, image, words, readings):
-        """The places in `words` of those to drop, and of those to doubt."""
-        asked = [i for i, w in enumerate(words) if 0 < len(signs(w.text)) <= self.limits.signs]
+    def __call__(self, image, words, readings, skip=()):
+        """The places in `words` of those to drop, and of those to doubt. Those in `skip` are not looked at, nor are
+        letters with an accent, which the network never saw."""
+        asked = [i for i, w in enumerate(words) if i not in skip and 0 < len(signs(w.text)) <= self.limits.signs and signs(w.text).isascii()]
         drop, doubt = set(), set()
         for i, p in zip(asked, self.chances(image, [words[i].box for i in asked])):
             w = words[i]
-            if p > self.limits.out and w.box[3] - w.box[1] >= self.limits.small and sum(has(r, w) for r in readings) < 2:
+            if p > self.limits.out and w.unsure and w.box[3] - w.box[1] >= self.limits.small and sum(has(r, w) for r in readings) < 2:
                 drop.add(i)
             elif p > self.limits.doubt:
                 doubt.add(i)

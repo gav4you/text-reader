@@ -3,7 +3,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from textreader import TextReader, Word
-from textreader.icons import IconCheck, look, signs
+from textreader.icons import LIMITS, IconCheck, has, look, signs
 from textreader.reader import Reading
 
 
@@ -48,28 +48,97 @@ def test_a_place_at_the_edge_and_a_large_one_can_be_looked_at():
     assert all(look(grey, box).shape == (40, 80) for box in [(-5, -5, 3, 4), (250, 100, 270, 130), (0, 0, 260, 120), (30, 30, 30, 30)])
 
 
-def test_only_an_icon_that_one_reading_saw_as_a_digit_goes(reader):
-    def readings(*helpers):
-        lead = Reading([Word("8", BED, 0.99, "model@2x"), Word("8", EIGHT, 0.99, "model@2x")])
-        lead.image = page()
-        return [lead, *helpers]
+def lead_of(*words, image=None):
+    lead = Reading(words)
+    lead.image = page() if image is None else image
+    return lead
 
-    alone, twice = readings(Reading()), readings(Reading([Word("8", BED, 0.99, "model@1x")]))
+
+def test_only_an_unsure_icon_that_one_reading_saw_as_a_digit_goes(reader):
+    faint, eight = Word("8", BED, 0.9, "model@2x"), Word("8", EIGHT, 0.99, "model@2x")
+    alone, twice = [lead_of(faint, eight), Reading()], [lead_of(faint, eight), Reading([Word("8", BED, 0.9, "model@1x")])]
     words = reader.combine(alone)
     assert [(w.text, w.box) for w in words] == [("8", EIGHT)] and not words[0].unsure
     assert [(w.text, w.box, w.unsure) for w in reader.glimpsed(alone, words)] == [("8", BED, True)]
     assert {w.box: w.unsure for w in reader.combine(twice)} == {BED: True, EIGHT: False}
+    sure = [lead_of(Word("8", BED, 0.99, "model@2x"), eight), Reading()]
+    assert {w.box: w.unsure for w in reader.combine(sure)} == {BED: True, EIGHT: False}                 # never lost, only marked
+
+
+def test_a_word_taken_out_comes_back_though_something_fainter_lies_there(reader):
+    readings = [lead_of(Word("8", BED, 0.9, "model@2x")), Reading([Word("ml", BED, 0.4, "model@1x")])]
+    words = reader.combine(readings)
+    assert words == [] and [w.text for w in reader.glimpsed(readings, words)] == ["8"]
+
+
+def test_two_readings_with_other_text_or_another_place_are_no_two_readings():
+    word = Word("8", BED, 0.9)
+    assert has([Word("(8)", BED, 0.9)], word)
+    assert not has([Word("3", BED, 0.9)], word) and not has([Word("8", EIGHT, 0.9)], word)
+
+
+def test_a_line_that_runs_up_and_accents_are_left_alone(reader):
+    lead = lead_of(Word("8", BED, 0.9, "model@2x"))
+    lead.turned = [BED]
+    assert reader.icons(lead.image, lead, [lead], {0}) == (set(), set())
+    accent = [Word("è", BED, 0.99)]
+    assert reader.icons(lead.image, accent, [accent]) == (set(), set())
+
+
+def test_many_places_are_looked_at_in_parts():
+    check = IconCheck()
+    assert np.allclose(check.chances(page(), [BED, EIGHT] * 200), np.tile(check.chances(page(), [BED, EIGHT]), 200), atol=1e-4)
+
+
+def badges():
+    """Digits in rings and pills, as steps and counts are drawn, and a scale's label that runs up."""
+    img = Image.new("RGB", (640, 420), "white")
+    d, font = ImageDraw.Draw(img), ImageFont.load_default(22)
+    for i, text in enumerate("2479"):
+        y = 40 + 70 * i
+        d.ellipse((100, y, 140, y + 40), outline="#333333", width=2)
+        d.text((120, y + 20), text, "#333333", font, anchor="mm")
+        d.text((170, y + 20), ["Choose a room", "Enter your name", "Pay the deposit", "Print the ticket"][i], "#333333", font, anchor="lm")
+    label = Image.new("RGB", (220, 34), "white")
+    ImageDraw.Draw(label).text((110, 17), "Weight in kg", "#333333", font, anchor="mm")
+    img.paste(label.rotate(90, expand=True), (30, 60))
+    return np.asarray(img)
+
+
+def test_reading_a_page_loses_no_ringed_digit_or_sideways_unit(reader):
+    looked = []
+    check = reader.icons
+    reader.icons = lambda *a: looked.append(a) or check(*a)
+    try:
+        words = [w.text for w in reader.read(badges())]
+    finally:
+        reader.icons = check
+    assert looked and looked[0][0].shape == (420, 640, 3)
+    reader.icons = None
+    try:
+        without = [w.text for w in reader.read(badges())]
+    finally:
+        reader.icons = check
+    assert words == without and {"2", "4", "7", "9"} & set(words)
+
+
+def test_the_check_can_be_left_out():
+    assert TextReader(scales=(1,), keen=None, second=None, namer=None, icons=False).icons is None
 
 
 def test_longer_words_and_small_print_stay(reader):
-    lead = Reading([Word("bed", BED, 0.99, "model@2x")])
+    lead = Reading([Word("bed", BED, 0.9, "model@2x")])
     lead.image = page()
     assert [w.text for w in reader.combine([lead])] == ["bed"]
     small = np.asarray(Image.fromarray(page()).resize((104, 48), Image.BOX))
-    lead = Reading([Word("8", tuple(v * 0.4 for v in BED), 0.99, "model@2x")])
+    lead = Reading([Word("8", tuple(v * 0.4 for v in BED), 0.9, "model@2x")])
     lead.image = small
     assert [w.text for w in reader.combine([lead])] == ["8"]
 
 
 def test_marks_are_no_letters_or_digits():
     assert signs("(9)") == "9" and signs("–") == ""
+
+
+def test_the_limits_are_those_that_were_tested():
+    assert (LIMITS.signs, LIMITS.out, LIMITS.doubt, LIMITS.small) == (2, 0.9, 0.5, 14)
