@@ -56,6 +56,22 @@ def place(r):
     return r.choice([lambda: code, lambda: code, lambda: f"{r.choice(['Room', 'Gate', 'Row', 'Unit', 'Level', 'Bay', 'Zone', 'Type', 'Page'])} {code}", lambda: f"{code} {r.randint(1, 99)}", lambda: f"{code}: {r.randint(1, 999)}", lambda: f"({code})", lambda: f"{code} {place(r)}"])()
 
 
+def spaced(r):
+    """What loses a space, a sign or a letter O between short numbers. Each also comes without its spaces, so that the picture decides."""
+    n, m, k = (r.choice([r.randint(0, 12), r.randint(0, 99)]) for _ in range(3))
+    x, sign, L = r.choice("abckmnxy"), r.choice("++--=/x×<>"), "ABCDEFGHJKLMNPQRSTUVWXYZ"      # noqa: N806
+    out, inn = r.choice("ABCDEFGHKLMNPRSTW"), r.choice("ABDEFGHJLNPQRSTUWXYZ") + r.choice("ABDEFGHJLNPQRSTUWXYZ")
+    line = r.choice([
+        lambda: f"{n} {sign} {m}", lambda: f"{n} + {m} = {n + m}", lambda: f"{n + m} - {m} = {n}", lambda: f"{n} {r.choice('x×')} {m} = {n * m}", lambda: f"{x} = {n}", lambda: f"{x} + {n} = {m}", lambda: f"y = {n}{x} + {m}",
+        lambda: f"{x}2 + {n}{x} + {m} = 0", lambda: f"{x} {sign} {n}", lambda: f"+ {n}", lambda: f"- {n}%", lambda: f"No. {n}", lambda: f"{n} / {m}", lambda: f"{n} of {m}", lambda: f"Rp. {n}",
+        lambda: f"{out}{r.choice(['', r.choice(L)])}{r.randint(1, 20)} {r.randint(1, 9)}{inn}", lambda: f"{out}{r.randint(1, 9)}{r.choice(L)} {r.randint(1, 9)}{inn}", lambda: f"{out}{r.randint(0, 9)}{r.choice(L)} {r.randint(0, 9)}{r.choice(L)}{r.randint(0, 9)}",
+        lambda: f"{n} l", lambda: f"{n}.{r.randrange(10)} l", lambda: f"0.{r.randint(1, 9)} l", lambda: f".{r.randint(1, 9)} {r.choice(['mg', 'ml', 'g'])}", lambda: f"{n} {r.randint(1, 7)}/{r.choice([2, 4, 8])}\"", lambda: f"{r.randint(1, 7)}/{r.choice([2, 4, 8])}\"", lambda: f"{n}\" x {m}\"",
+        lambda: f"{r.choice(['TO', 'GO', 'NO', 'PO', 'NO.', 'P.O.', 'TOO', 'INTO'])} {n}", lambda: f"{r.choice(['A', 'B', 'AB', 'O'])}{r.choice('+-')}", lambda: f"{r.choice(['Blood', 'Type', 'Group'])} {r.choice(['O+', 'O-', 'O', 'AB+'])}",
+        lambda: f"{r.randrange(24):02}:{r.randrange(60):02}:{r.randrange(60):02}", lambda: f"{r.randint(1, 9)}.{r.randrange(100):02}", lambda: f"{r.randint(1, 99)}{r.choice(',.')}{r.choice(['000', '500', f'{r.randrange(1000):03}'])}",
+    ])()
+    return line.replace(" ", "") if r.random() < 0.2 else line
+
+
 def other(r, text):
     d = lambda n: "".join(r.choice("01123456789") for _ in range(n))                               # noqa: E731
     return r.choice([
@@ -108,7 +124,7 @@ def some(job):
     faces = [Path(fonts) / group / f["family"] / f"{w}.woff2" for f in load(fonts, group) for w in f["weights"]]
     faces, out = [f for f in faces if f.exists()], []
     while len(out) < count:
-        pieces = [amount(r) if r.random() < 0.65 else other(r, text) for _ in range(r.choice([1, 1, 2, 2, 2, 3, 4]))]
+        pieces = [r.choices([amount, spaced, lambda r: other(r, text)], [50, 25, 25])[0](r) for _ in range(r.choice([1, 1, 2, 2, 2, 3, 4]))]
         line = " ".join(pieces)
         if len(line) > 48 or not PLAIN.issuperset(line):
             continue
