@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Question** | Does the next recogniser keep the spaces, signs and letters O between short numbers? |
-| **Answer** | No. Three retrained recognisers read far more of these lines right than the one before, but each broke more on real receipts or codes than it mended, and each got worse by a few lines in the row with sums without spaces |
-| **Evidence** | Level 2: five runs on Linux with 3,000 lines each, and real receipts, signs, slides and codes read by the whole reader |
-| **Decision** | None of the three is kept, and this kind of training stops. The reader keeps the recogniser from before. It now drops one or two letters that it's less than 60% sure of, but never a digit |
-| **Repeat it** | `go run .` on Linux, Windows and Mac |
+| **Answer** | No. Three retrained recognisers read far more of these lines right than the one before, but each got worse by a few sums without spaces, and by numbers, codes, signs or slides that the whole reader read right before |
+| **Evidence** | Level 2: five runs on Linux with 3,000 lines each, and practice pictures of receipts, signs, slides and codes read by the whole reader |
+| **Decision** | None of the three is kept, and this kind of training stops. A rule that drops one or two unsure letters isn't kept either |
+| **Repeat it** | `go run .` on Linux. It needs Python 3.11 or newer |
 | **Date** | 30 December 2026 |
 | **Next** | Q-03 and Q-12 |
 
@@ -63,7 +63,8 @@ The score noticed all 3,000 planted mistakes. In TXT-001, with 3,000 new lines, 
 81 to 56 of 600, but wrong codes with a zero from 35 to **41** of 400, such as "T0" read as "TO".
 
 **The prediction failed in three rows:** litres (35%, expected less than 15%), lone ones (48%, less than 10%) and letters O (22%, less than 15%).
-We were also wrong about the one before: it misread 95% of the litres and 60% of the lone ones, not at most 60% and 10%. The
+We were also wrong about the one before: it misread 95% of the litres and 60% of the lone ones, not at most 60% and 10%, and 12% of the points and commas, not less than 3%. PP-OCRv6 did worse
+than expected with litres (97%, not at most 80%), lone ones (59%, not less than 10%) and marks (5.4%, not less than 5%). The
 gap before a lone one is as wide as the gap that equal-width digits leave, so "13 1" and "131" look nearly the same.
 
 This one was chosen from five mixes of the old and the new weights by practice lines in other typefaces, before these lines were read.
@@ -88,7 +89,7 @@ spaces the one before misread 39 and this one 41, with 13 mended and 15 broken. 
 In TXT-001, with 3,000 new lines, it is better in every row ([output](second-run-txt-001.txt)): wrong amounts went from 27 to 26 of 2,000, formulas from 94 to 55 of 600 and codes with a zero from 35 to
 20 of 400.
 
-**The prediction fails in four rows:** signs (15 and 17%), litres (44 and 42%), lone ones (36 and 35%) and letters O (18 and 22%).
+**The prediction fails in five rows:** signs (15 and 17%), litres (44 and 42%), lone ones (36 and 35%), letters O (18 and 22%) and, in the third run, postcodes (5.2%).
 
 **Fourth and fifth run, 30 December 2026,** with a third round, which also saw codes, dates, versions and sums that have no space in them. The fourth run has 3,000 new lines
 ([output](fourth-run.txt)), the fifth the lines of the first run again ([output](fifth-run.txt)):
@@ -107,29 +108,42 @@ It fails the rule a third time. In 3,000 more sums without spaces it is level, w
 instead of 242. In TXT-001, with new lines, it misread 25 amounts, 43 formulas and 35 codes with a zero ([output](fourth-run-txt-001.txt)). The one before misread 28, 80 and 30 of the same lines.
 **The prediction fails in three rows:** litres, lone ones and letters O.
 
-**On real pictures all three fail more clearly.** The whole reader read the practice halves of the receipts, signs, slides and codes with each of them. Numbers on receipts that it mended and broke:
+**In the whole reader all three fail, too.** It read practice pictures with each of them: scanned and photographed receipts, signs and slides, which are real, and drawn pages full of codes. Numbers on
+receipts that it mended and broke, and what got worse elsewhere:
 
-| Round | Mended | Broken | Worst |
-|---|---|---|---|
-| First | 8 | 12 | "1.47" read as "147", 98% sure |
-| Second | 8 | 6 | Clean codes cut in two, "v1 .22.4", 98% sure |
-| Third | 4 | **10** | "000181747712" read as "000101747712", 80% sure |
+| Round | Mended | Broken | Worst | Elsewhere |
+|---|---|---|---|---|
+| First | 8 | **12** | "1.47" read as "147", 98% sure | 10 fewer words right on scanned receipts, and 7 fewer code words of 3,699 |
+| Second | 8 | 6 | "RM4.10" read as "RM4,10", 80% sure | 4 fewer sign words right of 339, and 6 fewer code words, cut in two as in "v1 .22.4", 98% sure |
+| Third | 4 | **10** | "000181747712" read as "000101747712", 80% sure | 9 fewer words right on scanned receipts, 4 fewer on signs and 7 fewer on slides |
 
 So drawn lines don't show whether a recogniser gets safer on real print. That is why it isn't enough to pass this test.
 
-**Emojis and icons.** On five sets of made-up practice pages the whole reader took 19 emojis and 61 icons for letters or digits when clean, and 14 and 86 when blurred. With the first round it was 21 and 55, and
-9 and 76, with the second 21 and 59, and 11 and 90. **That prediction failed too:** training on drawn slices of emojis hardly changes whole pages.
+**Emojis and icons.** On five sets of practice pages, one of them real websites, what the whole reader gives held these letters and digits that are pieces of emojis or icons:
 
-**What helps instead is a rule.** A word of one or two letters, without a digit, is dropped when the whole reader ends up less than 60% sure of it. On four of the sets, about
-34,500 words clean and blurred, it takes away 61: 45 where the answers have nothing or an icon, 15 on emojis, one misread word and no right one. On receipts, signs, slides and screens,
-about 25,000 words, it takes away 36. None was right by the answers, which have gaps there, so all 36 were looked at in the pictures: 32 are pieces of icons, handwriting, foreign letters or misread words, and
-**four are real,** "as" and twice "be" in blurred fine print and "co", the visible start of a covered word. Whoever asks for unsure words still gets them. Digits were in the rule at first, until a
-real handwritten "9" would have gone. Most icons that become letters do so with more confidence, so most of them stay.
+| Recogniser | Clean: emojis | icons | Blurred: emojis | icons |
+|---|---|---|---|---|
+| Before | 10 | 66 | 5 | 98 |
+| Second round | 13 | 66 | 7 | 101 |
+
+The first round read four of the sets, with 6 and 54 when clean and 2 and 69 when blurred, against 6 and 56, and 3 and 72 before. The third read only three of them and was stopped, because the receipts had already decided.
+The prediction counted something else, one of the readings that the reader joins. Counted like that, it was 28 and 76 when clean and 17 and 132 when blurred before, and 29 and 73, and 15 and 125 with the
+second round. **That prediction failed too:** training on drawn slices of emojis hardly
+changes whole pages.
+
+**A rule that failed as well.** We tried to drop words of one or two letters that the reader is less than 60% sure of. It looked good, with 61 such scraps in 34,500 words, but that was counted on the wrong
+data, one of the joined readings: most of them are never given anyway. In what the reader gives, the rule takes away 11 of 35,381 words, and 130 other scraps stay. In a review it dropped 23 of 1,438 units that were right on blurred
+drawings, such as the "ml" of "Dose 5 ml". A unit that vanishes without a sign is worse than a stray letter, so the rule isn't in the reader.
+
+**Seeds.** The first, third and fifth run have the program's own lines. The second has `--seed 20270103` and the fourth `20270107`. The runs of TXT-001 have 20270102, 20270104 and 20270106; the output of the first
+wasn't kept. In the outputs that are here, "before" is an older recogniser, so the numbers of the one before come from a second reading of the same lines.
 
 ## What this doesn't show
 
 - **Blur, photographs and worn print.** The drawn lines are clean. The real pictures were few: 30 scanned receipts, 20 photographed ones and 30 signs.
 - **Whether other training would do.** All three rounds went on from the same recogniser with much the same drawn lines. More lines of real print could do better, and nobody tried.
 - **Pictures that nobody has seen.** The practice pictures have decided things before, also which mix of weights went into the test. The three rounds were tested one after the other, so the later ones were made with the results of the earlier ones in mind.
-- **Real pages for the rule about unsure letters.** Its limit of 60% was set on the pages that it was counted on.
+- **Anything new when it is repeated.** The three recognisers aren't in this repository, so `go run .` compares the one before with itself and ends well, although all five runs here ended with a failure. It becomes a test again
+  when the recogniser changes.
+- **Other systems.** On Windows the program doesn't find its Python, and there is no ONNX Runtime for the Mac with an Intel processor that GitHub lent us. Both failed when they were tried.
 - **The training lines themselves.** The code that drew them isn't in this repository, because no recogniser that we kept was trained with it.

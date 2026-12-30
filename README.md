@@ -247,8 +247,7 @@ numbers that agree and points at those that may be misread, also at a price with
 
 `reader.read(picture, unsure=True)`, or `--unsure`, also gives the words that are otherwise
 dropped, and `word.unsure` tells which ones a person should look at. Without it a word below 0.5 is
-left out without a sign, and so are one or two letters below 0.6, which are nearly always a piece of an emoji or
-an icon. An unsure digit from 0.5 on stays, because it may be real. Words must reach 0.95 to count as sure and numbers 0.98. A missing
+left out without a sign. Words must reach 0.95 to count as sure and numbers 0.98. A missing
 full stop is a mistake that can still pass as sure: "2.5" read as "25". `hard_to_read(words)` in checks.py
 tells when a third or more are unsure, so that a sharper picture can be asked for. With several photos
 of one page, `best_of(readings)` picks the one that was read best. On six practice pages, each blurred
