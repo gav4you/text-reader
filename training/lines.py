@@ -99,31 +99,7 @@ def texture(rng, w=640, h=360):
     return "data:image/jpeg;base64," + base64.b64encode(data).decode()
 
 
-def scrap(rng, size, ink, icons, art):
-    """A lone icon, a few in a row, or a slice of an icon or emoji: what a reader takes for a letter, such as an hourglass for an 8."""
-    icon = lambda s: f'<span style="display:inline-block;flex:none;width:{s:.0f}px;height:{s:.0f}px;color:{css(ink)}">{rng.choice(icons)}</span>'     # noqa: E731
-    kind, big = rng.random(), size * rng.uniform(0.9, 1.7)
-    if kind < 0.45:
-        return f'<span class="t" data-icon="1" style="display:inline-flex">{icon(big)}</span>'
-    if kind < 0.6:
-        return f'<span class="t" data-icon="1" style="display:inline-flex;gap:{rng.uniform(0, 0.6) * size:.0f}px">{icon(big)}{icon(big)}{icon(big) if rng.random() < 0.4 else ""}</span>'
-    whole = icon(big) if rng.random() < 0.4 else f'<img src="{rng.choice(list(art[rng.choice(list(art))].values()))}" style="width:{big:.0f}px;height:{big:.0f}px;display:block">'
-    part, x, y = rng.uniform(0.15, 0.5) * big, 0, 0                   # too little to tell which emoji it is
-    wide, high = (part, big) if rng.random() < 0.65 else (big, part)
-    if rng.random() < 0.6:
-        x, y = wide - big, high - big
-    return (f'<span class="t" data-icon="1" style="display:inline-block;overflow:hidden;width:{wide:.0f}px;height:{high:.0f}px">'
-            f'<span style="display:block;transform:translate({x:.0f}px,{y:.0f}px)">{whole}</span></span>')
-
-
-def beside(rng, emoji):
-    """A short number, sign or letter next to an emoji, which has to stay what it is."""
-    e, n = rng.choice(emoji), rng.choice([rng.randint(0, 9), rng.randint(0, 99), rng.randint(100, 9999)])
-    short = rng.choice([str(n), str(n), str(n), f"{n}%", f"{n % 10}.{rng.randrange(10)}", f"+{n}", f"-{n}", f"x{n % 100}", f"{n}K", f"${n}", f"#{n}", f"({n})", rng.choice("OIAXSBVo+-–=?!*•→/&%"), rng.choice(["OK", "NO", "TO", "Hi", "I", "a"])])
-    return rng.choice([f"{e} {short}", f"{e} {short}", f"{short} {e}", f"{short} {e}", f"{e} {short} {rng.choice(emoji)}", f"{e} {short} {rng.choice(emoji)} {rng.randint(0, 99)}"])
-
-
-def page(rng, text, fonts, icons, art, lone, files, count=130, close=0.0, apart=0.0):
+def page(rng, text, fonts, icons, art, lone, files, count=130, apart=0.0):
     """The page, its height and the true text of every marked place: "" for a lone icon, None for one beside words."""
     rows, truth, y = [], [], 4
     photos = [texture(rng)] + [snapshot(rng, files) for _ in range(7)]
@@ -148,11 +124,12 @@ def page(rng, text, fonts, icons, art, lone, files, count=130, close=0.0, apart=
             body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * rng.randint(1, 8)}px;height:{size}px"></span>'
             truth.append("")
         elif rng.random() < lone:
-            body = scrap(rng, size, ink, icons, art)
+            icon = rng.choice(icons)
+            body = f'<span class="t" data-icon="1" style="display:inline-block;width:{size * 1.3:.0f}px;height:{size * 1.3:.0f}px;color:{css(ink)}">{icon}</span>'
             truth.append("")
         else:
             pill = rng.random() < 0.05                    # small bold letters on a coloured pill
-            line = text.badge() if pill else beside(rng, text.emoji) if rng.random() < close else text.line()[:60]
+            line = text.badge() if pill else text.line()[:60]
             face = rng.choice(fonts)
             spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
             gap = rng.uniform(-0.06, 0.25) * size if rng.random() < 0.25 else 0   # words closer or wider apart than usual
@@ -207,7 +184,7 @@ def page(rng, text, fonts, icons, art, lone, files, count=130, close=0.0, apart=
 
 def draw(job):
     """Lines cut from drawn pages, or with `whole` the pages themselves with the place of every line."""
-    seed, pages, group, folder, icons, art, whole, share, lone, files, marks, codes, close, apart = job
+    seed, pages, group, folder, icons, art, whole, share, lone, files, marks, codes, apart = job
     from playwright.sync_api import sync_playwright
     rng = random.Random(seed)
     fonts = load(folder, group)
@@ -220,7 +197,7 @@ def draw(job):
             view = browser.new_page(viewport={"width": 1920, "height": 1000}, device_scale_factor=scale)
             for _ in range(part):
                 some = rng.sample(fonts, min(8, len(fonts)))
-                body, truth, height = page(rng, text, some, icons, art, lone, files, close=close, apart=apart)
+                body, truth, height = page(rng, text, some, icons, art, lone, files, apart=apart)
                 view.set_viewport_size({"width": 1920, "height": height + 10})
                 view.set_content(f"<style>{face_css(folder, some)}body{{margin:0;background:#fff}}svg{{width:100%;height:100%}}</style>{body}")
                 view.evaluate("Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]).then(() => true)")
@@ -290,10 +267,9 @@ def main():
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--emoji", type=float, default=0.35, help="the share of lines with an emoji among the words")
-    p.add_argument("--icons", type=float, default=0.10, help="the share of lone icons and slices of icons and emojis, which are to be left unread")
+    p.add_argument("--icons", type=float, default=0.10, help="the share of lone icons, which are to be left unread")
     p.add_argument("--marks", type=float, default=0.02, help="the share of words with an apostrophe or a range of numbers")
     p.add_argument("--codes", type=float, default=0.03, help="the share of words that are codes, addresses, exact numbers or have accents")
-    p.add_argument("--close", type=float, default=0, help="the share of lines that are only an emoji and a short number, sign or letter")
     p.add_argument("--apart", type=float, default=0.0, help="the share of lines with words as far apart as in a table, for the line finder")
     p.add_argument("--whole", action="store_true", help="save whole pages, to train the line finder")
     a = p.parse_args()
@@ -302,7 +278,7 @@ def main():
     art = emoji_art.load()
     a.out.mkdir(parents=True, exist_ok=True)
     share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
-    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos), a.marks, a.codes, a.close, a.apart) for i, n in enumerate(share)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos), a.marks, a.codes, a.apart) for i, n in enumerate(share)]
     total = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, rows in enumerate(pool.map(draw, jobs)):

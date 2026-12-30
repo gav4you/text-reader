@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Question** | Does the next recogniser keep the spaces, signs and letters O between short numbers? |
-| **Answer** | Open |
-| **Evidence** | … Level 0 to 5 as in the lab's README, such as "Level 2: one run on Linux" |
-| **Decision** | … What do we keep, change or drop because of it? |
+| **Answer** | No. Three retrained recognisers read far more of these lines right than the one before, but each broke more on real receipts or codes than it mended, and each got worse by a few lines in the row with sums without spaces |
+| **Evidence** | Level 2: five runs on Linux with 3,000 lines each, and real receipts, signs, slides and codes read by the whole reader |
+| **Decision** | None of the three is kept, and this kind of training stops. The reader keeps the recogniser from before. It now drops one or two letters that it's less than 60% sure of, but never a digit |
 | **Repeat it** | `go run .` on Linux, Windows and Mac |
 | **Date** | 30 December 2026 |
-| **Next** | … The questions on the board that this leads to, such as Q-01 |
+| **Next** | Q-03 and Q-12 |
 
 ## Prediction
 
@@ -90,6 +90,46 @@ In TXT-001, with 3,000 new lines, it is better in every row ([output](second-run
 
 **The prediction fails in four rows:** signs (15 and 17%), litres (44 and 42%), lone ones (36 and 35%) and letters O (18 and 22%).
 
+**Fourth and fifth run, 30 December 2026,** with a third round, which also saw codes, dates, versions and sums that have no space in them. The fourth run has 3,000 new lines
+([output](fourth-run.txt)), the fifth the lines of the first run again ([output](fifth-run.txt)):
+
+| Lines read wrong | Before, 4th | Third round, 4th | PP-OCRv6 small, 4th | Before, 5th | Third round, 5th |
+|---|---|---|---|---|---|
+| Sums and signs with spaces (500) | 358 | 71 | 284 | 356 | 73 |
+| The same without spaces (300) | 2 | **4** | 4 | 5 | **6** |
+| Litres (300) | 287 | 142 | 293 | 286 | 126 |
+| A lone one (300) | 187 | 122 | 177 | 179 | 122 |
+| A letter O before a number or sign (400) | 165 | 51 | 102 | 172 | 68 |
+| Postcodes and "No. 5" (400) | 21 | 11 | 60 | 29 | 18 |
+| Points, commas, colons and fractions (800) | 92 | 22 | 59 | 97 | 15 |
+
+It fails the rule a third time. In 3,000 more sums without spaces it is level, with 38 wrong instead of 39, and in 3,000 more codes with a zero it is level or a little worse, with 255
+instead of 242. In TXT-001, with new lines, it misread 25 amounts, 43 formulas and 35 codes with a zero ([output](fourth-run-txt-001.txt)). The one before misread 28, 80 and 30 of the same lines.
+**The prediction fails in three rows:** litres, lone ones and letters O.
+
+**On real pictures all three fail more clearly.** The whole reader read the practice halves of the receipts, signs, slides and codes with each of them. Numbers on receipts that it mended and broke:
+
+| Round | Mended | Broken | Worst |
+|---|---|---|---|
+| First | 8 | 12 | "1.47" read as "147", 98% sure |
+| Second | 8 | 6 | Clean codes cut in two, "v1 .22.4", 98% sure |
+| Third | 4 | **10** | "000181747712" read as "000101747712", 80% sure |
+
+So drawn lines don't show whether a recogniser gets safer on real print. That is why it isn't enough to pass this test.
+
+**Emojis and icons.** On five sets of made-up practice pages the whole reader took 19 emojis and 61 icons for letters or digits when clean, and 14 and 86 when blurred. With the first round it was 21 and 55, and
+9 and 76, with the second 21 and 59, and 11 and 90. **That prediction failed too:** training on drawn slices of emojis hardly changes whole pages.
+
+**What helps instead is a rule.** A word of one or two letters, without a digit, is dropped when the whole reader ends up less than 60% sure of it. On four of the sets, about
+34,500 words clean and blurred, it takes away 61: 45 where the answers have nothing or an icon, 15 on emojis, one misread word and no right one. On receipts, signs, slides and screens,
+about 25,000 words, it takes away 36. None was right by the answers, which have gaps there, so all 36 were looked at in the pictures: 32 are pieces of icons, handwriting, foreign letters or misread words, and
+**four are real,** "as" and twice "be" in blurred fine print and "co", the visible start of a covered word. Whoever asks for unsure words still gets them. Digits were in the rule at first, until a
+real handwritten "9" would have gone. Most icons that become letters do so with more confidence, so most of them stay.
+
 ## What this doesn't show
 
-… Where was it not tested, and what is a guess?
+- **Blur, photographs and worn print.** The drawn lines are clean. The real pictures were few: 30 scanned receipts, 20 photographed ones and 30 signs.
+- **Whether other training would do.** All three rounds went on from the same recogniser with much the same drawn lines. More lines of real print could do better, and nobody tried.
+- **Pictures that nobody has seen.** The practice pictures have decided things before, also which mix of weights went into the test. The three rounds were tested one after the other, so the later ones were made with the results of the earlier ones in mind.
+- **Real pages for the rule about unsure letters.** Its limit of 60% was set on the pages that it was counted on.
+- **The training lines themselves.** The code that drew them isn't in this repository, because no recogniser that we kept was trained with it.
