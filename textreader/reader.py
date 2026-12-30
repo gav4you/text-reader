@@ -50,6 +50,7 @@ UPRIGHT = 1.5               # a line this many times taller than wide is also re
 DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
+STROKES = frozenset("Il|i!") # alone beside a word, these may be a scrap of a letter or a rule
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
 DOUBTFUL = 0.9              # and if the recogniser is less sure of it than this: "Dec 26 2026" can be set just as tight
 RAISED = 8                  # rows of that strip by which a footnote's number stands higher than the word it follows
@@ -210,18 +211,29 @@ def regroup(lead, helper, rules, listed):
     return lead
 
 
+def cut(word, helper):
+    """The parts of a word that the helper has cut, "-1" and "1.8%" for "-11.8%": they stand close together on its line, and all
+    but the largest say what the word says there. A stroke alone may be a scrap or a rule. None if the word is whole."""
+    x0, y0, x1, y1 = word.box
+    parts = sorted((p for p in helper if x0 < (p.box[0] + p.box[2]) / 2 < x1 and y0 < (p.box[1] + p.box[3]) / 2 < y1), key=lambda p: p.box[0])
+    if not parts or any(b.box[0] - a.box[2] > 0.5 * (y1 - y0) for a, b in zip(parts, parts[1:])):
+        return []
+    most = max(parts, key=lambda p: p.box[2] - p.box[0])
+    return [p for p in parts if p is most or p.text in word.text and p.text not in STROKES]
+
+
 def prefer(word, helper, rules, listed):
     """The leader's word, or the helper's word in the same place where that is the better one."""
     same = [h for h in helper if not _has_emoji(h.text) and iou(h.box, word.box) > 0.5]
     if not same:
         return word
     h = max(same, key=lambda h: iou(h.box, word.box))
-    parts = sorted((p for p in helper if _within(p.box, word.box) > 0.7), key=lambda p: p.box[0])
-    if any(p is not h and any(map(str.isalnum, p.text)) and _within(p.box, h.box) < 0.5 and not fills(p, rules, listed) for p in parts):
-        # The helper has cut the word: "-1" and "1.8%" for "-11.8%". The part beside this one is too unsure to be kept, and
-        # "1.8%" alone would be another number. If the parts spell the word, it has been read twice.
-        twice = "".join(p.text for p in parts) == word.text
-        return replace(word, confidence=max(word.confidence, min(p.confidence for p in parts))) if twice else word
+    parts = cut(word, helper)
+    if any(p is not h and not h.box[0] < (p.box[0] + p.box[2]) / 2 < h.box[2] and not fills(p, rules, listed) for p in parts):
+        # The part beside this one is too unsure to be added, and "1.8%" alone would be another number than "-11.8%".
+        # Parts that spell the word speak for it, but not enough to shut out the next reading: "815,884.60" may be two columns.
+        same = "".join(p.text for p in parts) == word.text
+        return replace(word, confidence=max(word.confidence, min(rules.unsure - 0.01, *(p.confidence for p in parts)))) if same else word
     if h.source.startswith("third") and h.text.translate(LEVEL) == word.text.translate(LEVEL):
         return word                                            # it knows typeset marks less well: "city's" for "city’s"
     if len(h.text) > len(word.text) and INNER.sub("", h.text) == word.text:

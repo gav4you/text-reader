@@ -854,13 +854,25 @@ def test_a_word_that_replaces_one_of_the_leaders_takes_its_pieces_along():
 
 def test_half_a_number_does_not_take_the_place_of_the_whole():
     whole = Word("-11.8%", (1199, 922, 1257, 950), 0.61, "model@2x")
-    sign, rest = Word("-1", (1197, 923, 1215, 951), 0.79, "model@1x"), Word("1.8%", (1224, 923, 1257, 951), 0.95, "model@1x")
-    assert merge([whole], [sign, rest], Rules()) == [replace(whole, confidence=0.79)]
-    faint = replace(whole, confidence=0.3)
-    assert [w.text for w in merge([faint], [sign, rest], Rules())] == ["-11.8%"]
-    sure = replace(sign, confidence=1.0), replace(rest, confidence=1.0)
-    assert {w.text for w in merge([whole], [*sure], Rules())} == {"-1", "1.8%"}      # two sure words stay two, and none is lost
-    assert merge([whole], [sign, replace(rest, text="7.8%")], Rules()) == [whole]     # nor half of another reading
-    speck = Word("1", (1230, 925, 1236, 949), 0.6, "model@1x")
-    better = Word("-11.6%", (1198, 922, 1257, 951), 0.99, "model@1x")
-    assert merge([whole], [better, speck], Rules()) == [better]                       # a scrap inside the word doesn't count
+    one, rest = Word("-1", (1197, 923, 1215, 951), 0.79, "model@1x"), Word("1.8%", (1224, 923, 1257, 951), 0.95, "model@1x")
+    assert merge([whole], [one, rest], Rules()) == [replace(whole, confidence=0.79)]
+    assert merge([replace(whole, confidence=0.3)], [one, rest], Rules()) == [replace(whole, confidence=0.79)]
+    assert merge([whole], [replace(one, box=(1192, 923, 1215, 951)), rest], Rules())[0].text == "-11.8%"     # a few pixels don't matter
+    assert merge([whole], [one, replace(rest, text="7.8%")], Rules()) == [whole]       # nor half of another reading
+    sign, amount = Word("-", (1198, 930, 1206, 940), 0.6, "model@1x"), Word("11.8%", (1210, 923, 1257, 951), 0.99, "model@1x")
+    assert merge([whole], [sign, amount], Rules())[0].text == "-11.8%"                 # a sign counts too
+
+
+def test_a_cut_word_does_not_shut_out_better_readings():
+    joined = Word("815,884.60", (100, 10, 200, 30), 0.7, "model@2x")                    # two columns, run together
+    few, many = Word("8", (100, 10, 108, 30), 0.96, "model@1x"), Word("15,884.60", (117, 10, 200, 30), 0.99, "model@1x")
+    out = merge([joined], [few, many], Rules())
+    assert out[0].confidence < Rules().unsure
+    out = merge(out, [replace(few, confidence=0.99, source="third@1x"), replace(many, source="third@1x")], Rules())
+    assert {w.text for w in out} == {"8", "15,884.60"}
+    apart = replace(few, box=(95, 10, 103, 30)), replace(many, box=(125, 10, 200, 30))
+    assert merge([joined], [*apart], Rules())[0].text == "15,884.60"                   # too wide a gap for one number
+    wrong, right = Word("1,234,667I", (0, 0, 100, 20), 0.79, "model@2x"), Word("1,234,567", (0, 0, 90, 20), 0.96, "model@1x")
+    assert merge([wrong], [right, Word("I", (94, 0, 98, 20), 0.96, "model@1x")], Rules()) == [right]          # a scrap beside it
+    wrong, right = Word("2,50O", (0, 0, 60, 20), 0.7, "model@2x"), Word("2,500", (0, 0, 60, 20), 0.99, "model@1x")
+    assert right in merge([wrong], [right, Word("Tota", (0, 14, 45, 34), 0.8, "model@1x")], Rules())           # the next line
