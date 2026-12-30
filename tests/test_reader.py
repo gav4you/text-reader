@@ -1105,3 +1105,27 @@ def test_unsure_accents_go_from_a_page_without_sure_ones():
     unsure = [Word("TEBRÁU", (0, 0, 9, 9), 0.6), Word("Ťax", (0, 0, 9, 9), 0.95), Word("café", (0, 0, 9, 9), 0.95), Word("Paraná", (0, 0, 9, 9), 0.9)]
     assert [w.text for w in plainer(page + unsure, lists)[20:]] == ["TEBRAU", "Tax", "café", "Paraná"]
     assert plainer([*page, Word("Kraków", (0, 0, 9, 9), 1.0), *unsure], lists)[21:] == unsure
+
+
+def test_merge_adds_no_digit_that_the_word_beside_it_already_ends_with():
+    rules, five = Rules(), Word("5", (103, 84, 108, 116), 1.0, "third@1x")
+    lead = [Word("l=5", (46, 85, 104, 117), 0.99, "model@2x")]                   # its box stops short of the 5
+    assert [(w.text, w.box) for w in merge(lead, [five], rules)] == [("l=5", (46, 85, 108, 117))]
+    first = Word("5", (40, 84, 46, 116), 1.0, "third@1x")
+    assert [w.text for w in merge([Word("5+x", (47, 85, 104, 117), 0.99, "model@2x")], [first], rules)] == ["5+x"]
+    apart = Word("5", (113, 84, 118, 116), 1.0, "third@1x")                       # "15 5", with a space between them
+    assert [w.text for w in merge([Word("15", (46, 85, 104, 117), 0.99, "model@2x")], [apart], rules)] == ["15", "5"]
+    other = Word("6", (103, 84, 108, 116), 1.0, "third@1x")                       # a digit that the word lacks
+    assert [w.text for w in merge(lead, [other], rules)] == ["l=5", "6"]
+
+
+def test_a_word_that_replaces_one_of_the_leaders_takes_its_pieces_along():
+    lead = [Word("www", (401, 138, 423, 155), 1.0, "model@2x"), Word("nrk.no/docs/v2", (431, 138, 517, 155), 0.75, "model@2x")]
+    whole = Word("www.nrk.no/docs/v2", (398, 136, 515, 158), 0.95, "model@1x")
+    assert merge(lead, [whole], Rules()) == [whole]
+    lead = [Word("24.5Z", (327, 1480, 389, 1514), 0.8, "model@2x"), Word("7", (382, 1478, 388, 1511), 1.0, "model@2x")]
+    amount = Word("24.52", (327, 1480, 389, 1514), 0.99, "model@1x")
+    assert merge(lead, [amount], Rules()) == [amount, lead[1]]                   # a 7 isn't a piece of it
+    lead = [Word("2", (60, 10, 70, 30), 1.0, "model@2x"), Word("2,50O", (74, 10, 130, 30), 0.7, "model@2x")]
+    price = Word("2,500", (58, 9, 131, 31), 0.99, "model@1x")
+    assert [w.text for w in merge(lead, [price], Rules())] == ["2", "2,500"]     # a quantity before the price

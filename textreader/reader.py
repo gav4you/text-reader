@@ -156,6 +156,16 @@ def doubles(a, b):
     return touches(a, b) or lone and abs(a[0] + a[2] - b[0] - b[2]) < high and abs(a[1] + a[3] - b[1] - b[3]) < high
 
 
+def again(a, word):
+    """Whether `a` is the last or first digit of `word`, whose box stops a little short of it: "l=5" and then "5".
+    On drawn lines such digits overlap the word, and after a space a digit starts at least a quarter of the height away."""
+    if len(a.text) != 1 or not a.text.isdigit() or abs(a.box[1] + a.box[3] - word.box[1] - word.box[3]) > a.box[3] - a.box[1]:
+        return False
+    high = min(a.box[3] - a.box[1], word.box[3] - word.box[1])
+    return (word.text.endswith(a.text) and -0.5 * high < a.box[0] - word.box[2] < 0.08 * high
+            or word.text.startswith(a.text) and -0.5 * high < word.box[0] - a.box[2] < 0.08 * high)
+
+
 def _has_emoji(text):
     return any(ord(c) > 0x2300 for c in text)
 
@@ -259,23 +269,39 @@ def whole_emojis(lead, helper, rules):
     return out
 
 
+def piece(word, old, new):
+    """Whether `new`, which replaces `old`, already has this word: the "www" before "nrk.no" when "www.nrk.no" replaces that.
+    A quantity "2" before "2,50O" stays when "2,500" comes, because "2" and "2,50O" don't spell it."""
+    if not word.text or _within(word.box, new.box) <= 0.7 or not (new.text.startswith(word.text) or new.text.endswith(word.text)):
+        return False
+    pair = sorted((word, old), key=lambda w: w.box[0])
+    return _within(word.box, old.box) > 0.7 or re.sub(r"\W", "", pair[0].text + pair[1].text) == re.sub(r"\W", "", new.text)
+
+
 def merge(lead, helper, rules, listed=lambda text: None):
     """The leading words, with unsure ones replaced and empty places filled by the helper.
 
     `listed` tells whether a text is in the word list, None when the list has no say."""
-    out = []
+    out, taken = [], []
     for w in regroup(lead, helper, rules, listed):
         if _has_emoji(w.text):
             same = [h for h in helper if _has_emoji(h.text) and iou(h.box, w.box) > 0.5]
-            w = max([w, *same], key=lambda h: h.confidence)
+            out.append(max([w, *same], key=lambda h: h.confidence))
         else:
-            w = prefer(w, helper, rules, listed)
-        out.append(w)
+            out.append(prefer(w, helper, rules, listed))
+            if out[-1] is not w and out[-1].confidence >= rules.keep:
+                taken.append((w, out[-1]))
+    out = [w for w in out if not any(w is not h and piece(w, old, h) for old, h in taken)]
     out = whole_emojis(out, helper, rules)
     out = [w for w in out if w.confidence >= rules.keep]      # so that they don't hide a sure word of the helper
     for h in helper:
         if fills(h, rules, listed) and not any(doubles(h.box, w.box) for w in out):
-            out.append(h)
+            k = next((k for k, w in enumerate(out) if again(h, w)), None)
+            if k is None:
+                out.append(h)
+            else:                                             # the word is as wide as both, or weigh() would read it without its last digit
+                x0, y0, x1, y1 = out[k].box
+                out[k] = replace(out[k], box=(min(x0, h.box[0]), y0, max(x1, h.box[2]), y1))
     return out
 
 
