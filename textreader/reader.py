@@ -214,7 +214,7 @@ def regroup(lead, helper, rules, listed):
 
 def cut(word, helper, h):
     """The parts of a word that the helper has cut, "-1" and "1.8%" for "-11.8%", of which h is one. They stand close together on
-    the word's line, and the others have what it has at about that place, or a digit that h leaves room for, so that a speck or a
+    the word's line, and the others have what it has at about that place, or a digit where h is short of one, so that a speck or a
     scrap isn't taken for a part."""
     x0, y0, x1, y1 = word.box
     parts = sorted((p for p in helper if x0 < (p.box[0] + p.box[2]) / 2 < x1 and y0 < (p.box[1] + p.box[3]) / 2 < y1), key=lambda p: p.box[0])
