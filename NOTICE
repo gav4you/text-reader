@@ -29,6 +29,8 @@ CORD (https://github.com/clovaai/cord), its training part, by Seunghyun Park and
 and TextOCR (https://textvqa.org/textocr), its training part, by Amanpreet Singh
 and others, on photos of Open Images (CC BY 2.0).
 The line finder for blurred lines learned from the same photos of TextOCR.
+The network that tells icons from letters (textreader/models/icons.onnx) learned from
+lines of the same photos of CORD and TextOCR.
 
 It also includes a model derived from PP-OCRv6_small_det
 (https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det),

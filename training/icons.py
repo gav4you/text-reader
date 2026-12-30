@@ -6,7 +6,7 @@
 
 Every place it learns from has an icon or one or two letters or digits in the middle, drawn beside the same kinds of
 neighbours, so that only the middle tells them apart. About a fifth are cut from real lines of receipts and signs. The icons are those of
-training/lines.py; the benchmark draws its pages with another set. Draw about 280,000 places: that takes 20
+training/lines.py, without those that our recogniser reads as letters; the benchmark draws its pages with another set. Draw about 280,000 places: that takes 20
 minutes on four cores, and a pass over half of them five.
 """
 import argparse

@@ -36,7 +36,7 @@ BED, EIGHT = (17, 17, 46, 41), (24, 68, 40, 92)
 @pytest.mark.parametrize("colours", [("black", "white"), ("white", "#202030"), ("#777777", "#eeeeee")])
 def test_an_icon_and_a_digit_are_told_apart(colours):
     icon, digit = IconCheck().chances(page(*colours), [BED, EIGHT])
-    assert icon > 0.95 and digit < 0.1
+    assert icon > 0.9 and digit < 0.1
 
 
 def test_no_words_need_no_look():

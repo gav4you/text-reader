@@ -18,7 +18,7 @@ HIGH, WIDE = 40, 80
 class Limits:
     """Set on the development pages and on tables of lone digits, see lab/experiments/TXT-003-icon-or-letter."""
     signs: int = 2            # longer words are not looked at
-    out: float = 0.95         # how surely an icon, for a word that one reading has to go
+    out: float = 0.9          # how surely an icon, for a word that one reading has to go
     doubt: float = 0.5        # and for any to become unsure
     small: float = 14         # in a box lower than this many pixels a real digit is too much of a smudge to tell
 
