@@ -72,6 +72,14 @@ def spaced(r):
     return line.replace(" ", "") if r.random() < 0.3 else line
 
 
+def whole(r, text):
+    """What has no space in it, although it looks as if two could stand there: without these a reader that learned from spaced() cuts "v1.22.4" after the 1."""
+    d = lambda n: "".join(r.choice("01123456789") for _ in range(n))                               # noqa: E731
+    c = lambda n: "".join(r.choice("ABCDEFGHJKLMNPQRSTUVWXYZ11234567890") for _ in range(n))         # noqa: E731
+    return r.choice([text.coded, text.coded, lambda: f"v{r.randint(0, 12)}.{r.randrange(40)}.{r.randrange(40)}", lambda: f"{c(4)}-{c(4)}", lambda: c(r.randint(5, 9)), lambda: f"{c(3)}-{d(4)}", lambda: f"{r.randint(1, 31):02}/{r.choice(['10', '11', '12', '01'])}/{r.randint(1990, 2035)}",
+                     lambda: f"INV-{r.randint(2010, 2035)}-{d(5)}", lambda: f"{d(3)}x{d(3)}", lambda: spaced(r).replace(" ", "")])()
+
+
 def other(r, text):
     d = lambda n: "".join(r.choice("01123456789") for _ in range(n))                               # noqa: E731
     return r.choice([
@@ -124,7 +132,7 @@ def some(job):
     faces = [Path(fonts) / group / f["family"] / f"{w}.woff2" for f in load(fonts, group) for w in f["weights"]]
     faces, out = [f for f in faces if f.exists()], []
     while len(out) < count:
-        pieces = [r.choices([amount, spaced, lambda r: other(r, text)], [50, 25, 25])[0](r) for _ in range(r.choice([1, 1, 2, 2, 2, 3, 4]))]
+        pieces = [r.choices([amount, spaced, lambda r: other(r, text), lambda r: whole(r, text)], [40, 20, 20, 20])[0](r) for _ in range(r.choice([1, 1, 2, 2, 2, 3, 4]))]
         line = " ".join(pieces)
         if len(line) > 48 or not PLAIN.issuperset(line):
             continue
