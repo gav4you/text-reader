@@ -27,6 +27,10 @@ like 0, O, 1 and I, will be the hardest, and blurred pages harder than clean one
 It fails if at that limit fewer than 40 of the 160 are recognised, or if there is no limit that spares all
 real digits. The limit is set on one half of the practice pictures and counted on the other.
 
+Written before the first run of `test.py`, after the network was trained: with Tabler's icons and in typefaces it never saw, beyond the limit of 0.8,
+it sees at least three in four clean icons, half of the blurred and a quarter of the badly blurred ones. It takes at most 2 in 1,000 clean letters and digits
+for icons, 5 in 1,000 blurred and 20 in 1,000 badly blurred ones.
+
 ## Test
 
 The network sees the place of each word of one or two letters or digits that the reader gives, with a little of what is around it.
