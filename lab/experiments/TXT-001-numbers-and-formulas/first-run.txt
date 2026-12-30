@@ -1,0 +1,16 @@
+3000 lines in 20 faces. The score missed 0 of 3000 planted mistakes.
+
+before     amounts    322 of 2000 wrong, 319 of them only cut or joined. [('5,710.11 €6,394.92 $975,868.26', '5,710.11€6,394.92 $975,868.26'), ('€3258 €7,640 $9,639.92', '€3258€7,640 $9,639.92'), ('£15.90 £59 $3', '£15.90£59$3'), ('$405.39 £91.06 £44,713.54', '$405.39£91.06 £44,713.54')]
+before     formulas   392 of 600 wrong,  17 of them only cut or joined. [('Ga2O3', 'Ga203'), ('K2O 49%', 'K20 49%'), ('Fe2O3', 'Fe203'), ('Water SiO2', 'Water Si02')]
+                     not in the training text: 158 of 209
+before     zeros       97 of 400 wrong,  49 of them only cut or joined. [('Room P0', 'RoomPO'), ('Room M0', 'Room MO'), ('D09 49', 'D0949'), ('H09 1', 'H091')]
+retrained  amounts     21 of 2000 wrong,  20 of them only cut or joined. [('£21 $7 €4,820.28', '£21$7 €4,820.28'), ('£469,718.91 €18,066.92', '£469,718.91 € 18,066.92'), ('44 $8.80 89', '44 $8.8089'), ('$465,741.51', '$46 5,741.51')]
+retrained  formulas    69 of 600 wrong,   2 of them only cut or joined. [('Ga2O3', 'Ga203'), ('Total Sb2O3', 'Total Sb203'), ('Water V2O5', 'Water V205'), ('Fe2O3', 'Fe203')]
+                     not in the training text: 37 of 209
+retrained  zeros      105 of 400 wrong,   5 of them only cut or joined. [('Room P0', 'Room PO'), ('Room M0', 'Room MO'), ('F06 29', 'FO6 29'), ('H09 1', 'H091')]
+PP-OCRv6   amounts    186 of 2000 wrong, 162 of them only cut or joined. [('2,958.54 £78334 $58,081.71', '2,958.54 £78334$58,081.71'), ('£65517 $34.32', '£65517$34.32'), ('5,710.11 €6,394.92 $975,868.26', '5.710.11 €6,394.92 $975,868.26'), ('€3258 €7,640 $9,639.92', '€3258€7,640 $9,639.92')]
+PP-OCRv6   formulas   235 of 600 wrong,   4 of them only cut or joined. [('Ga2O3', 'Ga203'), ('K2O 49%', 'K20 49%'), ('Fe2O3', 'Fe203'), ('Water SiO2', 'Water Si02')]
+                     not in the training text: 91 of 209
+PP-OCRv6   zeros      132 of 400 wrong,   6 of them only cut or joined. [('Room P0', 'Room PO'), ('Room M0', 'Room MO'), ('M0 51', 'MO 51'), ('E0', 'EO')]
+
+The prediction fails: zeros.

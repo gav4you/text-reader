@@ -64,7 +64,7 @@ FAINT = 60                  # with less contrast than this, ink and paper are ha
 LISTED = 0.5                # where two readings differ, one that is a listed word wins from here on
 MONEY = re.compile(r"(?<!\S)([#$])\d{1,3}([.,])\d{3}(?:\2\d{3})*[.,]\d\d(?!\S)")
 SECONDS = re.compile(r"\d°\d{1,2}['’′]\d{1,2}(?:\.\d+)?([°“”])(?=[NSEW ]|$)")          # the last mark of 59°54'48"N
-CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.?)[0-5]\d(?= ?PM\b)")      # not AM, as in the radio station "740 AM", nor the length "154 pm"
+CLOCK = re.compile(r"(?<!\S)(?:1[0-2]|[1-9])(\.)[0-5]\d(?= ?PM\b)")      # never "215 PM", which can be a room
 WILL = re.compile(r"\b(?!l['’]11)(?:([Il])|(?i:you|s?he|it|we|they|that|there|who|what))['’]([1lI|]{2})(?![\w|])")      # "they'11", but "l'11 maggio"
 HEX = re.compile(r"\bO(?=x(?:[0-9A-F]{2,}|(?=[a-f]*\d)[0-9a-f]{2,})\b)")          # "Ox1ABE", but "Oxbed"
 GLUED = re.compile(r"(?<!\S)I([a-z]+)(?![\w'’])")          # "Ialready"
@@ -82,14 +82,14 @@ QUOTED = re.compile(r"(?<![^\W\d_])'|'(?![^\W\d_])")       # as in f'hello', whe
 RANGE = re.compile(r"(?<![\w-])[(\[]?(?!(?:\d{3}|\d{5})-\d{4}\b)\d+(-)\d+(?![\w-])")       # but not 2026-12-25, nor 555-1234
 ADDRESS = re.compile(r"(?<!\S)([\w.+-]+)\.(?:com|org|net|edu|gov)\b(?!/)")
 BAR = re.compile(r"(?<!\S)\|(?= ?[a-z])")
-AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z]|\.| [A-Z]|-[A-Z])")          # "AI tools", but "Al Green", "et Al."
+AI = re.compile(r"(?<![A-Za-z])A(l)(?![A-Za-z\d]|\.| [A-Z]|-[A-Z]| \d{4}-[A-Z])")          # "AI tools", but "Al Green", "et Al.", "Al2O3", "Al 6061-T6"
 CODE = re.compile(r" (?:\d|[A-Z][a-z](?!\w))")
 CENTS = re.compile(r"\d[.,]\d\d$")
 AMOUNT = re.compile(r"[$€£]?\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d\d)?")      # a number that the leading finder may cut at a comma
 NAME = re.compile(r"[- ](?!(?:Kit|Toolkit|Design\w*|Components?|Elements?|Controls?|Library|Libraries|Framework|Tests?|Testing|Automation|Engineer\w*|Develop\w*|Layers?|States?|Threads?|Build\w*|Patterns?|"
                   r"Guidelines?|Settings?|Team|Bugs?|Changes?|Updates?|Improvements?|Refresh|Themes?|Mode|Editor|Text|Strings?|Tools?|[A-Z]{2,})\b)[A-Z]")      # "Zia Ul Haq", "Eid-Ul-Fitr", but "Ul Kit"
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.0005, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 VOTE = 0.5, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
 DOUBT = 0.95, 0.98           # words and numbers below these are unsure
@@ -360,8 +360,7 @@ def plainer(words, listed):
 
 
 def tidy(chars):
-    """Settles look-alikes by the characters around them: l and I in "VIl", − and – in "1954−1978", # and $ in "#1,234.50".
-    Puts back the colon that a blur took out of "9:42 PM"."""
+    """Settles look-alikes by the characters around them: l and I in "VIl", − and – in "1954−1978", an unsure # and $ in "#1,234.50", an unsure full stop in "9.42 PM"."""
     chars = [c for c, after in zip(chars, [*chars[1:], (" ",)]) if (c[0], after[0]) != (".", "…")]     # the "…" already holds that dot
     out = list(chars)
     ends = [-1, *(i for i, c in enumerate(chars) if not (c[0].isascii() and c[0].isalpha())), len(chars)]
@@ -379,14 +378,18 @@ def tidy(chars):
         named = named or word == "Bl" and CODE.match("".join(c[0][0] for c in chars[b:b + 4]))              # "Bl 12", "Rd Bl Gn"
         short = word in ("Vl", "Xl") or word in ("Bl", "Ul") and after[:1] != "." and not named      # "Power Bl", but "Ul. Mokotowska"
         plural = rest[-1:] == "s" and len(rest) > 2 and rest[:-1].isupper()                     # "APls"
-        if "l" in word and (rest.isupper() and (len(rest) > 1 or short or second) or plural) and not formula:
+        code = any(c[0].isdigit() for c in (*chars[max(a, 0):a + 1], *chars[b:b + 1]))          # "QWl7": anything can stand there
+        if "l" in word and not code and (rest.isupper() and (len(rest) > 1 or short or second) or plural) and not formula:
             out[a + 1:b] = [("I", *c[1:]) if c[0] == "l" else c for c in chars[a + 1:b]]
     for i in range(2, len(out) - 2):
         if out[i][0] == "−" and all(out[k][0].isdigit() for k in (i - 2, i - 1, i + 1, i + 2)):
             out[i] = ("–", *out[i][1:])
     for m in MONEY.finditer("".join(c[0][0] for c in out)):
         i, mark, cents = m.start(), m[2], m.end() - 3
-        out[i] = ("$", *out[i][1:])
+        if out[i][0] == "#":
+            if out[i][1] >= UNSURE:                                           # "#1,234.50" can be a heading's number
+                continue
+            out[i] = ("$", *out[i][1:])
         if out[cents][0] == mark:                                             # "$1.234.50" or "$1,234,50"
             for k in range(i, cents):
                 out[k] = (",", *out[k][1:]) if out[k][0] == mark else out[k]
@@ -403,12 +406,9 @@ def tidy(chars):
         out[m.start()] = ("0", *out[m.start()][1:])
     for m in SECONDS.finditer("".join(c[0][0] for c in out)):
         out[m.start(1)] = ('"', *out[m.start(1)][1:])
-    for m in reversed(list(CLOCK.finditer("".join(c[0][0] for c in out)))):        # "942 PM" and an unsure "9.42 PM"
-        i = m.end() - 2
-        if not m[1]:
-            out.insert(i, (":", min(out[i - 1][1], out[i][1]), out[i - 1][3], out[i][2], *out[i][4:]))
-        elif out[i - 1][1] < UNSURE:
-            out[i - 1] = (":", *out[i - 1][1:])
+    for m in CLOCK.finditer("".join(c[0][0] for c in out)):
+        if out[m.start(1)][1] < UNSURE:
+            out[m.start(1)] = (":", *out[m.start(1)][1:])
     return out
 
 

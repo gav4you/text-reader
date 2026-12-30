@@ -1,6 +1,6 @@
 # The lab
 
-> This is a copy from [Golang-Development-Project](https://github.com/gav4you/Golang-Development-Project/tree/b08c1e3a11dd64f2be4a9dc913b91beda7d062d3/lab) (commit b08c1e3, licence MPL-2.0).
+> This is a copy from [Golang-Development-Project](https://github.com/gav4you/Golang-Development-Project/tree/7b698d6d1edacfb4b393adbd030c4b2b021d1ec8/lab) (commit 7b698d6, licence MPL-2.0).
 > All our projects have the same, so change it in [the first lab](https://github.com/gav4you/Golang-Development-Project/tree/main/lab), which copies it
 > again. The [board](QUESTIONS.md) and the [experiments](experiments) belong to this project.
 
@@ -52,11 +52,11 @@ The [board](QUESTIONS.md) says which of them are answered.
 
 An experiment answers one question. It has ten steps:
 
-| Step | As an example, [EXP-051](https://github.com/gav4you/Golang-Development-Project/blob/b08c1e3a11dd64f2be4a9dc913b91beda7d062d3/lab/experiments/EXP-051-start-up-order) |
+| Step | As an example, [EXP-051](https://github.com/gav4you/Golang-Development-Project/blob/7b698d6d1edacfb4b393adbd030c4b2b021d1ec8/lab/experiments/EXP-051-start-up-order) |
 |---|---|
 | 1. **Ask** one question that can have an answer you won't like | Does Go Web start packages in the same order as Go? |
 | 2. **Look it up.** Somebody may know already. Read the specification, the source and the earlier experiments | Go's specification has a rule. The source of Go's linker has another one |
-| 3. **Predict.** Write down what you expect and what would change your mind, before the first run | On 18 December 2026 our [notebook](https://github.com/gav4you/Golang-Development-Project/blob/b08c1e3a11dd64f2be4a9dc913b91beda7d062d3/research/web-platform/live-notebook-2026-12-21.txt) had written down what each rule predicts, and that they disagree |
+| 3. **Predict.** Write down what you expect and what would change your mind, before the first run | On 18 December 2026 our [notebook](https://github.com/gav4you/Golang-Development-Project/blob/7b698d6d1edacfb4b393adbd030c4b2b021d1ec8/research/web-platform/live-notebook-2026-12-21.txt) had written down what each rule predicts, and that they disagree |
 | 4. **Build** the smallest test that can prove you wrong | Seven programs of a few lines each |
 | 5. **Compare** with something that you trust, and add a case whose result you know | Go itself, and a page for which only one order is possible |
 | 6. **Try to break it**, with hard cases and with random ones | Five random programs with 200 packages each |
@@ -124,7 +124,7 @@ and then, such as a page in a browser, the lab asks for 300 before a release.
 
 | Rule | What taught us |
 |---|---|
-| 1. **Predict before the first run.** Afterwards, every result looks expected | On 18 December the notebook wrote down what two rules say about the order in which Go starts packages. A week later, one run of Go settled it ([EXP-051](https://github.com/gav4you/Golang-Development-Project/blob/b08c1e3a11dd64f2be4a9dc913b91beda7d062d3/lab/experiments/EXP-051-start-up-order)) |
+| 1. **Predict before the first run.** Afterwards, every result looks expected | On 18 December the notebook wrote down what two rules say about the order in which Go starts packages. A week later, one run of Go settled it ([EXP-051](https://github.com/gav4you/Golang-Development-Project/blob/7b698d6d1edacfb4b393adbd030c4b2b021d1ec8/lab/experiments/EXP-051-start-up-order)) |
 | 2. **A model is not evidence** | The notebook had no Go that day. Two of its kits, D13-002D and D13-002E, were built on a model of the first rule, and Go follows the second one |
 | 3. **Every test needs a case that has to fail** | In EXP-033, a check of sound against picture passed all eight damaged clips, because both had the same damage |
 | 4. **Test with cases that you didn't build with**, hard ones and random ones | EXP-009: a repair without a flaw for one camera had flaws in 24 of 36 pictures from another. EXP-018: 20,000 random numbers found no mistake, and 1,720 chosen ones found 456 |
@@ -132,14 +132,14 @@ and then, such as a page in a browser, the lab asks for 300 before a release.
 | 6. **Report the worst case, not the average** | EXP-012: sound that starts 80 ms late and ends 80 ms early is perfect on average. EXP-019: 120 of 120 requests were answered, and 44 of them had left at least 100 ms late |
 | 7. **Measure the whole visit** | D13-001: two versions opened with the same 3,125 bytes. One of them then fetched 280,530 more in the background |
 | 8. **Check the measuring instrument first** | EXP-043: one of two decoders moved every sound by 21 ms |
-| 9. **Measure speed on more than one computer**, while it does nothing else, many times and in different orders | EXP-029: one of two ways to draw a landscape was faster in 6 of 6 rounds. When the lab repeated it ([EXP-050](https://github.com/gav4you/Golang-Development-Project/blob/b08c1e3a11dd64f2be4a9dc913b91beda7d062d3/lab/experiments/EXP-050-repeat-the-archive)), it was in 6 of 6 on one computer and in 10 of 18 on another |
+| 9. **Measure speed on more than one computer**, while it does nothing else, many times and in different orders | EXP-029: one of two ways to draw a landscape was faster in 6 of 6 rounds. When the lab repeated it ([EXP-050](https://github.com/gav4you/Golang-Development-Project/blob/7b698d6d1edacfb4b393adbd030c4b2b021d1ec8/lab/experiments/EXP-050-repeat-the-archive)), it was in 6 of 6 on one computer and in 10 of 18 on another |
 | 10. **Refuse rather than guess** | EXP-051: with Go Web, 9 of 11 small pages gave another answer than with Go, and nobody was told. Now they are refused |
 | 11. **Write down everything that the result depends on**, and take it from a place that keeps it | EXP-014 didn't name its Hebrew font, so 924 widths of words come out 1 or 2 pixels different today |
 | 12. **Never change what is archived.** Add a correction with its date, and keep the failed runs | Private links were taken out of two old files, and five kits stopped working |
 | 13. **Keep private things out**: keys, addresses, names of private computers, other people's data | Our repositories are public, and an old version of a file stays readable |
 
 The experiments before EXP-050, and those with D13, are in the
-[archive](https://github.com/gav4you/Golang-Development-Project/blob/b08c1e3a11dd64f2be4a9dc913b91beda7d062d3/archives/kits) of Golang-Development-Project.
+[archive](https://github.com/gav4you/Golang-Development-Project/blob/7b698d6d1edacfb4b393adbd030c4b2b021d1ec8/archives/kits) of Golang-Development-Project.
 
 ## 5. The pipelines
 
@@ -157,7 +157,7 @@ addresses.
 
 An idea goes this way: a question on the board, a folder with a prediction, a pull request, the
 checks, a review, and then the weekly runs. Nothing merges by itself. The owner of the repository
-does that.
+does that, or whoever the owner allows to. The board says so then.
 
 ## 6. The order of operations
 
