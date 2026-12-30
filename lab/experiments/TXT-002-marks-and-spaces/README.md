@@ -26,6 +26,12 @@ from drawn sums, measures, postcodes and blood groups, because on practice lines
 | Postcodes and "No. 5" | 5 to 15% | less than 5% | 10 to 25% |
 | Points, commas, colons and fractions, "1.47" | less than 3% | less than 3% | less than 5% |
 
+The first training round for this ended after 12 minutes, because it ran out of memory, before anything was tested. The round that replaced it
+also learns to leave icons and slices of emojis unread, with real numbers right beside emojis. On the practice pages, which
+earlier choices have already used, the whole reader took 30 of 1,102 emojis and 74 of 1,978 icons for letters or digits when clean, and 19 and 125 when blurred.
+We expect less than 20 and 50 when clean, and less than 15 and 90 when blurred. It can't reach zero there: about a quarter of those
+icons really show letters, such as "SOS". No number beside an emoji may be lost that was read before.
+
 **What would change our mind:** we keep the recogniser from before if the retrained one is worse in any row here or in
 [TXT-001](../TXT-001-numbers-and-formulas), or if it breaks more numbers than it mends on real receipts.
 
