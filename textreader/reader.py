@@ -216,6 +216,12 @@ def prefer(word, helper, rules, listed):
     if not same:
         return word
     h = max(same, key=lambda h: iou(h.box, word.box))
+    parts = sorted((p for p in helper if _within(p.box, word.box) > 0.7), key=lambda p: p.box[0])
+    if any(p is not h and any(map(str.isalnum, p.text)) and _within(p.box, h.box) < 0.5 and not fills(p, rules, listed) for p in parts):
+        # The helper has cut the word: "-1" and "1.8%" for "-11.8%". The part beside this one is too unsure to be kept, and
+        # "1.8%" alone would be another number. If the parts spell the word, it has been read twice.
+        twice = "".join(p.text for p in parts) == word.text
+        return replace(word, confidence=max(word.confidence, min(p.confidence for p in parts))) if twice else word
     if h.source.startswith("third") and h.text.translate(LEVEL) == word.text.translate(LEVEL):
         return word                                            # it knows typeset marks less well: "city's" for "city’s"
     if len(h.text) > len(word.text) and INNER.sub("", h.text) == word.text:

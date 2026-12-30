@@ -845,3 +845,17 @@ def test_a_word_that_replaces_one_of_the_leaders_takes_its_pieces_along():
     lead = [Word("2", (60, 10, 70, 30), 1.0, "model@2x"), Word("2,50O", (74, 10, 130, 30), 0.7, "model@2x")]
     price = Word("2,500", (58, 9, 131, 31), 0.99, "model@1x")
     assert [w.text for w in merge(lead, [price], Rules())] == ["2", "2,500"]     # a quantity before the price
+
+
+def test_half_a_number_does_not_take_the_place_of_the_whole():
+    whole = Word("-11.8%", (1199, 922, 1257, 950), 0.61, "model@2x")
+    sign, rest = Word("-1", (1197, 923, 1215, 951), 0.79, "model@1x"), Word("1.8%", (1224, 923, 1257, 951), 0.95, "model@1x")
+    assert merge([whole], [sign, rest], Rules()) == [replace(whole, confidence=0.79)]
+    faint = replace(whole, confidence=0.3)
+    assert [w.text for w in merge([faint], [sign, rest], Rules())] == ["-11.8%"]
+    sure = replace(sign, confidence=1.0), replace(rest, confidence=1.0)
+    assert {w.text for w in merge([whole], [*sure], Rules())} == {"-1", "1.8%"}      # two sure words stay two, and none is lost
+    assert merge([whole], [sign, replace(rest, text="7.8%")], Rules()) == [whole]     # nor half of another reading
+    speck = Word("1", (1230, 925, 1236, 949), 0.6, "model@1x")
+    better = Word("-11.6%", (1198, 922, 1257, 951), 0.99, "model@1x")
+    assert merge([whole], [better, speck], Rules()) == [better]                       # a scrap inside the word doesn't count
