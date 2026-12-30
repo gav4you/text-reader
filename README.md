@@ -169,13 +169,14 @@ counts only if every character is right.
 
 The last four rounds of the small recogniser were about numbers: prices side by side, formulas, and codes with a zero.
 [An experiment](lab/experiments/TXT-001-numbers-and-formulas) draws 3,000 clean lines in ten typefaces that it hadn't seen, gives them to
-three recognisers, and can be repeated by anyone. It runs every week. Lines read wrong:
+three recognisers, and can be repeated by anyone. It runs every week. Codes such as the last row's were added to the
+training after this test had found them weak, and the test chose the model, so expect less elsewhere. Lines read wrong:
 
 | Lines | PP-OCRv6 small | Before these rounds | Now |
 |---|---|---|---|
-| Amounts, one to three side by side (2,000) | 188 | 340 | 11 |
-| Formulas and the like, such as "Fe2O3" (600) | 207 | 344 | 69 |
-| Codes with a zero, such as "T01" (400) | 111 | 91 | 42 |
+| Amounts, one to three side by side (2,000) | 115 | 167 | 31 |
+| Formulas and the like, such as "Fe2O3" (600) | 257 | 354 | 82 |
+| Codes with a zero, such as "T01" (400) | 128 | 77 | 38 |
 
 With the whole reader, on practice pictures:
 
@@ -187,7 +188,10 @@ With the whole reader, on practice pictures:
 - **On photographed and scanned receipts it mended 24 numbers and broke 11.** Six of the 11 differ only in a space. The others are "BP0.5" read as
   "BPO.5", "60.000" as "60,000", "24,000" as "24.000" in a clean and a blurred copy of one photo, and a lost "3/4\"". That was
   measured with [a version of the reader](https://github.com/gav4you/text-reader/pull/17) that isn't in yet.
-- **One formula in nine and one code with a zero in ten are still read wrong,** nearly always an O for a zero or the other way round. In some
+- **It can lose or move a space, and once a sign, and be sure of itself.** A review drew 1,832 lines with prices, codes and sums and read
+  each one clean and blurred. 34 that were right before broke and 109 were mended, not counting what the changed rules mend. Of the 34, 17 are spaces or a lost sign, such as "x2 + 2x + 1 = 0" read as "x2 +2x 1 = 0" and "M1 1AE"
+  as "M11AE". No price, date, time, dosage or phone number broke.
+- **One formula in seven and one code with a zero in ten are still read wrong,** nearly always an O for a zero or the other way round. In some
   typefaces the two look the same. The larger recogniser, which reads unsure lines again, prefers the zero.
 - **The accents of foreign names didn't get better in every word:** "pão" came out as "pāo", and "não" as "nāo".
 - **Signs lost a little:** 160 of 339 words instead of 162.
@@ -359,8 +363,8 @@ python -m training.train --start work/last.pt --rate 2e-4 --minutes 105 --camera
 python -m training.blend work/next.last.pt --with work/before.pt --share 0.8 --out work/better.pt
 ```
 
-The weights from the end of the round, `work/next.last.pt`, did better here than those with the fewest mistakes on
-the practice lines. `work/slips/dev` holds lines of other receipts, for practice only.
+The weights from the end of the round, `work/next.last.pt`, read slightly more of the practice amounts, codes and receipt lines right
+than those that the training itself had picked. `work/slips/dev` holds lines of other receipts, for practice only.
 
 CORD has some photos in more than one of its splits. They are skipped now, but the published model
 learned from some of them in its first rounds. So don't test it on photos 25, 28, 29, 31, 33, 44, 50, 67,

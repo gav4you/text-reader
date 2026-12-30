@@ -1,8 +1,8 @@
 """TXT-001: draws lines of amounts, formulas and codes, and counts how many each of three recognisers reads wrong.
 
-    python test.py FOLDER [--retrained MODEL] [--seed NUMBER]
+    python test.py FOLDER [--retrained MODEL] [--seed NUMBER] [--margin SHARE]
 
-It fails if the retrained one is worse than the one before in any of them, or if the score misses a planted mistake.
+It fails if the retrained one is worse than the one before in any of them or than when it was recorded, or if the score misses a planted mistake.
 """
 import argparse
 import io
@@ -24,6 +24,8 @@ KNOWN = "H2O CO2 O2 SO2 NO2 N2O H2SO4 HNO3 CaCO3 Fe2O3 Al2O3 SiO2 TiO2 C6H12O6 H
 NEW = "N2O5 Sb2O3 Co3O4 Ga2O3 Rb2O V2O5 WO3 CeO2 Na2SO4 C8H10N4O2".split()                                                # not in it
 LIMITS = {"amounts": 0.02, "formulas": 0.15, "zeros": 0.05}                      # the prediction: the retrained one stays below these
 
+KEPT = {"amounts": 0.02, "formulas": 0.16, "zeros": 0.12}                         # a little above the third run: a later model may not be worse
+
 
 def amount(r):
     n = r.randint(1, 10 ** r.randint(1, 6))
@@ -40,7 +42,7 @@ def line(kind, r):
     return r.choice([[code], ["Room", code], [code, str(r.randint(1, 99))]])
 
 
-def picture(words, face, r):
+def picture(words, face, r, margin=None):
     size = r.choice([13, 14, 15, 16, 18, 20, 24])
     font = ImageFont.truetype(io.BytesIO(face), size)
     gaps = [r.choice([font.getlength(" "), 0.6 * size, 2 * size]) for _ in words]
@@ -53,7 +55,7 @@ def picture(words, face, r):
         end = x + font.getlength(w)
         x = end + gap
     top, bottom = size + 0.1 * size, size + 1.35 * size
-    pad = 0.05 * size
+    pad = (r.uniform(0.05, 0.3) if margin is None else margin) * size                     # what the reader's line finder leaves around a line
     return np.ascontiguousarray(np.asarray(img)[int(top - pad):int(bottom + pad), int(left - pad):int(end + pad) + 1])
 
 
@@ -82,7 +84,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("--retrained", default=MODEL)
-    p.add_argument("--seed", type=int, default=20261230, help="20261229 draws the lines of the first run")
+    p.add_argument("--seed", type=int, default=20261231, help="the first run had 20261229, the second 20261230")
+    p.add_argument("--margin", type=float, help="around a line, as a share of its size. The first two runs had 0.05. Left out, every line has another one")
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
     before = a.folder / "before.onnx"
@@ -98,7 +101,7 @@ def main():
 
     r = random.Random(a.seed)
     lines = [(kind, line(kind, r)) for kind, n in (("amounts", 2000), ("formulas", 600), ("zeros", 400)) for _ in range(n)]
-    crops = [picture(words, r.choice(faces), r) for _, words in lines]
+    crops = [picture(words, r.choice(faces), r, a.margin) for _, words in lines]
     missed = [words for kind, words in lines if right(words, planted(kind, words, r))]
     print(f"{len(lines)} lines in {len(faces)} faces. The score missed {len(missed)} of {len(lines)} planted mistakes.\n")
     wrong, broken = {}, {}
@@ -118,7 +121,9 @@ def main():
     if broken["retrained", "amounts"] > broken["before", "amounts"]:
         worse.append("cut or joined amounts")
     print("Worse than before:", ", ".join(worse) or "nothing.")
-    sys.exit(bool(worse or missed))
+    lost = [kind for kind in KEPT if wrong["retrained", kind] > KEPT[kind]]
+    print("Worse than when it was recorded:", ", ".join(lost) or "nothing.")
+    sys.exit(bool(worse or lost or missed))
 
 
 if __name__ == "__main__":

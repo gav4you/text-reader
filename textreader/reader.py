@@ -82,7 +82,7 @@ AMOUNT = re.compile(r"[$€£]?\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d\d)?")     
 NAME = re.compile(r"[- ](?!(?:Kit|Toolkit|Design\w*|Components?|Elements?|Controls?|Library|Libraries|Framework|Tests?|Testing|Automation|Engineer\w*|Develop\w*|Layers?|States?|Threads?|Build\w*|Patterns?|"
                   r"Guidelines?|Settings?|Team|Bugs?|Changes?|Updates?|Improvements?|Refresh|Themes?|Mode|Editor|Text|Strings?|Tools?|[A-Z]{2,})\b)[A-Z]")      # "Zia Ul Haq", "Eid-Ul-Fitr", but "Ul Kit"
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
-RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.002, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
+RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.0005, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
 VOTE = 0.2, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
 LEVEL = str.maketrans("“”‘’–—−", "\"\"''---")

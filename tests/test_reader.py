@@ -359,7 +359,7 @@ def test_a_number_that_stands_apart_from_the_word_before_it_is_parted(gap, apart
     ("dunkedadrugs.org", 6, "@", .02, "dunked@drugs.org"), ("dunkedadrugs.org", 6, "@", .001, "dunkedadrugs.org"),
     ("dunkedadrugs", 6, "@", .02, "dunkedadrugs"), ("give | already", 5, "I", .02, "give I already"),
     ("give | already", 5, "I", .001, "give | already"), ("give |already", 5, "I", .02, "give I already"), ("Home | About", 5, "I", .02, "Home | About"),
-    ("news |sport | travel", 5, "I", .02, "news |sport | travel"), ("Al tools", 1, "I", .02, "AI tools"), ("Al tools", 1, "I", .001, "Al tools"),
+    ("news |sport | travel", 5, "I", .02, "news |sport | travel"), ("Al tools", 1, "I", .02, "AI tools"), ("Al tools", 1, "I", .0003, "Al tools"),
     ("Al-made", 1, "I", .02, "AI-made"), ("Al Green", 1, "I", .02, "Al Green"), ("Al2O3", 1, "I", .02, "Al2O3"), ("Al 6061-T6", 1, "I", .02, "Al 6061-T6"), ("Al 2027", 1, "I", .02, "AI 2027"), ("et Al.", 4, "I", .02, "et Al.")])
 def test_a_runner_up_is_taken_only_where_the_words_ask_for_it(read, at, other, chance, meant):
     charset = "@I"
