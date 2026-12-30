@@ -41,6 +41,8 @@ numbers 140 to 159 of the [group "test"](../../../benchmark/pages.py). Neither k
 
 Four readers get every picture once: this one as it is on `main`, the version of 26 December
 ([209c5d1](https://github.com/gav4you/text-reader/tree/209c5d1)), Tesseract 5.3.4, and PP-OCRv6 small as RapidOCR ships it. Nothing in the reader changes between the first picture and the last.
+New emoji models come to `main` a day later. Their training ended before this reading, so the same pictures are read a second time with them, and both results are
+given. Nothing may be chosen or changed because of the first one.
 
 A word is right when it stands in its place with every letter, digit and mark. Mac, Windows and slides have answers that come from the
 program or file behind the picture, with hidden words among them. There a word counts only if at least one of the four readers found it,
