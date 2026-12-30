@@ -1,6 +1,6 @@
 # Donors and licences
 
-Checked 24 to 27 December 2026.
+Checked 24 to 29 December 2026.
 
 ## Used
 

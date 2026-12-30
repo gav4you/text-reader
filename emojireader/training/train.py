@@ -23,6 +23,10 @@ After the first each was blended with what it was before (--share 0.7). After th
 second the smaller one was blended at 0.9 and the larger one at 0.5, which did best on
 practice pictures of Apple's, Samsung's and Toss Face's emojis.
 
+One last round, of 80 and 90 minutes at `--rate 1e-4`, taught them signs, letters, digits and
+labels on buttons as "not an emoji". The smaller one was kept as it came out. The larger
+one got worse at blurred emojis of Apple's, so it was moved back (--share 0.4).
+
 The recogniser reads whole lines and has few numbers to spare for 1,306 coloured
 pictures. This network sees one emoji at a time, in colour, and may also answer
 "not an emoji", which is what keeps icons quiet.

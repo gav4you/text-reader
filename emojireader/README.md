@@ -40,6 +40,7 @@ says to install for training.
 | `training/finder.py` | How it learns to find them |
 | `training/train.py` | How it learns to name them |
 | `benchmark/pages.py` | Test pages that hold every emoji once, in any style |
+| `benchmark/alike.py` | Test pages of text that looks like emojis and emojis that look like text, and a count of the mix-ups |
 | `tests/` | Its tests |
 
 ## How it works
@@ -90,7 +91,8 @@ it never learned from, such as 87.6% and 71.8% for Apple's.
 What to know about these numbers:
 
 - **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
-  likely, and a clearly read word stays unless the emoji is at least 95% sure.
+  likely, so 💯, 🔟 and 🔞 are often read as their number. A clearly read word stays unless the emoji is at least 95% sure, or
+  90% if the word is what is written on it, such as "SOON" on 🔜.
   On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
   then a scrap of an emoji is read as a number: 39 times on these pages when
   clean, among 15,000 emojis.
@@ -112,8 +114,6 @@ What to know about these numbers:
 - **Two emojis with a space between them** are often taken for one word in
   styles that fill their whole space, such as Twemoji, and the other way round
   in styles with room around the drawing. One limit has to fit all.
-- **Emojis drawn as black outlines** look like icons, and it learned to leave
-  icons alone.
 - **It still sees some that aren't there:** 16 on 80 photos and scans without
   emojis, and one or two on a real web page, for a thumbnail or a tick. No word was
   lost to that there. On 30 blurred practice pages 245 words are wrong or extra, many of
@@ -137,6 +137,13 @@ or a folder of pictures named after the emoji's number, such as `1f600.png`.
 That is how to test emojis whose makers don't let others pass them on, such as
 Apple's: use your own copy, and neither commit it nor train on it.
 
+How well it tells text from emojis, in any of these styles:
+
+```
+python -m emojireader.benchmark.alike draw twemoji --out work/bench/alike.pkl
+python -m emojireader.benchmark.alike score work/bench/alike.pkl --show
+```
+
 ## Train it
 
 On four processor cores the first namer takes about four hours, the larger one
@@ -151,10 +158,13 @@ and [training/finder.py](training/finder.py). What mattered most:
 - Showing the finder logos, flags, buttons and small photos that are no emojis.
   Without them it marked many on real web pages.
 - Showing it real photos and scanned receipts without emojis. On 80 of those kept
-  for practice it saw 81 emojis that aren't there, and 16 after.
+  for practice it saw 81 emojis that aren't there, 16 after, and 9 with the present networks.
 - Asking a second, larger network too. It names 2 to 3 more emojis in a hundred
   right on clean pages in styles they never saw. Its big layers are kept in 4 bits
   a number, which lost nothing we could measure.
+- Showing both networks typed signs, single letters and digits, and letters on
+  coloured buttons, as "not an emoji". On practice pages of look-alikes that and the rule for words
+  written on emojis cut the text taken for emojis from 36 to 15 on clean pages, and changed nothing on blurred ones.
 - What brought nothing: a third round for either namer, averaging answers over
   shifted views or over namers with the same start, and teaching the small
   network what both know.
