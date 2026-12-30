@@ -201,7 +201,7 @@ With the whole reader, on practice pictures:
 ## How it works
 
 Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
-photographed on its side was read as nothing at all. The way up was right for 132 of 144
+photographed on its side was read as nothing at all. The way up was right for 135 of 144
 practice pictures, among them all 36 that were upright. One in which it finds fewer than 40 letters is left as it is. It takes about
 two seconds on one processor core. `TextReader(turn=False)` does without it.
 
@@ -306,35 +306,61 @@ full of such words it changed one miss of 1,967.
 ## Photos out of focus
 
 The [Helsinki Deblur Challenge 2021](https://doi.org/10.5281/zenodo.4916176) photographed random letters and
-digits, so nothing can be guessed, a little further out of focus at each step. These are ten practice
-photos a step, about 290 letters, and from step 10 on six photos, about 176. "With unsure words" also counts those of `unsure=True`.
+digits, so nothing can be guessed, a little further out of focus at each step. Half of its photos were kept for
+practice. This is the other half, read with everything fixed: ten photos a step, about 290 letters, and from step
+10 on six photos, about 175. "With unsure words" also counts those of `unsure=True`.
 
-| Step of blur | Before: right | Now: right | wrong | With unsure words: right | wrong |
-|---|---|---|---|---|---|
-| 4 | 99% | 99.6% | 0.4% | 99.6% | 0.4% |
-| 5 | 65% | 85% | 1% | 94% | 2% |
-| 6 | 0% | 64% | 2% | 87% | 10% |
-| 7 | 0% | 46% | 9% | 76% | 21% |
-| 8 | 0% | 44% | 4% | 74% | 20% |
-| 9 | 0% | 27% | 2% | 59% | 32% |
-| 10 | 0% | 1% | 1% | 27% | 45% |
-| 11 | 0% | 0% | 0% | 13% | 53% |
-| 12 | 0% | 0% | 0% | 5% | 29% |
-| 13 and 14 | 0% | 0% | 0% | 1% | 1% |
+| Step of blur | PP-OCRv6 small: right | Before: right | Now: right | wrong | With unsure words: right | wrong |
+|---|---|---|---|---|---|---|
+| 0 to 3 | 99.3% to 100% | 99.3% to 100% | 99.3% to 100% | at most 0.7% | the same | the same |
+| 4 | 99.0% | 99.3% | 99.7% | 0.3% | 99.7% | 0.3% |
+| 5 | 88% | 78% | 90% | 3% | 96% | 3% |
+| 6 | 30% | 10% | 69% | 4% | 89% | 8% |
+| 7 | 0% | 0% | 55% | 7% | 81% | 16% |
+| 8 | 0% | 0% | 60% | 5% | 84% | 13% |
+| 9 | 0% | 0% | 30% | 4% | 69% | 22% |
+| 10 | 0% | 0% | 0% | 0% | 48% | 38% |
+| 11 | 0% | 0% | 0% | 0% | 20% | 50% |
+| 12 | 0% | 0% | 0% | 0% | 9% | 29% |
+| 13 and 14 | 0% | 0% | 0% | 0% | 1% | 5% |
 
-What is neither right nor wrong wasn't read. Trust only the words that aren't `unsure`: over steps 5 to 9 those
-were 27, of which 2 were wrong, against 117 wrong of the 171 unsure ones. From
-step 9 on there are hardly any sure words left, and by step 10 more unsure letters are wrong than right.
+What is neither right nor wrong wasn't read.
 
-Ordinary pages change little. On 20 practice pages, read without looking for the way up, 5,115 instead of 5,111
-of 5,136 words are right when clean, and 9,971 instead of 9,933 of 10,272 over two kinds of blur. Codes and
-addresses win, real web pages lose 18 of 6,156 words, most because a plain apostrophe is taken for a typeset one. More icons are
-read as text: 16 instead of 12 of 426 when clean, 38 instead of 22 of 852 when blurred. On 27 drawn pages of
-tables, forms and prices it is level: 2,638 instead of 2,640 of 2,793 clean, 2,605 instead of 2,603 blurred.
+- **It is not 100%, and no reader can bring back every letter here.** From step 6 on a person should check what it says.
+- **Trust only the words that aren't `unsure`.** Over steps 5 to 9 none of the 20 sure words was wrong, against 96 of
+  the 161 unsure ones. On the practice half none of 28 was. That is few words, so it is no promise. One sure word was
+  wrong at step 4, of 24. From step 6 on hardly any word is sure.
+- **Without looking at `unsure`, one letter in nine that it gives at step 7 is wrong.**
+- **Before the look we expected up to 5 points less than on the practice half.** Steps 7 and 9 came out 8 points
+  lower, the others level or better. An earlier version had been scored on these photos once; nobody opened
+  those results or changed anything because of them before this look.
 
-On practice receipts 2,123 instead of 2,075 of 3,332 words are right when scanned, and 399 instead of 391 of 431
-when photographed. Among them are 1,225 numbers, of which 1,066 instead of 1,032 are right. A few that were right
-before are now wrong, such as "4.20" read as "4,20" and "(@0%)" as "(80%)".
+Photographed pages, also kept apart until the end: 105 photos of printed pages lying at an angle
+([SmartDoc 2015, challenge 2](https://zenodo.org/records/2572929)), put upright first. Words found, in any order:
+
+| Photos | PP-OCRv6 small | Before | Now |
+|---|---|---|---|
+| Sharp (35 photos, 17,417 words) | 96.4% | 97.6% | 98.9% |
+| Soft (70 photos, 34,834 words) | 94.0% | 98.2% | 98.8% |
+
+- **Nearly all of the gain over "before" is one page**, photographed twice: 311 and 224 of its 379 words are found, against 81 and 60. Without it
+  the sharp photos have 99.3% against 99.2%, the soft ones 99.3% against 99.1%.
+- **It is slow on such photos:** 65 to 70 seconds each with three or four read at once, against 43 to 50 before and 7 for PP-OCRv6.
+- **The first run of the soft photos failed** for lack of memory, with four read at once on a computer with 15 GB. It gave no score.
+  The second, with three, is the one in the table.
+
+These photos say nothing about a shaken camera, coloured print, handwriting or the prices on a blurred receipt.
+
+Ordinary pages change little. On 20 practice pages, 5,121 instead of 5,120
+of 5,136 words are right when clean, and 9,995 instead of 9,970 of 10,272 over two kinds of blur. Codes and
+addresses win. Real web pages lose 16 of 6,156 words, all of them blurred; in an earlier run most were a plain apostrophe taken for a typeset one.
+More icons are read as text: 20 instead of 14 of 426 when clean, 34 instead of 20 of 852 when blurred. On 27 drawn pages of
+tables, forms and prices, 2,645 instead of 2,641 of 2,793 words are right when clean and 2,601 instead of 2,591 when blurred.
+Lone letters side by side can come out as one word there, such as the sizes "S M L" as "SML", and one blurred "5th" was read as "Sth".
+
+On practice receipts 2,156 instead of 2,113 of 3,332 words are right when scanned, and 399 instead of 395 of 431
+when photographed. Among them are 1,225 numbers, of which 1,077 instead of 1,045 are right: 39 were mended and 7 broke. Of the 7,
+three lost or moved a space. The others are "60.000" read as "60,000", "24,000" as "24.000", "(@0%)" as "(80%)" and "BP0.5" as "BPO.5".
 
 ## Train it
 
