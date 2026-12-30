@@ -81,8 +81,9 @@ class Strip:
         x0, x1, _ = self.place(box)
         return sum(_letters(w[0]) for w in here) < _letters(text) and any(min(x1, w[3]) > max(x0, w[2]) for w in self.words if w not in here)
 
-    def reading(self, box):
-        """This strip's words at a box, and where the room for them starts and ends. None when it has none."""
+    def reading(self, box, text=""):
+        """This strip's words at a box, and where the room for them starts and ends. None when it has none. Words that the box
+        only touches count if the text there needs them: "9 R H E" for "9RHE" whose box starts too late."""
         if not _inside(box, self.there[1]):
             return None
         x0, x1, y = self.place(box)
@@ -91,6 +92,9 @@ class Strip:
         here = [w for w in self.words if min(x1, w[3]) - max(x0, w[2]) > 0.5 * min(w[3] - w[2], x1 - x0)]
         if not here:
             return None
+        touched = [w for w in self.words if min(x1, w[3]) > max(x0, w[2])]
+        if len(touched) > len(here) and _spelt(" ".join(w[0] for w in touched)) == _spelt(text):
+            here = touched
         a, b = min(w[2] for w in here), max(w[3] for w in here)
         before = [w[3] for w in self.words if w not in here and w[3] <= a + 1e-6]
         after = [w[2] for w in self.words if w not in here and w[2] >= b - 1e-6]
@@ -120,6 +124,11 @@ def _accents(text):
 def _letters(text):
     """How many letters and digits a text has."""
     return sum(map(str.isalnum, text))
+
+
+def _spelt(text):
+    """Only the letters and digits of a text, with every zero as an O."""
+    return "".join(filter(str.isalnum, _round(text)))
 
 
 def twice(word, text, box, words):
@@ -167,7 +176,7 @@ def votes(word, words, strips, skip):
     """The strips that can speak about a word, each with its reading there."""
     seen = []
     for s in strips if not skip(word.text) else ():
-        r = s.reading(word.box)
+        r = s.reading(word.box, word.text)
         if r is None or any(skip(w[0]) for w in r[0]):
             continue
         box = s.box(r[0][0][2], r[0][-1][3])

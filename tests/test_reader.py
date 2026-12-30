@@ -436,6 +436,12 @@ def test_a_letter_between_two_words_neither_goes_nor_comes_twice(old, neighbour,
     assert weigh(words, strips, "abcdefghijklmnopqrstuvwxyz@-. ", lambda text: False) == words
 
 
+def test_a_word_whose_box_starts_late_keeps_its_first_letter_when_it_is_parted():
+    word, pieces = Word("abc", (13, 0, 80, 16), .96), [("a", 0, .2), ("b", .4, .6), ("c", .8, 1)]     # a lies mostly outside the box
+    strips = [replace(one_word(scale, True, ("a b c", .99)), words=[(t, .99, a, b) for t, a, b in pieces]) for scale in (1, 2)]
+    assert [w.text for w in weigh([word], strips, "abcdefghijklmnopqrstuvwxyz@-. ", lambda text: False)] == ["a", "b", "c"]
+
+
 def test_a_typeset_mark_is_not_held_against_a_word():
     charset, word = "abcdefghijklmnopqrstuvwxyz'’ ", Word("rock’n’roll", (0, 0, 80, 16), .9)
     strips = [one_word(scale, False, ("rock'n'roll", .6), ("rock'n'oll", .3), charset=charset) for scale in (1, 2)]
