@@ -214,7 +214,8 @@ def regroup(lead, helper, rules, listed):
 
 def cut(word, helper, h):
     """The parts of a word that the helper has cut, "-1" and "1.8%" for "-11.8%", of which h is one. They stand close together on
-    the word's line, and the others have what it has at about that place, so that a speck or a scrap isn't taken for a part."""
+    the word's line, and the others have what it has at about that place, or a digit that h leaves room for, so that a speck or a
+    scrap isn't taken for a part."""
     x0, y0, x1, y1 = word.box
     parts = sorted((p for p in helper if x0 < (p.box[0] + p.box[2]) / 2 < x1 and y0 < (p.box[1] + p.box[3]) / 2 < y1), key=lambda p: p.box[0])
     if any(b.box[0] - a.box[2] > 0.5 * (y1 - y0) for a, b in zip(parts, parts[1:])):
@@ -225,7 +226,10 @@ def cut(word, helper, h):
         at = (p.box[0] - x0) / (x1 - x0) * len(text)
         return p.text not in STROKES and any(m.start() - 1.5 <= at <= m.start() + 1.5 for m in re.finditer(f"(?={re.escape(p.text.translate(ONES))})", text))
 
-    return [p for p in parts if p is h or there(p)]
+    def lost(p):                  # misread, but still "12" is too short for "125" when a "6" stands beside it
+        return any(map(str.isdigit, p.text)) and len(h.text) + len(p.text) <= len(word.text)
+
+    return [p for p in parts if p is h or there(p) or lost(p)]
 
 
 def prefer(word, helper, rules, listed):

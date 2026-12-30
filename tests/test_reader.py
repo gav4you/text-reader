@@ -860,6 +860,9 @@ def test_half_a_number_does_not_take_the_place_of_the_whole():
     assert merge([whole], [replace(one, box=(1192, 923, 1215, 951)), rest], Rules())[0].text == "-11.8%"     # a few pixels don't matter
     assert merge([whole], [one, replace(rest, text="7.8%")], Rules()) == [whole]       # nor half of another reading
     assert merge([whole], [replace(one, text="-I"), rest], Rules()) == [whole]         # nor if the other half is misread
+    assert merge([whole], [replace(one, text="-7"), rest], Rules()) == [whole]
+    short, tail = Word("12", (0, 0, 20, 20), 0.99, "model@1x"), Word("6", (22, 0, 31, 20), 0.6, "model@1x")
+    assert merge([Word("125", (0, 0, 32, 20), 0.6, "model@2x")], [short, tail], Rules())[0].text == "125"
     sign, amount = Word("-", (1198, 930, 1206, 940), 0.6, "model@1x"), Word("11.8%", (1210, 923, 1257, 951), 0.99, "model@1x")
     assert merge([whole], [sign, amount], Rules())[0].text == "-11.8%"                 # a sign counts too
 
