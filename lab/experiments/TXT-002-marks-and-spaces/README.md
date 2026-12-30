@@ -60,7 +60,7 @@ without spaces, and a lone one that isn't a litre.
 | Points, commas, colons and fractions (800) | 97 | 11 | 43 |
 
 The score noticed all 3,000 planted mistakes. In TXT-001, with 3,000 new lines, wrong amounts went from 22 to 18 of 2,000 and wrong formulas from
-81 to 56 of 600, but wrong codes with a zero from 35 to **41** of 400, such as "T0" read as "TO".
+81 to 56 of 600, but wrong codes with a zero from 35 to **41** of 400, such as "T0" read as "TO" ([output](first-run-txt-001.txt)).
 
 **The prediction failed in three rows:** litres (35%, expected less than 15%), lone ones (48%, less than 10%) and letters O (22%, less than 15%).
 We were also wrong about the one before: it misread 95% of the litres and 60% of the lone ones, not at most 60% and 10%, and 12% of the points and commas, not less than 3%. PP-OCRv6 did worse
@@ -108,14 +108,14 @@ It fails the rule a third time. In 3,000 more sums without spaces it is level, w
 instead of 242. In TXT-001, with new lines, it misread 25 amounts, 43 formulas and 35 codes with a zero ([output](fourth-run-txt-001.txt)). The one before misread 28, 80 and 30 of the same lines.
 **The prediction fails in three rows:** litres, lone ones and letters O.
 
-**In the whole reader all three fail, too.** It read practice pictures with each of them: scanned and photographed receipts, signs and slides, which are real, and drawn pages full of codes. Numbers on
+**In the whole reader all three fail, too.** It read practice pictures with each of them: scanned and photographed receipts and signs, which are real, and drawn pages full of codes. The third also read real slides, and the second real screens. Numbers on
 receipts that it mended and broke, and what got worse elsewhere:
 
 | Round | Mended | Broken | Worst | Elsewhere |
 |---|---|---|---|---|
-| First | 8 | **12** | "1.47" read as "147", 98% sure | 10 fewer words right on scanned receipts, and 7 fewer code words of 3,699 |
-| Second | 8 | 6 | "RM4.10" read as "RM4,10", 80% sure | 4 fewer sign words right of 339, and 6 fewer code words, cut in two as in "v1 .22.4", 98% sure |
-| Third | 4 | **10** | "000181747712" read as "000101747712", 80% sure | 9 fewer words right on scanned receipts, 4 fewer on signs and 7 fewer on slides |
+| First | 8 | **12** | "000181747712" read as "000101747712", 87% sure, and "1.47" as "147", 98% sure | 10 fewer words right on scanned receipts, 1 on signs and 7 on code pages, 2 of those clean dates |
+| Second | 8 | 6 | The same "000101747712", 82% sure | 4 fewer words right on signs, 6 on code pages, cut in two as in "v1 .22.4", more than 98% sure, 3 on Mac screens and 1 on blurred receipts |
+| Third | 4 | **10** | The same "000101747712", 81% sure | 9 fewer words right on scanned receipts, 4 on signs, 7 on slides and 1 on code pages |
 
 So drawn lines don't show whether a recogniser gets safer on real print. That is why it isn't enough to pass this test.
 
@@ -128,19 +128,20 @@ So drawn lines don't show whether a recogniser gets safer on real print. That is
 
 The first round read four of the sets, with 6 and 54 when clean and 2 and 69 when blurred, against 6 and 56, and 3 and 72 before. The third read only three of them and was stopped, because the receipts had already decided.
 The prediction counted something else, one of the readings that the reader joins. Counted like that, it was 28 and 76 when clean and 17 and 132 when blurred before, and 29 and 73, and 15 and 125 with the
-second round. **That prediction failed too:** training on drawn slices of emojis hardly
-changes whole pages.
+second round. Even so, the prediction's own numbers for the one before can't be repeated exactly. **That prediction failed too:** training on drawn slices of emojis hardly
+changes whole pages. No number beside an emoji was lost, as predicted: 0 of 164, 216 and 128 in the three rounds.
 
 **A rule that failed as well.** We tried to drop words of one or two letters that the reader is less than 60% sure of. It looked good, with 61 such scraps in 34,500 words, but that was counted on the wrong
-data, one of the joined readings: most of them are never given anyway. In what the reader gives, the rule takes away 11 of 35,381 words, and 130 other scraps stay. In a review it dropped 23 of 1,438 units that were right on blurred
-drawings, such as the "ml" of "Dose 5 ml". A unit that vanishes without a sign is worse than a stray letter, so the rule isn't in the reader.
+data, one of the joined readings: most of them are never given anyway. In what the reader gives, the rule takes away 11 of 35,381 words, and 130 other scraps stay. In a review it dropped 23 of 1,330 units that were right on blurred or
+shrunk drawings, such as the "ml" of "Dose 5 ml". A unit that vanishes without a sign is worse than a stray letter, so the rule isn't in the reader.
 
-**Seeds.** The first, third and fifth run have the program's own lines. The second has `--seed 20270103` and the fourth `20270107`. The runs of TXT-001 have 20270102, 20270104 and 20270106; the output of the first
-wasn't kept. In the outputs that are here, "before" is an older recogniser, so the numbers of the one before come from a second reading of the same lines.
+**Seeds.** The first, third and fifth run have the program's own lines. The second has `--seed 20270103` and the fourth `20270107`. The runs of TXT-001 have 20270102, 20270104 and 20270106. In
+their outputs "before" is an older recogniser. So the one before this experiment read the same lines in runs of its own: the [first](first-run-txt-001-before.txt), [second](second-run-txt-001-before.txt) and
+[fourth](fourth-run-txt-001-before.txt), where it stands as "retrained". The counts on 3,000 more sums and codes, and those on whole pictures, have no output here.
 
 ## What this doesn't show
 
-- **Blur, photographs and worn print.** The drawn lines are clean. The real pictures were few: 30 scanned receipts, 20 photographed ones and 30 signs.
+- **Blur, photographs and worn print.** The drawn lines are clean. The real pictures were few: 30 scanned receipts, 20 photographed ones, 30 signs and, for one round, 30 slides.
 - **Whether other training would do.** All three rounds went on from the same recogniser with much the same drawn lines. More lines of real print could do better, and nobody tried.
 - **Pictures that nobody has seen.** The practice pictures have decided things before, also which mix of weights went into the test. The three rounds were tested one after the other, so the later ones were made with the results of the earlier ones in mind.
 - **Anything new when it is repeated.** The three recognisers aren't in this repository, so `go run .` compares the one before with itself and ends well, although all five runs here ended with a failure. It becomes a test again
