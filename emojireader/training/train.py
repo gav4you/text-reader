@@ -36,6 +36,7 @@ web pictures.
 """
 import argparse
 import base64
+import html
 import json
 import math
 import os
@@ -86,6 +87,42 @@ def outlined(tile, r):
     if r.random() < 0.75:
         ink = np.maximum(ink, (colour @ np.float32([0.3, 0.59, 0.11]) < r.uniform(0.15, 0.4)) * a[..., 0])
     return ink.astype(np.float32)
+
+
+TYPED = ("- - – – — + + × ÷ = ? ! ?! !! * / | ~ # @ & % ° © ® ™ ✓ ✗ ★ ☆ → ← ↑ ↓ ▶ ◀ ▲ ▼ ◆ ◇ ♪ … ( ) [ ] ^ _ < > : ; , ' \" { } $ € £ ¥ § ¶ † ∞ ≈ ≠ ≤ ≥ √ "
+         "0 1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z a b d e g i k l o p q r t v x z").split()
+# Dots, circles and squares are left out: cut out alone and in colour, they are 🔴 and its like.
+LABELS = ("OK NEW FREE COOL UP NG ID SOS VS ABC abc abcd ABCD 123 1234 WC ATM TOP END BACK ON SOON P A B AB O CL M i 10 18 100 AI PRO HOT SALE HD 4K 5G 24 7 "
+          "1 2 3 4 5 6 8 9 0 12 17 31 99 99+ 24/7 GO NO YES OFF IN OUT EN FR DE ES IT X XL S L JS TS C R T K N V W F G ? ! + - × % $ € # & @").split()
+
+
+def signs(page, faces, folder, rng, many=1400):
+    """Typed signs, letters and digits, each as large as its square: how much ink is where. The namer sees them so when they are taken for an emoji."""
+    out = []
+    while len(out) < many:
+        some = rng.sample(faces, 3)
+        cells = [f'<span style="font:{rng.choice(f["weights"])} 60px \'{f["family"]}\',sans-serif">{html.escape(rng.choice(TYPED))}</span>' for f in some for _ in range(48)]
+        for tile in sheet(page, cells, ART, ART, face_css(folder, some))[..., 3]:
+            ys, xs = np.nonzero(tile > 40)
+            if len(ys):
+                x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+                n, x, y = max(x1 - x0, y1 - y0, 6), (x0 + x1) // 2, (y0 + y1) // 2
+                part = cv2.copyMakeBorder(tile, n, n, n, n, cv2.BORDER_CONSTANT, value=0)[y + n - n // 2:y + 2 * n - n // 2, x + n - n // 2:x + 2 * n - n // 2]
+                out.append(cv2.resize(part, (ART, ART), interpolation=cv2.INTER_CUBIC))
+    return np.stack(out[:many])
+
+
+def button(rng, size, face):
+    """A letter, a number or a short word on a coloured button or circle, as HTML: text, though some emojis look so."""
+    text = rng.choice(LABELS) if rng.random() < 0.7 else str(rng.randint(0, 120))
+    fill = f"hsl({rng.randint(0, 359)},{rng.randint(35, 95)}%,{rng.randint(25, 60)}%)"
+    paint = f"background:{fill};color:{rng.choice(['#fff', '#fff', '#fff', '#111'])}" if rng.random() < 0.75 else f"border:{max(1, size // 14)}px solid {fill};color:{fill}"
+    round_ = len(text) < 3 and rng.random() < 0.6
+    shape = (f"width:{size}px;height:{size}px;line-height:{size}px;border-radius:50%;font-size:{size * rng.uniform(0.45, 0.65):.1f}px" if round_ else
+             f"height:{size}px;line-height:{size}px;padding:0 {size * rng.uniform(0.15, 0.5):.1f}px;border-radius:{size * rng.choice([0, 0.15, 0.25, 0.5]):.1f}px;"
+             f"font-size:{size * rng.uniform(0.45, 0.8):.1f}px")
+    return (f'<span style="display:inline-block;box-sizing:content-box;text-align:center;font-family:\'{face["family"]}\',sans-serif;font-weight:{rng.choice([400, 700, 700])};'
+            f'white-space:nowrap;{shape};{paint}">{html.escape(text)}</span>')
 
 
 def sheet(page, items, w, h, css=""):
@@ -143,12 +180,17 @@ def draw(a):
             rows = [f'<span style="font:{rng.choice(f["weights"])} {rng.randint(57, 75)}px \'{f["family"]}\';white-space:nowrap">'
                     f'{words.line().replace("&", "+").replace("<", "")[:12]}</span>' for f in some for _ in range(12)]
             text.append(sheet(page, rows, WORD, ART, face_css(a.fonts, some))[..., 3])
+        plain = signs(page, faces, a.fonts, rng)
+        labels = []
+        for _ in range(12):
+            some = rng.sample(faces, 3)
+            labels.append(sheet(page, [button(rng, rng.randint(34, 88), rng.choice(some)) for _ in range(96)], ART, ART, face_css(a.fonts, some)))
         browser.close()
     photos = [cv2.imdecode(np.frombuffer(base64.b64decode(snapshot(rng).split(",")[1]), np.uint8), 1)[:, :, ::-1] for _ in range(60)]
     a.data.parent.mkdir(parents=True, exist_ok=True)
     a.data.write_bytes(pickle.dumps(dict(art=np.concatenate(art), label=np.array(label), icons=icons,
                                          mono=np.concatenate(mono), mono_label=np.array(ink_of),
-                                         text=np.concatenate(text), photos=np.stack(photos))))
+                                         text=np.concatenate(text), signs=plain, labels=np.concatenate(labels), photos=np.stack(photos))))
 
 
 def mirrors():
@@ -206,7 +248,7 @@ class Views(torch.utils.data.IterableDataset):
         return view
 
     def tile(self, r, what, ink):
-        """An emoji's number, -1 for an icon or -2 for a word, as a square of RGBA with the colours already multiplied by A."""
+        """An emoji's number, -1 for an icon, -2 for a word, -3 for a sign or -4 for a label, as a square of RGBA with the colours already multiplied by A."""
         if what > 0 and r.random() < 0.18:              # in black and white, or whatever colour the text has
             if what in self.inked and r.random() < 0.5:
                 mask = self.d["mono"][r.choice(self.inked[what])].astype(np.float32) / 255
@@ -235,7 +277,14 @@ class Views(torch.utils.data.IterableDataset):
             if r.random() < 0.1:
                 a = a * r.uniform(0.55, 1)
             return np.concatenate([colour * a, a], 2).astype(np.float32)
-        if what == -1:
+        if what == -4:
+            t = self.d["labels"][r.integers(len(self.d["labels"]))].astype(np.float32) / 255
+            return np.concatenate([t[..., :3] * t[..., 3:], t[..., 3:]], 2)
+        if what == -3:
+            mask = self.d["signs"][r.integers(len(self.d["signs"]))]
+            if r.random() < 0.85:                       # a coloured ! is more often an emoji
+                ink = np.full(3, ink.mean())
+        elif what == -1:
             mask = self.d["icons"][r.integers(len(self.d["icons"]))]
         else:
             x = r.integers(WORD - ART)
@@ -257,7 +306,7 @@ class Views(torch.utils.data.IterableDataset):
     def one(self, r):
         view, kind = self.back(r), r.random()
         light = view.mean()
-        what = int(r.choice(self.have)) if kind < 0.71 else -1 if kind < 0.86 else -2 if kind < 0.96 else -3
+        what = int(r.choice(self.have)) if kind < 0.68 else -1 if kind < 0.79 else -2 if kind < 0.86 else -3 if kind < 0.915 else -4 if kind < 0.97 else -5
         ink = np.full(3, r.random()) if r.random() < 0.5 else r.random(3)
         if abs(ink.mean() - light) < 0.3:
             ink = np.full(3, (light + 0.5) % 1)
@@ -266,7 +315,7 @@ class Views(torch.utils.data.IterableDataset):
             if r.random() < 0.45:
                 other = int(r.choice(self.have)) if r.random() < 0.5 else -2
                 view = self.lay(view, self.tile(r, other, ink), x + side * size * r.uniform(1, 1.35), y, size, size)
-        if what > -3:
+        if what > -5:
             wide = size * r.uniform(0.88, 1.12)
             corners = r.normal(0, 0.03 * wide, (4, 2)) if r.random() < 0.5 else 0
             view = self.lay(view, self.tile(r, what, ink), x, y, wide, size, r.normal(0, 0.09), corners)

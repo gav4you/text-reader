@@ -7,7 +7,8 @@
     python -m emojireader.training.empty                                           # photos and receipts without emojis
     cp work/emoji-finder.pt work/before.pt
     python -m emojireader.training.finder train --start work/before.pt --empty work/no-emojis --minutes 70 --rate 4e-4
-    python -m emojireader.training.finder draw --pages 300 --calm 0.7 --seed 3 --ink      # the same with emojis in black and white, for a last round
+    python -m emojireader.training.finder draw --pages 300 --calm 0.7 --seed 3 --ink      # the same with emojis in black and white, for one more round
+    python -m emojireader.training.finder draw --pages 300 --calm 1 --seed 4 --alike 0.6      # the same with signs, letters and labels, for the last one
     python -m emojireader.training.finder export
 
 For each point of a grid of 4 by 4 pixels it says whether the middle of an
@@ -92,8 +93,10 @@ def in_ink(rng, of=("fluent-emoji-flat", "noto", "fxemoji", "emojitwo")):
     return out
 
 
-def calm_page(rng, text, fonts, icons, art, files, plain, w=1920, h=1000):
-    """A page with much room on it: few lines on one background, some of them only an emoji, an icon or both."""
+def calm_page(rng, text, fonts, icons, art, files, plain, w=1920, h=1000, alike=0.0):
+    """A page with much room on it: few lines on one background, some of them only an emoji, an icon or both. `alike`: the share of
+    lines with signs, single letters and digits, and labels on coloured buttons, which are no emojis either."""
+    from .train import TYPED, button
     bg, ink = colours(rng)
     paint = css(bg)
     if rng.random() < 0.2:
@@ -119,6 +122,11 @@ def calm_page(rng, text, fonts, icons, art, files, plain, w=1920, h=1000):
                             others.widget(rng, size * rng.uniform(0.8, 1.4)), others.picture(rng.choice(photos), size * rng.uniform(1.2, 2.2), rng)])
         body = rng.choice([emoji, f"{emoji} {line}", f"{line} {emoji}", line, icon, f"{icon} {line}", f"{icon} {line} {emoji}",
                            other, f"{other} {line}", f"{other} {line}", f"{line} {other}", f"{other} {line} {emoji}"])
+        if rng.random() < alike:
+            sign, short = html.escape(rng.choice(TYPED)), "".join(line)[:14]
+            tag = button(rng, round(size * rng.uniform(1, 2)), face)
+            body = rng.choice([sign, sign, f"{sign} {short}", f"{short} {sign}", f"{sign} {emoji}", f"{emoji} {sign}", f"{rng.randint(0, 99)} {sign} {rng.randint(0, 99)}",
+                               tag, tag, f"{tag} {short}", f"{tag} {emoji}", f"{emoji} {tag}"])
         x = 20 + col * (w - 20) // cols
         out.append(f'<div style="position:absolute;left:{x}px;top:{y:.0f}px;font:{rng.choice(face["weights"])} {size}px \'{face["family"]}\',sans-serif;'
                    f'white-space:nowrap;line-height:1.5;color:{css(ink)}">{body}</div>')
@@ -129,7 +137,7 @@ def calm_page(rng, text, fonts, icons, art, files, plain, w=1920, h=1000):
 
 
 def draw_some(job):
-    seed, pages, group, folder, icons, art, files, plain, calm = job
+    seed, pages, group, folder, icons, art, files, plain, calm, alike = job
     from playwright.sync_api import sync_playwright
     rng, fonts, out = random.Random(seed), load(folder, group), []
     text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJIS, 0.45)
@@ -139,7 +147,7 @@ def draw_some(job):
         for _ in range(pages):
             some = rng.sample(fonts, min(8, len(fonts)))
             if rng.random() < calm:
-                body, height = calm_page(rng, text, some, icons, art, files, plain)
+                body, height = calm_page(rng, text, some, icons, art, files, plain, alike=alike)
             else:
                 body, _, height = page(rng, text, some, icons, art, 0.16, files)
             view.set_viewport_size({"width": 1920, "height": height + 10})
@@ -157,7 +165,7 @@ def draw(a):
         art = dict(random.Random(a.seed).sample(sorted(art.items()), 4)) | in_ink(random.Random(a.seed))
     plain = others.coloured(random.Random(3))
     a.out.mkdir(parents=True, exist_ok=True)
-    jobs = [(a.seed * 1000 + i, 5, a.group, a.fonts, icons, art, files, plain, a.calm) for i in range(math.ceil(a.pages / 5))]
+    jobs = [(a.seed * 1000 + i, 5, a.group, a.fonts, icons, art, files, plain, a.calm, a.alike) for i in range(math.ceil(a.pages / 5))]
     count = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, pages in enumerate(pool.map(draw_some, jobs)):
@@ -371,6 +379,7 @@ def main():
     p.add_argument("--pages", type=int, default=400)
     p.add_argument("--calm", type=float, default=0.6, help="the share of pages with much room on them")
     p.add_argument("--ink", action="store_true", help="mostly emojis in black and white, in the colour of the text")
+    p.add_argument("--alike", type=float, default=0, help="the share of lines with signs, single letters and labels, on pages with room")
     p.add_argument("--group", default="train")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--photos", default="work/photos")
