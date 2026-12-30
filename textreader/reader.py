@@ -51,6 +51,7 @@ DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 STROKES = frozenset("Il|i!") # alone beside a word, these may be a scrap of a letter or a rule
+ONES = str.maketrans("Il|", "111")
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
 DOUBTFUL = 0.9              # and if the recogniser is less sure of it than this: "Dec 26 2026" can be set just as tight
 RAISED = 8                  # rows of that strip by which a footnote's number stands higher than the word it follows
@@ -211,15 +212,20 @@ def regroup(lead, helper, rules, listed):
     return lead
 
 
-def cut(word, helper):
-    """The parts of a word that the helper has cut, "-1" and "1.8%" for "-11.8%": they stand close together on its line, and all
-    but the largest say what the word says there. A stroke alone may be a scrap or a rule. None if the word is whole."""
+def cut(word, helper, h):
+    """The parts of a word that the helper has cut, "-1" and "1.8%" for "-11.8%", of which h is one. They stand close together on
+    the word's line, and the others have what it has at about that place, so that a speck or a scrap isn't taken for a part."""
     x0, y0, x1, y1 = word.box
     parts = sorted((p for p in helper if x0 < (p.box[0] + p.box[2]) / 2 < x1 and y0 < (p.box[1] + p.box[3]) / 2 < y1), key=lambda p: p.box[0])
-    if not parts or any(b.box[0] - a.box[2] > 0.5 * (y1 - y0) for a, b in zip(parts, parts[1:])):
+    if any(b.box[0] - a.box[2] > 0.5 * (y1 - y0) for a, b in zip(parts, parts[1:])):
         return []
-    most = max(parts, key=lambda p: p.box[2] - p.box[0])
-    return [p for p in parts if p is most or p.text in word.text and p.text not in STROKES]
+    text = word.text.translate(ONES)
+
+    def there(p):
+        at = (p.box[0] - x0) / (x1 - x0) * len(text)
+        return p.text not in STROKES and any(m.start() - 1.5 <= at <= m.start() + 1.5 for m in re.finditer(f"(?={re.escape(p.text.translate(ONES))})", text))
+
+    return [p for p in parts if p is h or there(p)]
 
 
 def prefer(word, helper, rules, listed):
@@ -228,7 +234,7 @@ def prefer(word, helper, rules, listed):
     if not same:
         return word
     h = max(same, key=lambda h: iou(h.box, word.box))
-    parts = cut(word, helper)
+    parts = cut(word, helper, h)
     if any(p is not h and not h.box[0] < (p.box[0] + p.box[2]) / 2 < h.box[2] and not fills(p, rules, listed) for p in parts):
         # The part beside this one is too unsure to be added, and "1.8%" alone would be another number than "-11.8%".
         # Parts that spell the word speak for it, but not enough to shut out the next reading: "815,884.60" may be two columns.

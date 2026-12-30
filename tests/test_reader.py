@@ -859,6 +859,7 @@ def test_half_a_number_does_not_take_the_place_of_the_whole():
     assert merge([replace(whole, confidence=0.3)], [one, rest], Rules()) == [replace(whole, confidence=0.79)]
     assert merge([whole], [replace(one, box=(1192, 923, 1215, 951)), rest], Rules())[0].text == "-11.8%"     # a few pixels don't matter
     assert merge([whole], [one, replace(rest, text="7.8%")], Rules()) == [whole]       # nor half of another reading
+    assert merge([whole], [replace(one, text="-I"), rest], Rules()) == [whole]         # nor if the other half is misread
     sign, amount = Word("-", (1198, 930, 1206, 940), 0.6, "model@1x"), Word("11.8%", (1210, 923, 1257, 951), 0.99, "model@1x")
     assert merge([whole], [sign, amount], Rules())[0].text == "-11.8%"                 # a sign counts too
 
@@ -876,3 +877,8 @@ def test_a_cut_word_does_not_shut_out_better_readings():
     assert merge([wrong], [right, Word("I", (94, 0, 98, 20), 0.96, "model@1x")], Rules()) == [right]          # a scrap beside it
     wrong, right = Word("2,50O", (0, 0, 60, 20), 0.7, "model@2x"), Word("2,500", (0, 0, 60, 20), 0.99, "model@1x")
     assert right in merge([wrong], [right, Word("Tota", (0, 14, 45, 34), 0.8, "model@1x")], Rules())           # the next line
+    for text, better, speck in (("1,234,667", "1,234,567", "1"), ("1,25O.00", "1,250.00", "."), ("2026-12-3O", "2026-12-30", "-")):
+        wrong, right = Word(text, (0, 0, 100, 20), 0.7, "model@2x"), Word(better, (0, 0, 92, 20), 0.99, "model@1x")
+        assert merge([wrong], [right, Word(speck, (95, 0, 99, 20), 0.6, "model@1x")], Rules()) == [right]
+    wrong, right = Word("12O.50", (0, 0, 60, 20), 0.7, "model@2x"), Word("120.50", (0, 0, 58, 20), 0.99, "model@1x")
+    assert right in merge([wrong], [right, Word("50Total", (20, 0, 99, 20), 0.6, "model@1x")], Rules())        # a longer word across it
