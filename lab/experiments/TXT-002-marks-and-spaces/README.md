@@ -47,7 +47,26 @@ without spaces, and a lone one that isn't a litre.
 
 ## Result
 
-… What came out, with the raw output in a file next to this one. Failed runs belong here, too.
+**First run, 30 December 2026: this recogniser isn't kept,** because it got worse in two rows. Lines read wrong, all of the [output](first-run.txt):
+
+| Lines read wrong | Before | Retrained | PP-OCRv6 small |
+|---|---|---|---|
+| Sums and signs with spaces (500) | 356 | 71 | 274 |
+| The same without spaces (300) | 5 | **11** | 6 |
+| Litres (300) | 286 | 104 | 292 |
+| A lone one (300) | 179 | 145 | 176 |
+| A letter O before a number or sign (400) | 172 | 88 | 107 |
+| Postcodes and "No. 5" (400) | 29 | 15 | 65 |
+| Points, commas, colons and fractions (800) | 97 | 11 | 43 |
+
+The score noticed all 3,000 planted mistakes. In TXT-001, with 3,000 new lines, wrong amounts went from 22 to 18 of 2,000 and wrong formulas from
+81 to 56 of 600, but wrong codes with a zero from 35 to **41** of 400, such as "T0" read as "TO".
+
+**The prediction failed in three rows:** litres (35%, expected less than 15%), lone ones (48%, less than 10%) and letters O (22%, less than 15%).
+We were also wrong about the one before: it misread 95% of the litres and 60% of the lone ones, not at most 60% and 10%. The
+gap before a lone one is as wide as the gap that equal-width digits leave, so "13 1" and "131" look nearly the same.
+
+This one was chosen from five mixes of the old and the new weights by practice lines in other typefaces, before these lines were read.
 
 ## What this doesn't show
 

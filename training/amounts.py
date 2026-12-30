@@ -50,7 +50,7 @@ def formula(r):
 def place(r):
     """A short code with a zero, as rooms, shelves, seats and versions have. None that would be a formula with an O."""
     head, n = r.choice("ABCDEFGHIJKLMNPQRSTUVWXYZ"), r.randint(1, 9)
-    code = r.choice([f"{head}0{n}", f"{head}0{n}", f"{head}0{n}", f"{head}{n}0", f"{head}00{n}", f"{head}0{n}{r.randrange(10)}", f"{head}{n}0{r.randrange(10)}", f"{head}-0{n}", f"{r.choice('ABCDEFGHKLMNPRSTVW')}{head}0{n}", f"0{n}{head}", f"{n}0{head}", f"{head}0"])
+    code = r.choice([f"{head}0{n}", f"{head}0{n}", f"{head}0{n}", f"{head}{n}0", f"{head}00{n}", f"{head}0{n}{r.randrange(10)}", f"{head}{n}0{r.randrange(10)}", f"{head}-0{n}", f"{r.choice('ABCDEFGHKLMNPRSTVW')}{head}0{n}", f"0{n}{head}", f"{n}0{head}", f"{head}0", f"{head}0", f"{head}0"])
     if code.replace("0", "O") in FORMULAS:
         return place(r)
     return r.choice([lambda: code, lambda: code, lambda: f"{r.choice(['Room', 'Gate', 'Row', 'Unit', 'Level', 'Bay', 'Zone', 'Type', 'Page'])} {code}", lambda: f"{code} {r.randint(1, 99)}", lambda: f"{code}: {r.randint(1, 999)}", lambda: f"({code})", lambda: f"{code} {place(r)}"])()
@@ -65,11 +65,11 @@ def spaced(r):
         lambda: f"{n} {sign} {m}", lambda: f"{n} + {m} = {n + m}", lambda: f"{n + m} - {m} = {n}", lambda: f"{n} {r.choice('x×')} {m} = {n * m}", lambda: f"{x} = {n}", lambda: f"{x} + {n} = {m}", lambda: f"y = {n}{x} + {m}",
         lambda: f"{x}2 + {n}{x} + {m} = 0", lambda: f"{x} {sign} {n}", lambda: f"+ {n}", lambda: f"- {n}%", lambda: f"No. {n}", lambda: f"{n} / {m}", lambda: f"{n} of {m}", lambda: f"Rp. {n}",
         lambda: f"{out}{r.choice(['', r.choice(L)])}{r.randint(1, 20)} {r.randint(1, 9)}{inn}", lambda: f"{out}{r.randint(1, 9)}{r.choice(L)} {r.randint(1, 9)}{inn}", lambda: f"{out}{r.randint(0, 9)}{r.choice(L)} {r.randint(0, 9)}{r.choice(L)}{r.randint(0, 9)}",
-        lambda: f"{n} l", lambda: f"{n}.{r.randrange(10)} l", lambda: f"0.{r.randint(1, 9)} l", lambda: f".{r.randint(1, 9)} {r.choice(['mg', 'ml', 'g'])}", lambda: f"{n} {r.randint(1, 7)}/{r.choice([2, 4, 8])}\"", lambda: f"{r.randint(1, 7)}/{r.choice([2, 4, 8])}\"", lambda: f"{n}\" x {m}\"",
+        lambda: f"{n} l", lambda: f"{n} l", lambda: f"{n}.{r.randrange(10)} l", lambda: f"{n % 10}.{r.randrange(10)} l", lambda: f"0.{r.randint(1, 9)} l", lambda: f"{n} 1", lambda: f"{n} 1 {m}", lambda: f"{n % 10}.{r.randrange(10)} 1", lambda: f".{r.randint(1, 9)} {r.choice(['mg', 'ml', 'g'])}", lambda: f"{n} {r.randint(1, 7)}/{r.choice([2, 4, 8])}\"", lambda: f"{r.randint(1, 7)}/{r.choice([2, 4, 8])}\"", lambda: f"{n}\" x {m}\"",
         lambda: f"{r.choice(['TO', 'GO', 'NO', 'PO', 'NO.', 'P.O.', 'TOO', 'INTO'])} {n}", lambda: f"{r.choice(['A', 'B', 'AB', 'O'])}{r.choice('+-')}", lambda: f"{r.choice(['Blood', 'Type', 'Group'])} {r.choice(['O+', 'O-', 'O', 'AB+'])}",
         lambda: f"{r.randrange(24):02}:{r.randrange(60):02}:{r.randrange(60):02}", lambda: f"{r.randint(1, 9)}.{r.randrange(100):02}", lambda: f"{r.randint(1, 99)}{r.choice(',.')}{r.choice(['000', '500', f'{r.randrange(1000):03}'])}",
     ])()
-    return line.replace(" ", "") if r.random() < 0.2 else line
+    return line.replace(" ", "") if r.random() < 0.3 else line
 
 
 def other(r, text):
