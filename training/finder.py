@@ -8,12 +8,24 @@
 It starts from PP-OCRv6 small's line finder, which passes over most emojis. A
 frozen copy of it stays beside the one being trained and says what to answer
 everywhere except on lines with an emoji and on icons, which are to be left
-alone, so what it knows about ordinary text is kept. The copy sees the clean picture while the trained one sees a worn one.
+alone, so what it knows about ordinary text is kept. The copy sees the clean picture while the trained one
+sees a worn one.
+
+    python -m training.lines --whole --apart 0.35 --codes 0.12 --out work/pages-lead
+    python -m training.finder train --lead --camera 0.5 --data work/pages-lead --photos PHOTOS --out work/lead.pt
+    python -m training.finder export work/lead.pt --out textreader/models/lead.onnx
+
+trains the one that finds blurred lines at the larger size, beside PP-OCRv6's own: emojis are left to the
+other one, and it learns to see lines that a camera has blurred, letters far larger than usual, and prices as
+one piece. PHOTOS is a folder of photos in the form that training.lines --whole saves pages in, with no boxes: .pkl files
+with lists of (JPEG bytes, []). What to answer on them the donor and PP-OCRv6 medium's finder (--keen) say. Ours
+were from TextOCR's training part, which has to be downloaded and packed by hand (DONORS.md).
 """
 import argparse
 import math
 import pickle
 import random
+import re
 import time
 from pathlib import Path
 
@@ -24,6 +36,7 @@ import torch.nn.functional as F
 
 from textreader.reader import FINDER
 
+from .blur import camera, disc
 from .charset import EMOJI
 from .donor import fetch
 
@@ -34,6 +47,8 @@ SIZE = 640
 # The finder marks the core of a line, not all of it. Measured on the donor's own marks, in line heights.
 TOP, BOTTOM, SIDE = 0.30, 0.26, 0.20
 _EMOJI = set(EMOJI)
+PRICE = re.compile(r"\d[.,]\d")         # the donor cuts "25,000" at its comma
+HUGE = 2.5                             # enlarged more than this, letters are too large for the donor, which then looks at a smaller picture
 
 
 def from_donor(folder):
@@ -53,12 +68,20 @@ def has_emoji(text):
     return any(c in _EMOJI for c in text)
 
 
+def priced(text):
+    """A price that stands alone. In a line with more words the donor says where the words part."""
+    return PRICE.search(text) and len(text.split()) == 1
+
+
 def tensor(image):
     return torch.from_numpy((image.astype(np.float32) / 127.5 - 1).transpose(2, 0, 1))
 
 
-def wear(img, rng):
-    if rng.random() < 0.45:
+def wear(img, rng, share=0.0, h=0):
+    """A worn copy. `share` of them are blurred as by a camera, by the height `h` of their letters."""
+    if share and h and rng.random() < share:
+        img = camera(img, min(h, 200), rng)
+    elif rng.random() < 0.45:
         s = rng.uniform(0.5, 0.95)
         img = cv2.resize(img, None, fx=s, fy=s, interpolation=rng.choice([cv2.INTER_AREA, cv2.INTER_LINEAR]))
         img = cv2.resize(img, (SIZE, SIZE), interpolation=rng.choice([cv2.INTER_LINEAR, cv2.INTER_CUBIC]))
@@ -86,27 +109,44 @@ def marks(emojis, icons, shape):
 
 
 class Crops(torch.utils.data.Dataset):
-    def __init__(self, pages, batch, steps, seed):
-        self.pages, self.batch, self.steps, self.seed = pages, batch, steps, seed
+    def __init__(self, pages, batch, steps, seed, share=0.0, lead=False, photos=()):
+        self.pages, self.batch, self.steps, self.seed, self.share, self.lead = pages, batch, steps, seed, share, lead
+        self.photos = photos
 
     def __len__(self):
         return self.steps
 
-    def one(self, img, rows, rng):
+    def one(self, img, rows, rng, photo=False):
+        """`zoom` comes out below zero for a photo, which another teacher answers for."""
+        if photo and rng.random() < 0.5:                 # signs and labels often lean
+            turn = cv2.getRotationMatrix2D((img.shape[1] / 2, img.shape[0] / 2), rng.uniform(-20, 20), 1)
+            img = cv2.warpAffine(img, turn, img.shape[1::-1], borderMode=cv2.BORDER_REPLICATE)
         H, W = img.shape[:2]
-        side = min(int(SIZE / rng.uniform(0.6, 1.6)), H, W)
+        zoom = rng.uniform(0.9, 2.4) if photo else rng.uniform(1.5, 6) if self.lead and rng.random() < 0.4 else rng.uniform(0.6, 1.6)
+        side = min(int(SIZE / zoom), H, W)
         x, y = rng.randint(0, W - side), rng.randint(0, H - side)
         s = SIZE / side
         clean = cv2.resize(img[y:y + side, x:x + side], (SIZE, SIZE), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
         near = [(((a - x) * s, (b - y) * s, (c - x) * s, (d - y) * s), text) for (a, b, c, d), text in rows
                 if a < x + side and c > x and b < y + side and d > y]
-        core, area = marks([b for b, t in near if t and has_emoji(t)], [b for b, t in near if not t], (SIZE, SIZE))
-        return tensor(wear(clean, rng)), tensor(clean), torch.from_numpy(core), torch.from_numpy(area)
+        own = priced if self.lead else has_emoji
+        core, area = marks([b for b, t in near if t and own(t)], [b for b, t in near if not t and not self.lead], (SIZE, SIZE))
+        high = float(np.median([b[3] - b[1] for b, t in near if t] or [0]))
+        return tensor(wear(clean, rng, self.share, high)), tensor(clean), torch.from_numpy(core), torch.from_numpy(area), torch.tensor(-s if photo else s)
 
     def __getitem__(self, step):
         rng = random.Random(self.seed * 1_000_003 + step)
-        some = [decode(rng.choice(self.pages)) for _ in range(2)]            # kept packed: open pages would fill the memory
-        return [torch.stack(v) for v in zip(*(self.one(*some[i % 2], rng) for i in range(self.batch)))]
+        which = [bool(self.photos) and i % 2 == 1 for i in range(2)]
+        some = [decode(rng.choice(self.photos if w else self.pages)) for w in which]            # kept packed: open pages would fill the memory
+        return [torch.stack(v) for v in zip(*(self.one(*some[i % 2], rng, which[i % 2]) for i in range(self.batch)))]
+
+
+def keen(session, clean, zoom):
+    """What PP-OCRv6 medium's line finder marks in a crop, seen at the size the photo has: it is at its best there."""
+    side = max(224, min(SIZE, round(SIZE / max(1, zoom) / 32) * 32))
+    small = F.interpolate(clean[None], size=(side, side), mode="area")
+    marks = torch.from_numpy(session.run(None, {session.get_inputs()[0].name: small.numpy()})[0])
+    return F.interpolate(marks, size=(SIZE, SIZE), mode="bilinear")[0]
 
 
 def loss_of(got, teacher, core, area):
@@ -150,13 +190,22 @@ def train(a):
         model.load_state_dict(torch.load(a.start, weights_only=True))
     pages, dev = load(a.data), [decode(x) for x in load(a.dev)][::2]
     marked = [look(teacher, img) for img, _ in dev]
-    print(f"{len(pages)} pages; before", check(model, dev, marked), flush=True)
+    far = [(cv2.filter2D(img, -1, disc(0.3 * np.median([b[3] - b[1] for b, t in rows if t]))), rows) for img, rows in dev] if a.camera else []
+    def report():
+        return (check(model, dev, marked), *([{"out of focus": check(model, far, marked)}] if far else []))
+    print(f"{len(pages)} pages; before", *report(), flush=True)
+    if a.photos:
+        import onnxruntime as ort
+        some = ort.SessionOptions()
+        some.intra_op_num_threads = a.threads
+        some.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        medium = ort.InferenceSession(a.keen, some)
     for m in (teacher, model):
         m.to(memory_format=torch.channels_last)
     opt = torch.optim.AdamW(model.parameters(), lr=a.rate, weight_decay=0.01)
-    data = torch.utils.data.DataLoader(Crops(pages, a.batch, 10 ** 7, a.seed), batch_size=None, num_workers=1, prefetch_factor=4)
+    data = torch.utils.data.DataLoader(Crops(pages, a.batch, 10 ** 7, a.seed, a.camera, a.lead, load(a.photos) if a.photos else ()), batch_size=None, num_workers=1, prefetch_factor=4)
     start, told, total, seen = time.time(), 0.0, 0.0, 0
-    for step, (worn, clean, core, area) in enumerate(data):
+    for step, (worn, clean, core, area, zoom) in enumerate(data):
         done = (time.time() - start) / (a.minutes * 60)
         if done >= 1:
             break
@@ -164,6 +213,11 @@ def train(a):
         with torch.autocast("cpu", torch.bfloat16):
             with torch.no_grad():
                 guide = teacher(clean.to(memory_format=torch.channels_last)).last_hidden_state
+                for i in torch.nonzero(zoom > HUGE).flatten().tolist():
+                    small = F.interpolate(clean[i:i + 1], scale_factor=0.25, mode="area")
+                    guide[i:i + 1] = F.interpolate(teacher(small).last_hidden_state.float(), scale_factor=4, mode="bilinear").to(guide.dtype)
+                for i in torch.nonzero(zoom < 0).flatten().tolist():
+                    guide[i] = torch.maximum(guide[i].float(), keen(medium, clean[i], -float(zoom[i]))).to(guide.dtype)
             got = model(worn.to(memory_format=torch.channels_last)).last_hidden_state   # eval mode keeps the donor's batch statistics
         loss = loss_of(got.float()[:, 0], guide.float()[:, 0], core, area)
         opt.zero_grad()
@@ -174,10 +228,10 @@ def train(a):
         if done >= told:
             told += 0.1
             torch.save(model.state_dict(), a.out)
-            print(f"{done:4.0%} step {step} loss {total / seen:.3f}", check(model, dev, marked), flush=True)
+            print(f"{done:4.0%} step {step} loss {total / seen:.3f}", *report(), flush=True)
             total = seen = 0
     torch.save(model.state_dict(), a.out)
-    print("after", check(model, dev, marked), flush=True)
+    print("after", *report(), flush=True)
 
 
 class Plain(torch.nn.Module):
@@ -217,6 +271,10 @@ def main():
     t.add_argument("--start", help="a saved finder to go on from; the donor when left out")
     t.add_argument("--out", default="work/finder.pt")
     t.add_argument("--minutes", type=float, default=60)
+    t.add_argument("--camera", type=float, default=0.0, help="the share of the crops that get the blur of a camera")
+    t.add_argument("--lead", action="store_true", help="train the finder for blurred lines: text only, large letters and whole prices")
+    t.add_argument("--photos", help="a folder of photos packed as pages, the other half of the crops")
+    t.add_argument("--keen", default="work/finder-medium.onnx", help="PP-OCRv6 medium's line finder, which helps to answer for photos")
     t.add_argument("--batch", type=int, default=4)
     t.add_argument("--rate", type=float, default=2e-4)
     t.add_argument("--threads", type=int, default=3)
