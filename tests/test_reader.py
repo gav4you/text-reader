@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 from dataclasses import replace
 
 import numpy as np
@@ -26,8 +29,10 @@ from textreader.reader import (
     right_way,
     second_guess,
     settle,
+    spaces_between,
     split_words,
     tidy,
+    together,
     whole_emojis,
 )
 from textreader.recognizer import Recognizer, decode
@@ -427,6 +432,30 @@ def test_the_text_that_fits_all_strips_best_wins():
     assert weigh([word], strips, charset, skip=lambda text: True) == [word]
 
 
+@pytest.mark.parametrize("old, neighbour, pieces", [
+    (Word("abx", (0, 0, 27, 16), .96), None, [("a", .03, .07), ("b", .17, .2), ("xy", .3, .4)]),        # x is the end of this word, and mostly outside it
+    (Word("cd", (42, 0, 80, 16), .96), Word("ab", (0, 0, 41, 16), .96), [("bcd", .4, 1)])])              # b is the last letter of the word before
+def test_a_letter_between_two_words_neither_goes_nor_comes_twice(old, neighbour, pieces):
+    strips = [replace(one_word(scale, True, (" ".join(p[0] for p in pieces), .99)), words=[(t, .99, a, b) for t, a, b in pieces]) for scale in (1, 2)]
+    words = [old, neighbour] if neighbour else [old]
+    assert weigh(words, strips, "abcdefghijklmnopqrstuvwxyz@-. ", lambda text: False) == words
+
+
+def test_a_word_gives_back_the_first_letter_of_the_word_after_it():
+    page = [Word("abx", (0, 0, 20, 16), .96), Word("xy", (18, 0, 27, 16), .96)]                       # "SIMPLIFIEDT TAX"
+    pieces = [("ab", .03, .13), ("xy", .18, .33)]
+    strips = [replace(one_word(scale, True, ("ab xy", .99)), words=[(t, .99, a, b) for t, a, b in pieces]) for scale in (1, 2)]
+    letters = "abcdefghijklmnopqrstuvwxyz@-. "
+    assert [w.text for w in weigh(page, strips, letters, lambda text: False)] == ["ab", "xy"]
+    assert [w.text for w in weigh(page[:1], strips, letters, lambda text: False)] == ["abx"]            # nobody else has the x
+
+
+def test_a_word_whose_box_starts_late_keeps_its_first_letter_when_it_is_parted():
+    word, pieces = Word("abc", (13, 0, 80, 16), .96), [("a", 0, .2), ("b", .4, .6), ("c", .8, 1)]     # a lies mostly outside the box
+    strips = [replace(one_word(scale, True, ("a b c", .99)), words=[(t, .99, a, b) for t, a, b in pieces]) for scale in (1, 2)]
+    assert [w.text for w in weigh([word], strips, "abcdefghijklmnopqrstuvwxyz@-. ", lambda text: False)] == ["a", "b", "c"]
+
+
 def test_a_typeset_mark_is_not_held_against_a_word():
     charset, word = "abcdefghijklmnopqrstuvwxyz'’ ", Word("rock’n’roll", (0, 0, 80, 16), .9)
     strips = [one_word(scale, False, ("rock'n'roll", .6), ("rock'n'oll", .3), charset=charset) for scale in (1, 2)]
@@ -519,7 +548,7 @@ def test_a_dash_between_two_numbers_is_long_if_it_had_a_chance(read, at, chance,
 
 
 @pytest.mark.parametrize("read, chances, meant", [
-    ("it's", (.7, .7, .65, .05, .05), "it’s"), ("it’s", (.3, .1, .1, .05, .05), "it's"), ("it's", (.45,) * 5, "it's"), ("it's", (.45,) * 9, "it’s"),
+    ("it's", (.95, .95, .92, .3, .3), "it’s"), ("it’s", (.6, .4, .4, .05, .05), "it's"), ("it's", (.75,) * 5, "it's"), ("it's", (.75,) * 9, "it’s"),
     ("it's", (.9,) * 4, "it's"), ("f'it'", (.9,) * 5, "f'it'")])
 def test_the_apostrophes_of_a_page_decide_together_which_kind_they_are(read, chances, meant):
     lines = [[(c, 1.0, 0, 1, [0, 0, chance if c in "'’" else 0]) for c in read] for chance in chances]
@@ -557,6 +586,145 @@ def test_a_tight_space_goes_out_of_an_address_however_sure(read, gap, meant):
         chars.append((c, 0.99 if c == " " else 1.0, x / 400, (x + width) / 400))
         x += width + (0 if c == " " else 3)
     assert "".join(c[0] for c in respace(chars, crop)) == meant
+
+
+@pytest.mark.parametrize("read, gap, meant", [("BACC", 26, "B A C C"), ("123R", 26, "1 2 3 R"), ("12 3", 26, "1 2 3"), ("BACC", 14, "BACC"),
+                                             ("FOUNDATION", 26, "FOUNDATION"), ("12", 26, "1 2")])
+def test_letters_and_digits_as_far_apart_as_cells_are_parted_where_another_reading_has_a_space(read, gap, meant):
+    solid, wide = read.replace(" ", ""), 16 * 10 + 26 * 10
+    crop = np.full((48, wide, 3), 255, np.uint8)
+    chars = []
+    for k, c in enumerate(solid):
+        x = k * (16 + gap)
+        crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / wide, (x + 16) / wide))
+    for k in [k for k, c in enumerate(read) if c == " "]:                      # a space the recogniser is not sure of
+        chars.insert(k, (" ", 0.6, chars[k - 1][3], chars[k][2]))
+    def known(text):
+        return text == "FOUNDATION"
+
+    middles = [((k + 1) * (16 + gap) - gap / 2) / wide for k in range(len(solid) - 1)]
+    assert "".join(c[0] for c in respace(chars, crop, known, middles)) == meant
+    assert "".join(c[0] for c in respace(chars, crop, known)).replace(" R", "R") == read       # a letter after a digit has a rule of its own
+
+
+def columns(first, second, gap, end):
+    """Characters 16 wide and 4 apart in a strip, two groups of them `gap` apart, the last one `end` away from its end."""
+    wide = 20 * len(first + second) - 8 + gap + 10 + end
+    crop, chars, x = np.full((48, wide, 3), 255, np.uint8), [], 10
+    for k, c in enumerate(first + second):
+        x += gap - 4 if k == len(first) else 0
+        crop[10:38, x:x + 16] = 0
+        chars.append((c, 1.0, x / wide, min(1, (x + 16) / wide)))
+        x += 20
+    return chars, crop
+
+
+@pytest.mark.parametrize("gap, between", [(60, " "), (40, "")])
+def test_neighbours_a_column_apart_are_parted_whatever_they_are(gap, between):
+    chars, crop = columns("smith@mit.edu", "£592.52", gap, 10)
+    assert "".join(c[0] for c in respace(chars, crop)) == "smith@mit.edu" + between + "£592.52"
+
+
+@pytest.mark.parametrize("end, sure", [(10, 1.0), (-8, 0.4)])
+def test_a_letter_of_the_next_column_that_the_strip_cuts_is_no_more_than_a_guess(end, sure):
+    chars, crop = columns("#10212", "7", 60, end)
+    out = respace(chars, crop)
+    assert "".join(c[0] for c in out) == "#10212 7" and out[-1][1] == sure and min(c[1] for c in out[:-1]) == 1.0
+
+
+def test_a_number_set_wide_is_not_cut_beside_its_thin_one():
+    """A till sets every digit as wide as the next, so there is much room beside a 1."""
+    wide = 57 * 5
+    crop = np.full((48, wide, 3), 255, np.uint8)
+    chars = []
+    for k, c in enumerate("91000"):
+        middle, half = 57 * k + 28, 6 if c == "1" else 19
+        crop[10:38, middle - half:middle + half + 1] = 0
+        chars.append((c, 1.0, (middle - 4) / wide, (middle + 4) / wide))
+    assert "".join(c[0] for c in respace(chars, crop)) == "91000"
+
+
+def test_lone_letters_of_a_form_are_parted_where_another_reading_parts_them_but_digits_are_not():
+    grid = np.zeros((10, 4))
+    line = Strip.of(grid, [], np.eye(3, dtype=np.float32), (20, 200), 1, True)
+    others = [Word(t, (50 * k + 20, 0, 50 * k + 30, 20), 1.0) for k, t in enumerate("ABCD")]
+    def chars(text):
+        return [(c, 1.0, (50 * k + 15) / 200, (50 * k + 35) / 200) for k, c in enumerate(text)]
+    assert np.allclose(spaces_between(chars("ABCD"), line, others), [0.25, 0.5, 0.75])
+    assert np.allclose(spaces_between(chars("12CD"), line, others), [0.5, 0.75])
+    assert spaces_between(chars("ABCD"), line, []) == [] == spaces_between(chars("ABCD"), line, [Word("ABCD", (10, 0, 190, 20), 1.0)])
+
+
+def test_a_faint_number_beside_a_black_dot_stays_whole():
+    wide = 400
+    crop = np.full((48, wide, 3), 250, np.uint8)
+    crop[16:32, 4:20] = 0
+    crop[10:38, 50:130] = 235                                                   # what a blur leaves between letters
+    chars = [("•", 1.0, 4 / wide, 20 / wide), (" ", 1.0, 20 / wide, 50 / wide)]
+    for k, c in enumerate("1831"):
+        crop[10:38:4, 52 + 20 * k:56 + 20 * k] = 200
+        chars.append((c, 1.0, (50 + 20 * k) / wide, (66 + 20 * k) / wide))
+    chars += [(c, 1.0, (140 + 20 * k) / wide, (156 + 20 * k) / wide) for k, c in enumerate("ab")]
+    crop[10:38, 140:176] = 0
+    assert "".join(c[0] for c in respace(chars, crop, lambda text: False)).startswith("• 1831")
+
+
+def test_a_blurred_code_is_not_cut_between_a_letter_and_a_digit():
+    wide = 300
+    crop = np.full((48, wide, 3), 250, np.uint8)
+    chars = []
+    for k, c in enumerate("DCT2He"):
+        x = 20 + 40 * k
+        crop[10:38:4, x:x + 32] = 100 if k else 20
+        crop[10:38:4, x + 32:x + 40] = 195 if k == 2 else 170                   # the blur joins them, though more faintly here
+        chars.append((c, 1.0, x / wide, (x + 32) / wide))
+    assert "".join(c[0] for c in respace(chars, crop, lambda text: False)) == "DCT2He"
+
+
+def test_the_clear_finder_leads_unless_it_leaves_out_ink():
+    def quad(x0, x1):
+        return np.float32([[x0, 10], [x1, 10], [x1, 30], [x0, 30]])
+
+    image = np.full((40, 300, 3), 255, np.uint8)
+    for x in (10, 40, 110, 140):
+        image[12:28, x:x + 16] = 0
+    cells, row, word = [quad(8, 58), quad(108, 158)], quad(8, 158), quad(200, 260)
+
+    def spans(clear, blurred):
+        return sorted((int(q[0, 0]), int(q[1, 0])) for q in together(clear, blurred, image))
+
+    assert spans(cells, [row]) == [(8, 58), (108, 158)]
+    assert spans(cells[:1], [row]) == [(8, 158)]                             # the clear one lost half of the line
+    assert spans([row], cells) == [(8, 158)]
+    page = np.float32([[0, 0], [300, 0], [300, 41], [0, 41]])
+    assert spans([page], [row, word]) == [(8, 158), (200, 260)]              # one box around all, as it draws in a heavy blur
+    assert spans([], [row, word]) == [(8, 158), (200, 260)] and spans([word], []) == [(200, 260)]
+
+
+def test_the_raised_cents_of_a_price_stay_when_both_finders_see_them():
+    def quad(x0, y0, x1, y1):
+        return np.float32([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+
+    image = np.full((180, 320, 3), 255, np.uint8)
+    for x in (20, 90, 160):
+        image[50:130, x:x + 50] = 0
+    for x in (222, 246):
+        image[52:76, x:x + 18] = 0
+    price, cents = quad(12, 42, 270, 138), quad(216, 46, 270, 82)                # the box of the price reaches over the cents
+    kept = together([price, cents], [price + 2, cents + 1], image)
+    assert any(np.array_equal(q, price) for q in kept) and any(np.array_equal(q, cents) for q in kept)
+    assert len(kept) == 2
+
+
+def test_an_upright_line_of_one_finder_covers_the_pieces_of_the_other():
+    image = np.full((300, 60, 3), 255, np.uint8)
+    for y in range(20, 260, 30):
+        image[y:y + 20, 14:34] = 0
+    line = np.float32([[10, 270], [10, 12], [38, 12], [38, 270]])
+    half = np.float32([[10, 130], [10, 12], [38, 12], [38, 130]])
+    assert len(together([half], [line], image)) == 1 and np.array_equal(together([half], [line], image)[0], line)
+    assert np.array_equal(together([line], [half], image)[0], line)
 
 
 @pytest.mark.parametrize("read, at, meant", [("819x301", 3, "819x301"), ("kim88@mit.io", 2, "kim88@mit.io"), ("kim88", 2, "kim 88")])
@@ -609,6 +777,154 @@ def test_a_footnotes_raised_number_is_parted_from_its_word(read, foot, meant):
 @pytest.mark.parametrize("read, meant", [("Richarď's", "Richard's"), ("Roberť’s", "Robert’s"), ("loď", "loď"), ("ťuk", "ťuk")])
 def test_an_apostrophe_is_not_read_into_the_letter_before_it_too(read, meant):
     assert "".join(c[0] for c in tidy([(c, 1.0, 0, 1) for c in read])) == meant
+
+
+def test_a_turned_picture_is_read_the_right_way_up():
+    from textreader.turn import turned_back, turns_needed
+    image = Image.new("RGB", (420, 160), "white")
+    font = ImageFont.load_default(24)
+    for i, line in enumerate(("The invoice was paid", "Quarterly report 2026", "Meeting notes attached")):
+        ImageDraw.Draw(image).text((20, 15 + 45 * i), line, "black", font)
+    upright = np.asarray(image)
+    reader = TextReader(namer=None, second=None)
+    want = {w.text: w.box for w in reader.read(upright)}
+    assert {"invoice", "Quarterly", "2026", "attached"} <= set(want)
+    for quarter in (1, 2, 3):
+        turned = np.ascontiguousarray(np.rot90(upright, quarter))
+        assert turns_needed(turned, lambda p: reader.find_lines(p, 2), reader.recognize) == 4 - quarter
+        words = {w.text: w.box for w in reader.read(turned)}
+        assert set(words) == set(want)
+        for text, box in words.items():                         # the boxes are places in the turned picture
+            back = turned_back(box, quarter, upright.shape)      # turning it by `quarter` made it, so this undoes that
+            assert np.allclose(back, want[text], atol=3)
+
+
+def test_a_picture_without_text_is_not_turned():
+    from textreader.turn import turns_needed
+    reader = TextReader(namer=None, second=None)
+    noise = np.random.default_rng(0).integers(0, 255, (300, 200, 3), np.uint8)
+    for picture in (np.full((300, 200, 3), 255, np.uint8), noise):
+        assert turns_needed(picture, lambda p: reader.find_lines(p, 2), reader.recognize) == 0
+
+
+def test_a_table_with_a_long_label_up_its_side_is_not_turned():
+    from textreader.turn import turns_needed
+    font, image = ImageFont.load_default(24), Image.new("RGB", (560, 640), "white")
+    draw = ImageDraw.Draw(image)
+    for row in range(12):
+        for column in range(6):
+            draw.text((90 + 75 * column, 20 + 50 * row), str(37 * (6 * row + column + 1) % 90 + 10), "black", font)
+    label = Image.new("RGB", (600, 32), "white")
+    ImageDraw.Draw(label).text((5, 1), "Number of patients seen in every ward by week", "black", font)
+    image.paste(label.rotate(90, expand=True), (20, 20))
+    reader = TextReader(namer=None, second=None, keen=None)
+    assert turns_needed(np.asarray(image), lambda p: reader.find_lines(p, 2), reader.recognize) == 0
+
+
+def reads(sure):
+    """A recogniser that is as sure of a crop as its colour says: `sure` gives the chance for each colour. Numbers have two letters."""
+    return lambda crops: [([("8", sure[int(c[2, 2, 0])], 0, 1)] * (30 if c.shape[1] > 100 else 2), None) for c in crops]
+
+
+@pytest.mark.parametrize("over, up, turns", [(0.95, 0.99, 2), (0.99, 0.95, 0), (0.97, 0.97, 0)])
+def test_numbers_that_read_well_upside_down_do_not_keep_a_page_on_its_head(over, up, turns):
+    from textreader.turn import turns_needed
+    page, quads = np.full((400, 400, 3), 255, np.uint8), []
+    for i in range(12):                                         # three long lines, then nine numbers, each with a mark at both ends
+        x, y, w = (20, 20 + 30 * i, 300) if i < 3 else (20 + 60 * (i % 3), 120 + 30 * (i // 3), 30)
+        page[y:y + 20, x:x + w // 2], page[y:y + 20, x + w // 2:x + w] = (10, 20) if i < 3 else (30, 40)
+        quads.append(np.float32([[x, y], [x + w, y], [x + w, y + 20], [x, y + 20]]))
+    chances = {10: 0.80, 20: 0.99, 30: over, 40: up}            # the end that a crop begins with tells which way up it is
+    assert turns_needed(page, lambda p: quads if (p == page).all() else [], reads(chances)) == turns
+
+
+@pytest.mark.parametrize("size", [(9000, 2), (2, 9000), (3, 3)])
+def test_a_picture_a_few_pixels_thin_is_not_turned(size):
+    from textreader.turn import turns_needed
+    assert turns_needed(np.full((*size, 3), 255, np.uint8), None, None) == 0
+
+
+def test_a_tight_column_of_digits_is_not_a_turned_line():
+    """On its side "80808" makes as much sense."""
+    reader = TextReader(scales=(1,), threads=1, second=None, keen=None)
+    column = [Word(c, (12, 10 + 20 * i, 28, 28 + 20 * i), 1.0, "model@2x") for i, c in enumerate("80808")]
+    helper = Reading([Word("80808", (10, 8, 30, 110), 0.99, "third@1x")])
+    helper.turned.append((10, 8, 30, 110))
+    readings = [Reading(column), helper]
+    assert [w.text for w in reader.combine(readings)] == list("80808") and not reader.glimpsed(readings, reader.combine(readings))
+
+
+def test_a_letter_read_across_a_turned_line_goes():
+    reader = TextReader(namer=None, second=None, turn=False)
+    lead, helper = Reading([Word("T", (12, 40, 28, 60), 0.9), Word("2008", (100, 40, 150, 60), 0.99)]), Reading()
+    helper.turned.append((10, 10, 30, 110))
+    assert [w.text for w in reader.combine([lead, helper])] == ["2008"]
+
+
+def page_of(*rows):
+    return [Word(t, (90 * j, 40 * i, 90 * j + 80, 40 * i + 30), 0.99) for i, row in enumerate(rows) for j, t in enumerate(row.split())]
+
+
+def test_a_receipt_confirms_its_sums_and_points_at_a_wrong_digit():
+    from textreader.checks import check
+    rows = ["Tea 1 15,000", "Rice 2 24,400", "Subtotal 39,400", "Tax 3,940", "Total 43,340", "Cash 50,000", "Change 6,660"]
+    assert {c.kind: c.holds for c in check(page_of(*rows))} == {"change": True, "total": True, "lines": True}
+    words = page_of(*[r.replace("24,400", "21,400") for r in rows])
+    wrong = [c for c in check(words) if not c.holds]
+    assert [c.kind for c in wrong] == ["lines"] and "21,400" in {words[i].text for i in wrong[0].doubtful}
+    # A till that rounds is no wrong digit, and neither is a sum that fails in more than one.
+    for change in (("43,340", "43,341"), ("Tax 3,940", "Tax 1,000")):
+        assert all(c.holds for c in check(page_of(*[r.replace(*change) for r in rows[:5]])))
+
+
+def test_check_digits_put_a_misread_number_in_doubt():
+    from textreader.checks import check
+    good = {"card": "4111 1111 1111 1111", "book": "978-0-306-40615-7", "iban": "GB82 WEST 1234 5698 7654 32"}
+    for kind, text in good.items():
+        assert [(c.kind, c.holds) for c in check(page_of("Number " + text))] == [(kind, True)]
+        words = page_of("Number " + text.replace("1", "7", 1).replace("306", "806"))
+        assert [(c.kind, c.holds, len(c.doubtful)) for c in check(words)] == [(kind, False, len(text.split()))]
+    assert check(page_of("Order 1234 5678 9012", "Call 555 123 4567")) == []
+    assert [(c.kind, c.holds) for c in check(page_of("DE89 3704 0044 0532 0130 00"))] == [("iban", True)]     # no card number in its middle
+    assert [(c.kind, c.holds, len(c.words)) for c in check(page_of("ES91 2100 0418 4502 0005 1332 EUR"))] == [("iban", True, 6)]
+    assert check(page_of("Call 978 555 1234 978 555 9876")) == []
+
+
+def test_the_command_line_marks_unsure_words(tmp_path):
+    picture = tmp_path / "page.png"
+    image = Image.new("RGB", (420, 80), "white")
+    ImageDraw.Draw(image).text((20, 20), "Invoice 2026", "black", ImageFont.load_default(30))
+    image.save(picture)
+    run = subprocess.run([sys.executable, "-m", "textreader", str(picture), "--unsure", "--json"], capture_output=True, text=True, check=True)
+    assert [(w["text"], w["unsure"]) for w in json.loads(run.stdout)] == [("Invoice", False), ("2026", False)]
+
+
+def test_a_price_with_a_letter_in_it_is_doubtful():
+    from textreader.checks import letters
+    rows = ["Tea 12.00", "Rice 114.0C", "Milk 55.DC", "Oil S0.46", "Salt 1.50", "Total 1,382.96", "Box B12.5 v1.22 A4 USB3.00"]
+    words = page_of(*rows)
+    assert [words[c.words[0]].text for c in letters(words)] == ["114.0C", "55.DC", "S0.46"]
+    assert not letters(page_of("Water 36.5C", "Oven 20.0C", "Tea 12.00"))
+
+
+def test_unsure_words_are_given_only_when_asked_for_and_numbers_must_be_surer():
+    from textreader.checks import best_of, hard_to_read
+    def word(text, sure):
+        return Word(text, (0, 0, 9, 9), sure)
+    assert [w.unsure for w in (word("Total", 0.96), word("Total", 0.9), word("43.50", 0.96), word("43.50", 0.99))] == [False, True, True, False]
+    assert hard_to_read([word("a", 0.5), word("b", 0.99), word("c", 0.99)]) and not hard_to_read([word("a", 0.99)] * 5 + [word("b", 0.5)])
+    assert best_of([[word("invoice", 0.8)], [word("invoice", 0.99)], [word("it", 0.99)]]) == 1
+    reader = TextReader(namer=None, second=None, turn=False)
+    lines = [Word("faint", (0, 0, 50, 20), 0.3), Word("clear", (0, 40, 50, 60), 0.99), Word("smudge", (0, 80, 50, 99), 0.02)]
+    assert [w.text for w in reader.combine([lines])] == ["clear"]
+    assert [w.text for w in reader.glimpsed([lines], lines[1:2])] == ["faint"]
+    assert reader.glimpsed([lines], [Word("feint", (0, 0, 48, 20), 0.6)]) == []
+    helped = [lines, [Word("21", (90, 0, 120, 20), 0.72), Word("cleat", (0, 40, 50, 60), 0.7)]]              # only a helper saw this number
+    assert [w.text for w in reader.combine(helped)] == ["clear"]
+    assert [w.text for w in reader.glimpsed(helped, lines[1:2])] == ["faint", "21"]
+    reader.readings = lambda image: helped
+    page = np.full((120, 200, 3), 255, np.uint8)
+    assert [w.text for w in reader.read(page)] == ["clear"] and [w.text for w in reader.read(page, unsure=True)] == ["clear", "faint", "21"]
 
 
 def test_large_letters_that_both_sizes_miss_are_read_from_a_smaller_picture():
@@ -726,7 +1042,7 @@ def test_a_very_wide_strip_gets_a_margin_before_it_is_read_in_pieces(monkeypatch
 
     monkeypatch.setattr("textreader.reader.find", pieces)
     quad, = TextReader(tesseract=False).find_lines(np.zeros((200, 10000, 3), np.uint8), 2)
-    assert seen == [(2500, 10000, 3)] and quad[:, 1].tolist() == [-450, -450, -350, -350]
+    assert seen == [(2500, 10000, 3)] * 2 and quad[:, 1].tolist() == [-450, -450, -350, -350]
 
 
 @pytest.mark.parametrize("size", [(3, 3), (20, 3000), (3000, 20), (900, 60)])

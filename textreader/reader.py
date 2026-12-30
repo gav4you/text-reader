@@ -1,8 +1,8 @@
 """Finds the lines in a picture, reads them, and combines several readings.
 
-Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's own
-detector: it is best at ordinary text. At the smaller one by the copy we trained
-to notice emojis too. A small, quick recogniser reads every line. A larger one
+Lines are found at two sizes. At the larger one, which leads, by PP-OCRv6's detector and
+by a copy of it that we trained to see blurred lines, which adds what the first leaves out.
+At the smaller one by the copy we trained to notice emojis too. A small, quick recogniser reads every line. A larger one
 reads the lines it is unsure of again, and the emoji reader (emojireader/) has
 a second look at every emoji. Where the readings of a word differ, all the
 strips it was read from are asked again (evidence.py). Tesseract is an optional helper, off unless asked for: it
@@ -29,11 +29,14 @@ from .image import crop_quad, strip, turn
 from .namer import Namer
 from .recognizer import MODEL, Recognizer
 from .spelling import MARKS, Speller
+from .turn import turned_back, turns_needed
 
 SECOND = MODEL.with_name("latin-large.onnx")
 FINDER = MODEL.with_name("finder.onnx")
+LEAD = MODEL.with_name("lead.onnx")
 KEEN = MODEL.with_name("finder-medium.onnx")
-FINDERS = {1: FINDER, 2: None}
+FINDERS = {1: FINDER, 2: LEAD}
+GROW = {LEAD: 1.5}          # how far a mark is grown into a box, 1.6 elsewhere. This finder's marks are a little thicker, and a box too high makes small letters
 SHRUNK = (0.5, 0.25)      # in photographs both finders can lose text about 80 pixels tall, all of it, so it is looked for smaller too
 SHORT = 736               # the finders enlarge a picture whose shorter side has fewer pixels
 SMALLER = 0.7             # a copy that ends up larger than this share of the picture shows them nothing new
@@ -50,6 +53,10 @@ UPRIGHT = 1.5               # a line this many times taller than wide is also re
 DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
+APART = 20                  # and that part any two letters or digits: "B A C C" in a form, "1 2 3" over a score table
+STACK = 3                   # so many lone digits above each other are a column, not a line that runs up
+CUT_OFF = 0.4               # how sure to be of a letter that the end of its strip cuts
+COLUMN = 48                 # a gap as wide as the line is high parts columns, whatever stands beside it
 STROKES = frozenset("Il|i!") # alone beside a word, these may be a scrap of a letter or a rule
 ONES = str.maketrans("Il|", "111")
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
@@ -86,7 +93,8 @@ NAME = re.compile(r"[- ](?!(?:Kit|Toolkit|Design\w*|Components?|Elements?|Contro
 LONG_ENOUGH = 5             # short names look like listed words too often: "Hms" and "Hes"
 RUNNER_UP = {"@": 0.01, "I": 0.005, "AI": 0.0005, "–": 0.08}      # letters that really are an a or a bar stay well below these; two in three of the l in "Al" do
 MISTAKEN = str.maketrans("@I", "a|")       # an @ is read as a, and I as a bar, but hardly ever the other way round
-VOTE = 0.2, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
+VOTE = 0.5, 2               # the share of its rival from which a page's apostrophes are typeset, and what few of them must add
+DOUBT = 0.95, 0.98           # words and numbers below these are unsure
 LEVEL = str.maketrans("“”‘’–—−", "\"\"''---")
 ALIKE = str.maketrans("“”‘’–−—", "\"\"\'\'---")     # the larger recogniser is much better at telling these apart
 
@@ -97,6 +105,11 @@ class Word:
     box: tuple          # x0, y0, x1, y1 in the picture's pixels
     confidence: float   # 0 to 1
     source: str = ""
+
+    @property
+    def unsure(self):
+        """Whether a person should look at it. Numbers must be surer, since no sentence shows that one is wrong."""
+        return self.confidence < (DOUBT[1] if any(c.isdigit() for c in self.text) else DOUBT[0])
 
 
 @dataclass(frozen=True)
@@ -110,6 +123,7 @@ class Rules:
     digit: float = 0.97       # and for a lone digit, as in "(7)", or two letters of the third reading
     behind: float = 0.30      # a listed word replaces one that isn't when it is at most this much less sure
     keep: float = 0.50        # words below this are dropped
+    glimpse: float = 0.10     # but those from here on are given to who asks for unsure words too
 
 
 def iou(a, b):
@@ -498,9 +512,12 @@ def second_guess(chars, charset):
     return out
 
 
-def respace(chars, crop, listed=lambda text: None):
+def respace(chars, crop, listed=lambda text: None, spaces=()):
     """Mends spaces by the width without ink. One goes in between a letter and a digit that stand clearly apart, as in
-    table cells that almost touch, or after the I of "Ialready". One goes out of a number or an address that is no wider there than between its letters."""
+    table cells that almost touch, or after the I of "Ialready",
+    and between any two that stand as far apart as cells do, if another reading of the line has one of its `spaces` there. The
+    gap alone doesn't tell, unless it is as wide as a table's columns are apart: a till's "91000" has as much room
+    beside its thin 1 as many cells. One goes out of a number or an address that is no wider there than between its letters."""
     solid = [i for i, c in enumerate(chars) if not c[0].isspace()]
     pairs = [(i, j) for i, j in zip(solid, solid[1:]) if j - i < 3]
     asked = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalpha() and chars[j][0].isdigit()]
@@ -510,33 +527,66 @@ def respace(chars, crop, listed=lambda text: None):
     glued = [(m.start(), m.start() + 1) for m in GLUED.finditer(text) if m[0].lower() not in NAMES and listed(m[1]) and listed(m[0]) is False]
     link = {m.start(k) for m in LINK.finditer(text) for k in range(1, 4) if m[k]}
     doubt = [(k - 1, k + 1) for k in link | {m.start(1) for m in CUT.finditer(text) if chars[m.start(1)][1] < DOUBTFUL}]
-    if not asked and not doubt and not glued:
+    far = [(i, j) for i, j in pairs if j == i + 1 and chars[i][0].isalnum() and chars[j][0].isalnum()
+           and any(chars[i][2] + chars[i][3] < 2 * x < chars[j][2] + chars[j][3] for x in spaces)]
+    if not pairs:
         return chars
     line = strip(crop).astype(np.float32).mean(2)
     if np.ptp(line) < FAINT:
         return chars
-    ink = np.ptp(line[8:40], 0) > max(25, np.ptp(line) / 4)
+    dark = np.ptp(line[8:40], 0)
+    ink = dark > max(25, np.ptp(line) / 4)
 
-    def blank(i, j):
+    def blank(i, j, ink=ink):
         """The widest stretch without ink between two characters."""
         a, b = (int((chars[k][2] + chars[k][3]) / 2 * len(ink)) for k in (i, j))
         most = run = 0
-        for dark in ink[a:b + 1]:
-            run = 0 if dark else run + 1
+        for inked in ink[a:b + 1]:
+            run = 0 if inked else run + 1
             most = max(most, run)
         return most
 
+    def clear(i, j):
+        """The same, judged by how dark the two are: beside a black bullet, or where letters differ in weight, a blur seems blank."""
+        a, b = (int((chars[k][2] + chars[k][3]) / 2 * len(ink)) for k in (i, j))
+        weaker = min(dark[max(0, k - 12):k + 13].max(initial=0) for k in (a, b))
+        return blank(i, j, dark > min(max(12, 0.3 * weaker), max(25, np.ptp(line) / 4)))
+
+    listed_at = {k for m in re.finditer(r"[^\W\d_]+", text) if len(m[0]) > 2 and listed(m[0]) for k in range(*m.span())}
+    far = [(i, j) for i, j in far if not {i, j} <= listed_at and clear(i, j) >= APART]
     others = [blank(i, j) for i, j in pairs if j == i + 1 and (i, j) not in asked + glued]
+    # columns of a table: far wider than a letter, in a line whose other letters stand close
+    far += [(i, j) for i, j in pairs if j == i + 1 and (i, j) not in far and len(others) > 3
+            and blank(i, j) >= max(COLUMN, 4 * np.median(others)) and clear(i, j) >= COLUMN]
     if len(others) < 2:                                                     # nothing to tell how wide the letters are spaced
-        return chars
+        asked = doubt = glued = []
+    # a letter a column away from the rest and cut by the end of the strip is the edge of another word: no more than a guess
+    cut = [k for (i, j), k, end in ((pairs[0], pairs[0][0], ink[:2]), (pairs[-1], pairs[-1][1], ink[-2:]))
+           if (i, j) in far and blank(i, j) >= COLUMN and end.any()]
+    chars = [(c[0], min(c[1], CUT_OFF), *c[2:]) if k in cut else c for k, c in enumerate(chars)]
     out = list(chars)
-    for i, j in sorted(asked + doubt + glued, reverse=True):
-        if (i, j) in doubt:
-            if blank(i, j) <= max(others) + CLOSE:
+    for i, j in sorted({*asked, *doubt, *glued, *far}, reverse=True):
+        if (i, j) in far:
+            out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
+        elif (i, j) in doubt:
+            if blank(i, j) <= max(others) + CLOSE and clear(i, j) < APART:
                 del out[j - 1]
-        elif blank(i, j) > max(others) + CLOSE if (i, j) in glued else blank(i, j) >= max(GAP, 2 * np.median(others)):
+        elif blank(i, j) > max(others) + CLOSE if (i, j) in glued else clear(i, j) >= max(GAP, 2 * np.median(others)):
             out.insert(j, (" ", 1.0, chars[i][3], chars[j][2]))
     return out
+
+
+def spaces_between(chars, strip, words):
+    """Where in a strip two characters that stand side by side belong to different ones of the `words` that another reading
+    found there. Never between two digits: that reading also cuts numbers that are set wide."""
+    def owner(c):
+        x0, y0, x1, y1 = strip.box((c[2] + c[3]) / 2, (c[2] + c[3]) / 2)
+        x, y, reach = (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0) / 4             # the box of a lone letter can be a thin line
+        return next((w for w in words if w.box[0] - reach <= x <= w.box[2] + reach and w.box[1] <= y <= w.box[3]), None)
+
+    owners = [owner(c) for c in chars] if words else []
+    return [(a[3] + b[2]) / 2 for a, b, v, w in zip(chars, chars[1:], owners, owners[1:])
+            if v and w and v is not w and (a[0].isalpha() or b[0].isalpha())]
 
 
 def part_notes(chars, crop):
@@ -609,6 +659,50 @@ def settle(first, second, listed=lambda text: None):
     return out
 
 
+def together(clear, blurred, image):
+    """The lines of two finders. PP-OCRv6's own parts table cells and lone letters better, ours still sees blurred lines.
+    So its boxes stand unless they leave out ink of a line that ours found, and ours fill the rest."""
+    def flat(quads):
+        return [(*q.min(0), *q.max(0)) for q in quads]
+
+    def bare(box, parts):
+        """Whether what `parts` leave out of a level box is blank paper."""
+        x0, y0, x1, y1 = (max(0, int(round(float(v)))) for v in box)
+        grey = image[y0:y1, x0:x1].astype(np.float32).mean(2)
+        if x1 - x0 < y1 - y0:
+            grey, parts, x0 = grey.T, [(p[1], p[0], p[3], p[2]) for p in parts], y0
+        rows = len(grey) // 5
+        grey = grey[rows:len(grey) - rows]                                  # the lines above and below may reach in
+        if not grey.size:
+            return True
+        edge, left = max(2, len(grey) // 4), np.ones(grey.shape[1], bool)
+        for p in parts:
+            left[max(0, int(p[0]) - x0 - edge):max(0, int(p[2]) - x0 + edge)] = False
+        away = np.abs(grey - np.median(grey)).max(0)
+        return (away[left] > max(12, away.max() / 4)).sum() <= edge
+
+    def high(quad):
+        return min(np.linalg.norm(quad[0] - quad[3]), np.linalg.norm(quad[0] - quad[1]))
+
+    ours = flat(blurred)                                   # in a blur, theirs can run several lines or the whole picture together
+
+    def several(quad, box):
+        """Whether it runs lines of ours together, which then hold all that it does. The raised 99 of a price is no such line."""
+        low = [b for o, b in zip(blurred, ours) if _centre_in(b, box) and high(quad) > 2 * high(o)]
+        return low and bare(box, low)
+
+    clear = [q for q, box in zip(clear, flat(clear)) if not several(q, box)]
+    theirs = flat(clear)
+    out, gone = [], set()
+    for quad, box in zip(blurred, ours):
+        inside = [i for i, t in enumerate(theirs) if _centre_in(t, box)]
+        if any(_centre_in(box, t) for t in theirs) or (inside and bare(box, [theirs[i] for i in inside])):
+            continue
+        out.append(quad)
+        gone.update(inside)
+    return [q for i, q in enumerate(clear) if i not in gone] + out
+
+
 class Reading(list):
     """The words of one reading, with the strips they were read from and the emojis found in the whole picture."""
     def __init__(self, words=(), strips=(), emojis=(), turned=()):
@@ -620,11 +714,12 @@ class Reading(list):
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND, keen=KEEN):
+                 finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND, keen=KEEN, turn=True):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to do without the emoji reader. `language`: the word list
         that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without. `keen`: the
-        larger line finder of an extra reading, which PP-OCRv6's own recogniser does; None to do without it."""
+        larger line finder of an extra reading, which PP-OCRv6's own recogniser does; None to do without it.
+        `turn`: whether to turn a picture that lies on its side or stands on its head before reading it."""
         import rapidocr
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
@@ -642,14 +737,16 @@ class TextReader:
                                     "EngineConfig.onnxruntime.intra_op_num_threads": threads or -1,
                                     **{f"Det.{k}": v for k, v in how.items()}})
 
-        made = {f: finder(f) for f in {finders.get(s) for s in (*scales, *SHRUNK)}}
+        made = {f: finder(f, unclip_ratio=GROW.get(f, 1.6)) for f in {finders.get(s) for s in (*scales, *SHRUNK)}}
         self.finders = {s: made[finders.get(s)] for s in (*scales, *SHRUNK)}
         self.third = None
         if keen:
             self.finders["keen"] = finder(keen, thresh=0.2, box_thresh=0.45, unclip_ratio=1.4)      # the limits its makers set
             own = Path(rapidocr.__file__).with_name("models") / "PP-OCRv6_rec_small.onnx"
             self.third = Recognizer(own, threads, charset=self.recognize.charset)
+        self.helper = finder(None) if finders.get(max(scales)) == LEAD else None
         self.scales = scales
+        self.turn = turn
         self.rules = rules
         found = shutil.which("tesseract") is not None
         if tesseract and not found:
@@ -657,23 +754,29 @@ class TextReader:
         self.tesseract = found if tesseract is None else tesseract
 
     def find_lines(self, image, scale=1):
-        """Corner points of each line, in reading order. `image` is RGB, already at that scale."""
+        """Corner points of each line. `image` is RGB, already at that scale."""
+        found = self.find_with(self.finders[scale], image, scale == "keen")
+        return together(self.find_with(self.helper, image), found, image) if self.helper and scale == max(self.scales) else found
+
+    @staticmethod
+    def find_with(finder, image, keen=False):
         high, wide = image.shape[:2]
         pad = max(0, 2 * max(wide // 8, 30) - high) // 2 if wide > 8 * high or high <= 30 else 0       # RapidOCR sets such a strip in a margin
         high += 2 * pad
         size = high * wide * max(1, SHORT / min(high, wide)) ** 2
-        if scale == "keen" and size > THIN * LARGE and min(high, wide) < SHORT:
+        if keen and size > THIN * LARGE and min(high, wide) < SHORT:
             return []                                          # a strip that would be enlarged beyond measure
-        if size > (LARGE // 4 if scale == "keen" else LARGE):       # it takes several times the memory
+        if size > (LARGE // 4 if keen else LARGE):       # it takes several times the memory
             framed = cv2.copyMakeBorder(image, pad, pad, 0, 0, cv2.BORDER_REPLICATE) if pad else image
-            return [np.asarray(b, np.float32) - np.float32([0, pad]) for b in find(self.finders[scale], framed[:, :, ::-1])]
-        found = self.finders[scale](image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
+            return [np.asarray(b, np.float32) - np.float32([0, pad]) for b in find(finder, framed[:, :, ::-1])]
+        found = finder(image[:, :, ::-1], use_det=True, use_cls=False, use_rec=False)
         boxes = getattr(found, "boxes", None)
         return [] if boxes is None else [np.asarray(b, np.float32) for b in boxes]
 
-    def correct(self, chars, grid, crop):
+    def correct(self, chars, grid, crop, spaces=()):
         chars = tidy(second_guess(chars, self.recognize.charset))
-        chars = respace(self.spell(chars, grid), crop, self.spell.lists) if self.spell else respace(chars, crop)
+        listed = {"listed": self.spell.lists} if self.spell else {}
+        chars = respace(self.spell(chars, grid) if self.spell else chars, crop, spaces=spaces, **listed)
         return part_notes(chars, crop)
 
     def read_once(self, image, scale=1, quads=None):
@@ -694,7 +797,8 @@ class TextReader:
             line = split_words(chars)
             out.strips.append(Strip.of(grid, line, back, crop.shape[:2], scale, False, crop))
             if i in seconds:
-                other = split_words(self.correct(*seconds[i], crop))
+                spaces = [(c[2] + c[3]) / 2 for c in chars if c[0] == " "]            # the larger one leaves out spaces between lone digits
+                other = split_words(self.correct(*seconds[i], crop, spaces))
                 if not chars and not (len(other) == 1 and other[0][0] in DIGITS):       # the first often leaves out a lone digit
                     continue
                 out.strips.append(Strip.of(seconds[i][1], other, back, crop.shape[:2], scale, True, crop))
@@ -800,22 +904,63 @@ class TextReader:
             out.append(self.read_tesseract(image))
         return out
 
-    def combine(self, readings):
+    def turned(self, readings):
+        """The places of lines that run up or down, and those that only look so: a column of lone digits set tight, of which
+        each has been read by itself. "80808808" makes as much sense lying on its side."""
+        places, stacks = [t for r in readings for t in getattr(r, "turned", ())], []
+        for t in places:
+            alone = [w for w in readings[0] if len(w.text) == 1 and w.text.isalnum() and w.confidence >= self.rules.fill and _inside(w.box, t) > 0.7]
+            if len(alone) >= STACK and sum(w.box[3] - w.box[1] for w in alone) > 0.5 * (t[3] - t[1]):
+                stacks.append(t)
+        return [t for t in places if t not in stacks], stacks
+
+    def combine(self, readings, rules=None):
         lead, *helpers = readings
-        turned = [t for r in readings for t in getattr(r, "turned", ())]           # read across, an 8 in such a line looks like "∞"
-        lead = [w for w in lead if any(map(str.isalnum, w.text)) or not any(_inside(w.box, t) > 0.7 for t in turned)]
+        rules = rules or self.rules
+        turned, stacks = self.turned(readings)                                     # read across, an 8 in such a line looks like "∞", a 1 like "T"
+        helpers = [[w for w in h if not any(_inside(w.box, t) > 0.7 for t in stacks) or len(w.text) == 1] for h in helpers] if stacks else helpers
+        lead = [w for w in lead if len(w.text) > 1 and any(map(str.isalnum, w.text)) or not any(_inside(w.box, t) > 0.7 for t in turned)]
         for helper in helpers:
-            lead = merge(lead, helper, self.rules, self.listed)
-        lead = [w for w in lead if w.confidence >= self.rules.keep]
+            lead = merge(lead, helper, rules, self.listed)
+        lead = [w for w in lead if w.confidence >= rules.keep]
         strips = [s for r in readings for s in getattr(r, "strips", ())]
         again = disputed(lead, strips, _has_emoji) if self.second else []
+        others = [w for r in readings for w in r if w.source.startswith("third")]
         for s, (chars, grid) in zip(again, self.second([s.crop for s in again]) if again else []):
-            strips.append(Strip.of(grid, split_words(self.correct(chars, grid, s.crop)), s.back, s.size, s.scale, True, s.crop))
+            spaces = spaces_between(chars, s, others)
+            chars = self.correct(chars, grid, s.crop, spaces)
+            seen = [(c[2] + c[3]) / 2 for c in chars if c[0] == " "]
+            for x in spaces:                                   # the larger one leaves out spaces between lone letters, so its chances are no evidence
+                if any(abs(x - v) < 0.5 / len(grid) for v in seen):
+                    grid = np.array(grid)
+                    grid[int(x * len(grid))] *= 0.1
+                    grid[int(x * len(grid)), self.recognize.charset.index(" ") + 1] = 0.9
+            strips.append(Strip.of(grid, split_words(chars), s.back, s.size, s.scale, True, s.crop))
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         lead = place(plainer(gather(lead, self.listed), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
                      lambda *w: Word(*w, "emojis"), _is_emoji)
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
-    def read(self, image):
-        """The words in an RGB picture (a Pillow image or a uint8 array)."""
-        return self.combine(self.readings(rgb(image)))
+    def glimpsed(self, readings, words):
+        """The words below the limit, and those that only another reading saw, where `words` has nothing."""
+        turned, stacks = self.turned(readings)
+        more = [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
+        more += sorted((w for r in readings[1:] for w in r if w.confidence >= self.rules.glimpse
+                        and not any(_inside(w.box, t) > 0.7 for t in turned + stacks)), key=lambda w: -w.confidence)
+        out = []
+        for w in more:
+            if w.unsure and not _has_emoji(w.text) and not any(touches(w.box, v.box) for v in [*words, *out]):
+                out.append(replace(w, confidence=round(w.confidence, 4)))
+        return out
+
+    def read(self, image, unsure=False):
+        """The words in an RGB picture (a Pillow image or a uint8 array). Their boxes are places in the picture as it was given.
+
+        `unsure` also gives the words that are otherwise dropped, because more of them are wrong than right."""
+        image = rgb(image)
+        turns = turns_needed(image, lambda picture: self.find_with(self.finders[max(self.scales)], picture), self.recognize) if self.turn else 0
+        readings = self.readings(np.ascontiguousarray(np.rot90(image, turns)))
+        words = self.combine(readings)
+        if unsure:
+            words += self.glimpsed(readings, words)
+        return [replace(w, box=turned_back(w.box, turns, image.shape)) for w in words] if turns else words

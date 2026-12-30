@@ -27,7 +27,7 @@ for word in reader.read(Image.open("page.png")):
 
 A picture is read at its own size and at double size, and the two are joined.
 A picture above 3 megapixels is only doubled if it holds letters small enough
-to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory in all.
+to gain from it. A 12-megapixel photo of a receipt takes 2.5 to 3 GB of memory in all.
 `TextReader(scales=(1,))` leaves the double size out and takes about half the time.
 `TextReader(tesseract=True)`, or `--tesseract`, also asks
 [Tesseract](https://github.com/tesseract-ocr/tesseract) if it is installed.
@@ -35,8 +35,9 @@ to gain from it. A 12-megapixel photo of a receipt takes about 2.5 GB of memory 
 ## How well it reads
 
 Scored once, on pages nobody had looked at, with every model and setting already fixed.
-The last rule for spaces in addresses, the present emoji reader (both below) and the present
-small recogniser came later and aren't in these numbers. The new emoji reader names more emojis. What the new recogniser changed is [further down](#photographs-of-print).
+The last rule for spaces in addresses, the present emoji reader, the line finder for blurred lines and both
+present recognisers (all below) came later and aren't in these numbers. The new emoji reader names more emojis.
+What the new small recogniser changed is [further down](#photographs-of-print).
 Version 0.2 had no word list and no larger recogniser.
 "Blurred" is the same page shrunk to 70%, enlarged again and saved as a poor JPEG. A
 word counts only if every character is right.
@@ -121,9 +122,10 @@ What the tables do not show:
   (l, I and 1, or rn read as m), a lost colon ("https//nrk.ly") and lost accents. When blurred, words with
   accents are the worst: 92 of 508 are missed, which is half of all misses there. In made-up words
   such as "iIsms", I and l can't be told apart in many fonts. `python -m benchmark.codes` draws such pages.
-- **It is slow:** 20 to 40 seconds on one processor core for such a page, against
-  5 for PP-OCRv6. Every emoji now adds about a second, so pages with some took a third to a half longer than before. The third reading and the closer look at large, turned and missed
-  lines take about a third of that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
+- **It is slow:** 20 to 40 seconds on one processor core for such a page before it learned to read blurred
+  photographs, against 5 for PP-OCRv6, and about half as long again since. Six small drawn pages of tables and forms
+  went from 10.4 to 15.9 seconds each on one core, and from 3.9 to 6.0 on four. Every emoji adds about a second. The third reading and the closer look at large, turned and missed
+  lines took about a third of the time before that. `scales=(1,)`, `second=None` and `keen=None` each make it faster.
 - **Tesseract corrected nothing** as a helper on the practice pages, so it is off by default. It may
   earn its place with languages this model has not learned.
 
@@ -187,7 +189,7 @@ With the whole reader, on practice pictures:
 
 - **On photographed and scanned receipts it mended 24 numbers and broke 11.** Six of the 11 differ only in a space. The others are "BP0.5" read as
   "BPO.5", "60.000" as "60,000", "24,000" as "24.000" in a clean and a blurred copy of one photo, and a lost "3/4\"". That was
-  measured with [a version of the reader](https://github.com/gav4you/text-reader/pull/17) that isn't in yet.
+  measured with an earlier version of [the joined readings](https://github.com/gav4you/text-reader/pull/17) that the reader has now.
 - **It can lose or move a space, and once a sign, and be sure of itself.** A review drew 1,832 lines with prices, codes and sums and read
   each one clean and blurred. 34 that were right before broke and 109 were mended, not counting what the changed rules mend. Of the 34, 17 are spaces or a lost sign, such as "x2 + 2x + 1 = 0" read as "x2 +2x 1 = 0" and "M1 1AE"
   as "M11AE". No price, date, time, dosage or phone number broke.
@@ -198,11 +200,17 @@ With the whole reader, on practice pictures:
 
 ## How it works
 
-Nine networks and a word list, all run on the processor:
+Before anything else it finds out [which way up the picture is](textreader/turn.py). A page
+photographed on its side was read as nothing at all. The way up was right for 135 of 144
+practice pictures, among them all 36 that were upright. One in which it finds fewer than 40 letters is left as it is. It takes about
+two seconds on one processor core. `TextReader(turn=False)` does without it.
 
-1. **The line finder** marks where lines are. PP-OCRv6's own does it at double
-   size and leads, because it is best at ordinary text. A copy trained to
-   notice emojis does it at the picture's own size and fills in. Large letters
+Ten networks and a word list, all run on the processor:
+
+1. **The line finder** marks where lines are, at double size. PP-OCRv6's own leads, because it
+   parts the cells of a table best. A copy trained to still see lines that a camera has
+   blurred adds what it leaves out. Another copy, trained to notice emojis, works at the
+   picture's own size and fills in. Large letters
    are also looked for at the picture's own, half and quarter size, and a line
    that runs up or down is turned before it is read. Large pictures go through
    in pieces ([finder.py](textreader/finder.py)).
@@ -232,6 +240,19 @@ Nine networks and a word list, all run on the processor:
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
 
+[checks.py](textreader/checks.py) can go over the words afterwards. `check(words)` adds up a
+receipt and tries the check digits of card, book and bank account numbers. It confirms the
+numbers that agree and points at those that may be misread, also at a price with a letter in it, such as
+"114.0C". It never changes one.
+
+`reader.read(picture, unsure=True)`, or `--unsure`, also gives the words that are otherwise
+dropped, and `word.unsure` tells which ones a person should look at. Without it a word below 0.5 is
+left out without a sign. Words must reach 0.95 to count as sure and numbers 0.98. A missing
+full stop is a mistake that can still pass as sure: "2.5" read as "25". `hard_to_read(words)` in checks.py
+tells when a third or more are unsure, so that a sharper picture can be asked for. With several photos
+of one page, `best_of(readings)` picks the one that was read best. On six practice pages, each blurred
+in three ways, that gave 96.0% of the words against 91.6% for one photo.
+
 Some look-alikes are settled by their neighbours:
 
 - A small l among capitals is read as I ("VIl", "FlFA"), except in formulae
@@ -255,12 +276,17 @@ Some look-alikes are settled by their neighbours:
 - In "they'11" the two ones become letters, and in "Ox1ABE" the O a zero.
 - An apostrophe inside a word is typeset ("it’s") or plain ("it's"), and the two
   look much alike. When a page has five or more, they decide together, and the fewer there
-  are, the surer they must be. On 16 practice pages full of them the reader gets 987 of
-  993 typeset words and 991 of 994 plain ones right, and 906 and 966 when blurred. A page that mixes both kinds comes
+  are, the surer they must be. On 16 practice pages full of them, each drawn with
+  either kind, the reader gets all 277 words with typeset and 256 of 277 with plain ones right, and 255 and 241 when blurred. A page that mixes both kinds comes
   out with one, and on a page with only a few, typeset ones are often read as plain.
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
+- A gap as wide as the line is high, and four times as wide as the line's other gaps, parts two columns, whatever stands beside it.
+- Where a gap is too narrow to tell, PP-OCRv6's own recogniser parts lone letters ("A B C D" in the boxes of a form), but never two digits.
+  It also cuts codes: "SW1A2AA" set in wide boxes may come back as "SW 1A 2AA" or letter by letter. The letters are right, the word isn't.
+- A letter that touches the end of its strip and stands a column away from the others is only a guess: it is mostly a sliver of the next
+  column's first letter.
 - A space in a number or an address ("SKU-67 152", "kim @mit.io") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
   letters of that line. In "http: //" and in "www.mit. edu" the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a
@@ -276,6 +302,65 @@ turned into the word it resembles: on small blurred lines of 153 names, brands
 and abbreviations picked after the settings were fixed, it broke 5 words that
 had been read right ("Quito" became "Quite") and repaired 14, out of 4,059. On 12 practice pages
 full of such words it changed one miss of 1,967.
+
+## Photos out of focus
+
+The [Helsinki Deblur Challenge 2021](https://doi.org/10.5281/zenodo.4916176) photographed random letters and
+digits, so nothing can be guessed, a little further out of focus at each step. Half of its photos were kept for
+practice. This is the other half, read with everything fixed: ten photos a step, about 290 letters, and from step
+10 on six photos, about 175. "With unsure words" also counts those of `unsure=True`.
+
+| Step of blur | PP-OCRv6 small: right | Before: right | Now: right | wrong | With unsure words: right | wrong |
+|---|---|---|---|---|---|---|
+| 0 to 3 | 99.3% to 100% | 99.3% to 100% | 99.3% to 100% | at most 0.7% | the same | the same |
+| 4 | 99.0% | 99.3% | 99.7% | 0.3% | 99.7% | 0.3% |
+| 5 | 88% | 78% | 90% | 3% | 96% | 3% |
+| 6 | 30% | 10% | 69% | 4% | 89% | 8% |
+| 7 | 0% | 0% | 55% | 7% | 81% | 16% |
+| 8 | 0% | 0% | 60% | 5% | 84% | 13% |
+| 9 | 0% | 0% | 30% | 4% | 69% | 22% |
+| 10 | 0% | 0% | 0% | 0% | 48% | 38% |
+| 11 | 0% | 0% | 0% | 0% | 20% | 50% |
+| 12 | 0% | 0% | 0% | 0% | 9% | 29% |
+| 13 and 14 | 0% | 0% | 0% | 0% | 1% | 5% |
+
+What is neither right nor wrong wasn't read.
+
+- **It is not 100%, and no reader can bring back every letter here.** From step 6 on a person should check what it says.
+- **Trust only the words that aren't `unsure`.** Over steps 5 to 9 none of the 20 sure words was wrong, against 96 of
+  the 161 unsure ones. On the practice half none of 28 was. That is few words, so it is no promise. One sure word was
+  wrong at step 4, of 24. From step 6 on hardly any word is sure.
+- **Without looking at `unsure`, one letter in nine that it gives at step 7 is wrong.**
+- **Before the look we expected up to 5 points less than on the practice half.** Steps 7 and 9 came out 8 points
+  lower, the others level or better. An earlier version had been scored on these photos once; nobody opened
+  those results or changed anything because of them before this look.
+
+Photographed pages, also kept apart until the end: 105 photos of printed pages lying at an angle
+([SmartDoc 2015, challenge 2](https://zenodo.org/records/2572929)), put upright first. Words found, in any order:
+
+| Photos | PP-OCRv6 small | Before | Now |
+|---|---|---|---|
+| Sharp (35 photos, 17,417 words) | 96.4% | 97.6% | 98.9% |
+| Soft (70 photos, 34,834 words) | 94.0% | 98.2% | 98.8% |
+
+- **Nearly all of the gain over "before" is one page**, photographed twice: 311 and 224 of its 379 words are found, against 81 and 60. Without it
+  the sharp photos have 99.3% against 99.2%, the soft ones 99.3% against 99.1%.
+- **It is slow on such photos:** 65 to 70 seconds each with three or four read at once, against 43 to 50 before and 7 for PP-OCRv6.
+- **The first run of the soft photos failed** for lack of memory, with four read at once on a computer with 15 GB. It gave no score.
+  The second, with three, is the one in the table.
+
+These photos say nothing about a shaken camera, coloured print, handwriting or the prices on a blurred receipt.
+
+Ordinary pages change little. On 20 practice pages, 5,121 instead of 5,120
+of 5,136 words are right when clean, and 9,995 instead of 9,970 of 10,272 over two kinds of blur. Codes and
+addresses win. Real web pages lose 16 of 6,156 words, all of them blurred; in an earlier run most were a plain apostrophe taken for a typeset one.
+More icons are read as text: 20 instead of 14 of 426 when clean, 34 instead of 20 of 852 when blurred. On 27 drawn pages of
+tables, forms and prices, 2,645 instead of 2,641 of 2,793 words are right when clean and 2,601 instead of 2,591 when blurred.
+Lone letters side by side can come out as one word there, such as the sizes "S M L" as "SML", and one blurred "5th" was read as "Sth".
+
+On practice receipts 2,156 instead of 2,113 of 3,332 words are right when scanned, and 399 instead of 395 of 431
+when photographed. Among them are 1,225 numbers, of which 1,077 instead of 1,045 are right: 39 were mended and 7 broke. Of the 7,
+three lost or moved a space. The others are "60.000" read as "60,000", "24,000" as "24.000", "(@0%)" as "(80%)" and "BP0.5" as "BPO.5".
 
 ## Train it
 
@@ -315,6 +400,10 @@ python -m training.train --donor work/medium --emoji 0.1 --rate 4e-4 --minutes 1
 python -m training.blend work/large.pt --with work/earlier.pt --donor work/medium --out work/larger.pt
 python -m training.export work/larger.pt --half --donor work/medium --out textreader/models/latin-large.onnx
 ```
+
+The larger one then had three more rounds with `--camera 0.4` to `0.5`, which blurs that share of the lines
+as a camera does, and with lines cut from real photos of receipts and signs. That made it far too ready to
+see typeset apostrophes in blurred pages, so a page now needs more of them to count as typeset.
 
 Both were then trained for another round or two on lines with many codes, addresses and
 foreign names, which they read worst. The recogniser forgets whatever such lines
@@ -377,6 +466,9 @@ python -m training.lines --whole --pages 200 --out work/pages
 python -m training.lines --whole --pages 8 --seed 900 --group dev --out work/pages-dev
 python -m training.finder train --minutes 60 && python -m training.finder export
 ```
+
+The one for blurred lines, about two hours. The commands are at the top of `training/finder.py`. The words
+of some lines are drawn far apart, or it learns to join the cells of a table when they are blurred.
 
 The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).
 

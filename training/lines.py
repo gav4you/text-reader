@@ -99,7 +99,7 @@ def texture(rng, w=640, h=360):
     return "data:image/jpeg;base64," + base64.b64encode(data).decode()
 
 
-def page(rng, text, fonts, icons, art, lone, files, count=130):
+def page(rng, text, fonts, icons, art, lone, files, count=130, apart=0.0):
     """The page, its height and the true text of every marked place: "" for a lone icon, None for one beside words."""
     rows, truth, y = [], [], 4
     photos = [texture(rng)] + [snapshot(rng, files) for _ in range(7)]
@@ -133,11 +133,16 @@ def page(rng, text, fonts, icons, art, lone, files, count=130):
             face = rng.choice(fonts)
             spacing = rng.choice([0, 0, 0, 0, -0.02, 0.03, 0.08]) * size
             gap = rng.uniform(-0.06, 0.25) * size if rng.random() < 0.25 else 0   # words closer or wider apart than usual
+            if apart and rng.random() < apart:            # so far that they are cells of a table and no longer one line
+                gap = rng.uniform(0.6, 2.5) * size
             label = line
             shown = html.escape(line)
             if rng.random() < 0.10 and " " in line:      # a bold label beside plain text
                 head, tail = shown.split(" ", 1)
                 shown = f"<b>{head}</b> {tail}"
+            if apart and rng.random() < 0.2:             # raised numbers of footnotes, which stay apart from the word
+                shown = " ".join(w + f'<sup style="font-size:.7em">{rng.choice(["{}", "[{}]"]).format(rng.randint(1, 99))}</sup>' if rng.random() < 0.3 else w
+                                 for w in shown.split(" "))
             style = rng.choice([None, *art])
             if style:
                 # Each line bends its emojis a little, so the shape is learned and not one exact drawing.
@@ -179,7 +184,7 @@ def page(rng, text, fonts, icons, art, lone, files, count=130):
 
 def draw(job):
     """Lines cut from drawn pages, or with `whole` the pages themselves with the place of every line."""
-    seed, pages, group, folder, icons, art, whole, share, lone, files, marks, codes = job
+    seed, pages, group, folder, icons, art, whole, share, lone, files, marks, codes, apart = job
     from playwright.sync_api import sync_playwright
     rng = random.Random(seed)
     fonts = load(folder, group)
@@ -192,7 +197,7 @@ def draw(job):
             view = browser.new_page(viewport={"width": 1920, "height": 1000}, device_scale_factor=scale)
             for _ in range(part):
                 some = rng.sample(fonts, min(8, len(fonts)))
-                body, truth, height = page(rng, text, some, icons, art, lone, files)
+                body, truth, height = page(rng, text, some, icons, art, lone, files, apart=apart)
                 view.set_viewport_size({"width": 1920, "height": height + 10})
                 view.set_content(f"<style>{face_css(folder, some)}body{{margin:0;background:#fff}}svg{{width:100%;height:100%}}</style>{body}")
                 view.evaluate("Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]).then(() => true)")
@@ -265,6 +270,7 @@ def main():
     p.add_argument("--icons", type=float, default=0.10, help="the share of lone icons, which are to be left unread")
     p.add_argument("--marks", type=float, default=0.02, help="the share of words with an apostrophe or a range of numbers")
     p.add_argument("--codes", type=float, default=0.03, help="the share of words that are codes, addresses, exact numbers or have accents")
+    p.add_argument("--apart", type=float, default=0.0, help="the share of lines with words as far apart as in a table, for the line finder")
     p.add_argument("--whole", action="store_true", help="save whole pages, to train the line finder")
     a = p.parse_args()
     t0 = time.time()
@@ -272,7 +278,7 @@ def main():
     art = emoji_art.load()
     a.out.mkdir(parents=True, exist_ok=True)
     share = [a.pages // a.workers + (i < a.pages % a.workers) for i in range(a.workers)]
-    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos), a.marks, a.codes) for i, n in enumerate(share)]
+    jobs = [(a.seed * 1000 + i, n, a.group, a.fonts, icons, art, a.whole, a.emoji, a.icons, samples(a.photos), a.marks, a.codes, a.apart) for i, n in enumerate(share)]
     total = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, rows in enumerate(pool.map(draw, jobs)):
