@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .charset import LATIN
 from .fonts import load
-from .words import MONTHS, Text, dictionary
+from .words import MONTHS, Text, alike, dictionary
 
 PRINTERS = ("mono", "code", "courier", "cousine", "condensed", "narrow", "arimo", "lekton", "b612", "trispace")
 PLAIN = frozenset(map(chr, range(32, 127))) | {"£", "€"}         # what every one of these fonts holds
@@ -31,13 +31,13 @@ SIGNS = ("$", "$", "€", "£", "Rp", "Rp ", "Rp. ", "RM", "USD ", "kr ", "")
 class Slip:
     """Random lines as receipts and tickets have them."""
 
-    def __init__(self, text, seed, prices=0.0):
-        self.text, self.rng, self.prices = text, random.Random(seed), prices
+    def __init__(self, text, seed, prices=0.0, codes=0.0):
+        self.text, self.rng, self.prices, self.codes = text, random.Random(seed), prices, codes
 
     def number(self):
         r = self.rng
         n = r.choice([r.randrange(10), r.randrange(100), r.randrange(1000), r.randrange(10 ** 6), r.randrange(1, 900) * 500, r.randrange(1, 200) * 1000])
-        point = r.choice(",..")
+        point = r.choice(",,.")                               # as on real receipts, where most write 24,000
         whole = f"{n:,}".replace(",", point if r.random() < 0.9 else "")
         cents = r.choice(["", "", "00", f"{r.randrange(100):02}", f"{r.randrange(100):02}"])
         return whole + ((("." if point == "," else ",") if n > 999 else r.choice("...,")) + cents if cents else "")
@@ -53,8 +53,11 @@ class Slip:
 
     def line(self):
         """Mostly with every digit as likely as the next. Real prices are full of zeros, and teach the reader to take a faint 9 or 6 for one."""
+        r = self.rng
+        if r.random() < self.codes:
+            return r.choice([lambda: alike(r), lambda: alike(r), lambda: f"{r.choice(HEADS)}{r.choice([':', ' :', ' #', ''])} {alike(r)}", lambda: f"{alike(r)} {self.number()}", lambda: f"{self.thing()} {alike(r)}"])().strip()[:44]
         line = self.usual()
-        return line if self.rng.random() < 0.3 else re.sub(r"\d", lambda _: self.rng.choice("0123456789"), line)
+        return line if r.random() < 0.3 else re.sub(r"\d", lambda _: r.choice("0123456789"), line)
 
     def usual(self):
         r, d = self.rng, lambda n: "".join(self.rng.choice("0123456789") for _ in range(n))
@@ -158,10 +161,10 @@ def printed(line, face, r):
 
 
 def some(job):
-    count, seed, fonts, group, prices = job
+    count, seed, fonts, group, prices, codes = job
     r = random.Random(seed)
     text = Text(dictionary(held=group != "train"), LATIN, seed=seed)
-    slip, out = Slip(text, seed + 1, prices), []
+    slip, out = Slip(text, seed + 1, prices, codes), []
     faces = [Path(fonts) / group / f["family"] / f"{w}.woff2" for f in load(fonts, group) if any(k in f["family"] for k in PRINTERS) for w in f["weights"]]
     data = {f: f.read_bytes() for f in faces if f.exists()}
     while len(out) < count:
@@ -178,12 +181,13 @@ def main():
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--group", default="train")
     p.add_argument("--prices", type=float, default=0.0, help="the share of lines that are only prices, where a comma and a full stop must be told apart")
+    p.add_argument("--codes", type=float, default=0.0, help="the share of lines with a code, where S and 5, 1 and l, 0 and O must be told apart")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    jobs = [(min(500, a.lines - n), a.seed * 100_003 + n, a.fonts, a.group, a.prices) for n in range(0, a.lines, 500)]
+    jobs = [(min(500, a.lines - n), a.seed * 100_003 + n, a.fonts, a.group, a.prices, a.codes) for n in range(0, a.lines, 500)]
     with ProcessPoolExecutor(a.workers) as pool:
         rows = [r for part in pool.map(some, jobs) for r in part]
     a.out.write_bytes(pickle.dumps(rows))

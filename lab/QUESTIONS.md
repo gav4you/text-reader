@@ -8,6 +8,8 @@ The numbers here are from its [README](../README.md) of 25 December 2026. Pull r
 [3](https://github.com/gav4you/text-reader/pull/3) and [7](https://github.com/gav4you/text-reader/pull/7)
 are changing how it reads, so they will change, too.
 
+The owner decided on 29 December 2026 that Claude may merge its own pull requests here after a review.
+
 - [What we trust](#what-we-trust)
 - [Where it stands](#where-it-stands)
 - [Next](#next)
@@ -63,6 +65,7 @@ where people would use it.
 | Q-09 | Does it read the screenshots that people really make? | Pictures from phones and computers, with the letters and emojis of Apple, Google and Microsoft, light and dark | **People** who give us screenshots that we may use |
 | Q-10 | Should it read Hebrew? | The README says what that takes: letters, fonts, a word list, and lines that go from right to left | **The owner** decides |
 | Q-11 | Can a stranger use it? | They read a picture of their own with nothing but the README, and write down where they got stuck | **A person** who didn't build it, and **the owner** for a first version that can be installed |
+| Q-12 | Does it read numbers and codes right, where one wrong sign matters most? | [TXT-001](experiments/TXT-001-numbers-and-formulas) says: fewer mistakes than PP-OCRv6 on clean lines, but one code with a zero in ten is wrong. Next come lost and swapped marks, such as "1.47" read as "147", and blurred lines | Nothing |
 
 Under "What it needs" stands in bold what GitHub's computers can't do: a real device, a person who didn't
 build the project, or the owner. Numbers are never used again.

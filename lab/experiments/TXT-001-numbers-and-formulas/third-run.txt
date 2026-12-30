@@ -1,0 +1,18 @@
+3000 lines in 20 faces. The score missed 0 of 3000 planted mistakes.
+
+before     amounts    167 of 2000 wrong, 158 of them only cut or joined. [('€8.55 £58 €457,875', '€8.55£58€457,875'), ('€560.19 €5,153.10', '€560.19€5,153.10'), ('606,587.45 €302,379.63', '606,587.45€302,379.63'), ('€7,008.48 £9,425', '€7,008.48£9,425')]
+before     formulas   354 of 600 wrong,   5 of them only cut or joined. [('C6H12O6', 'C6H1 206'), ('Water Al2O3', 'Water Al203'), ('Total Co3O4', 'Total Co304'), ('VO2 filter', 'V02 filter')]
+                     not in the training text: 143 of 191
+before     zeros       77 of 400 wrong,  18 of them only cut or joined. [('Room R0', 'Room RO'), ('Room S0', 'Room SO'), ('Room R06', 'RoomR06'), ('Room F0', 'Room Fo')]
+retrained  amounts     31 of 2000 wrong,  19 of them only cut or joined. [('9 432,134.35', '9432,134.35'), ('€110067 1,768.56 $9', '€1100671,768.56 $9'), ('$8 374,137 £5,774', '$8 374,137 £5.774'), ('€721 £997', '€721£997')]
+retrained  formulas    82 of 600 wrong,   7 of them only cut or joined. [('C6H12O6', 'C6H1206'), ('VO2 filter', 'V02 filter'), ('Total VO2', 'Total V02'), ('C6H12O6', 'C6H1206')]
+                     not in the training text: 32 of 191
+retrained  zeros       38 of 400 wrong,   6 of them only cut or joined. [('Room S0', 'Room SO'), ('Room F0', 'Room Fo'), ('K08', 'Ko8'), ('Room S0', 'Room SO')]
+PP-OCRv6   amounts    115 of 2000 wrong,  85 of them only cut or joined. [('€8.55 £58 €457,875', '€8.55 £58€457,875'), ('606,587.45 €302,379.63', '606,587.45€302,379.63'), ('€7,008.48 £9,425', '€7,008.48£9,425'), ('$895 £205.03', '$895 E205.03')]
+PP-OCRv6   formulas   257 of 600 wrong,   7 of them only cut or joined. [('C6H12O6', 'C6H1206'), ('VO2 filter', 'V02 filter'), ('Total VO2', 'Total V02'), ('NO2 56%', 'NO256%')]
+                     not in the training text: 103 of 191
+PP-OCRv6   zeros      128 of 400 wrong,   2 of them only cut or joined. [('L0', 'LO'), ('Room R0', 'Room RO'), ('Room S0', 'Room SO'), ('Room F0', 'Room Fo')]
+
+The prediction was too hopeful: zeros 9.5%.
+Worse than before: nothing.
+Worse than when it was recorded: nothing.
