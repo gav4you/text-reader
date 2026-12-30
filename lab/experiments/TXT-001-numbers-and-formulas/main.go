@@ -24,7 +24,7 @@ func run() error {
 	python := filepath.Join(dir, "bin", "python")
 	for _, command := range [][]string{
 		{"python3", "-m", "venv", dir},
-		{python, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-e", "../../.."},
+		{python, "-m", "pip", "install", "-qq", "--disable-pip-version-check", "-e", "../../.."},
 		{python, "test.py", filepath.Join(dir, "files")},
 	} {
 		cmd := exec.Command(command[0], command[1:]...)

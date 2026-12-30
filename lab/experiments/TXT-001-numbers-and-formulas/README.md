@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Question** | Does the retrained recogniser misread fewer numbers and formulas than the one before it, and than PP-OCRv6? |
-| **Answer** | Open |
-| **Evidence** | … |
-| **Decision** | … |
+| **Answer** | Yes, in all three rows, and fewer than PP-OCRv6 too. But one code with a zero in ten is still read wrong, twice as many as we predicted |
+| **Evidence** | Level 2: one run each of two models on Linux, 3,000 new lines each time |
+| **Decision** | The first retrained recogniser was not kept, the second one is. When a zero stands alone after a letter, somebody has to check it |
 | **Repeat it** | `go run .` on Linux, every week. It needs Python 3.11 or newer |
-| **Date** | 29 December 2026 |
-| **Next** | … |
+| **Date** | 30 December 2026 |
+| **Next** | Q-03 and Q-05 |
 
 ## Prediction
 
@@ -59,3 +59,31 @@ wasn't kept. It was trained for one more round, with such codes beside the formu
 
 Before this run the program stopped once with an error of its own, before any recogniser had read a line: it looked for a digit to
 change in "NaOH".
+
+**Second run, 30 December 2026,** with the model of that round and 3,000 other lines, drawn in the same way
+([output](second-run.txt)):
+
+| Lines read wrong | Before | Retrained again | PP-OCRv6 small |
+|---|---|---|---|
+| Amounts, one to three side by side (2,000) | 340 | 11 | 188 |
+| Formulas and other words with an O among digits (600) | 344 | 69 | 207 |
+| The same, only formulas that weren't in the training text (201) | 140 | 30 | 86 |
+| Codes with a zero, such as "T01" (400) | 91 | 42 | 111 |
+
+It is better than both others in every row, so it was kept. **The prediction still failed in the last row:** 10.5% are wrong
+and we expected less than 5%. Formulas with 11.5% were close to the limit of 15%.
+
+The program ended with a failure in both runs, because the prediction had failed. Since then it only fails if the retrained recogniser is worse than the
+one before in any row, cuts or joins more amounts, or if the score misses a planted mistake. So the weekly
+run can stay green, and still prints where the prediction was too hopeful. This was changed after the second run.
+
+## What this doesn't show
+
+- **Whole pictures.** These are single lines, cut out exactly. In the whole reader the larger recogniser reads unsure lines
+  again, and it takes an O beside digits for a zero more often than this one.
+- **Blur, photographs and worn print.** All lines are clean.
+- **Lines from the world.** We chose what is in them, and the last kind of code was added to the training because the first run
+  failed on it. The typefaces were new to the training both times, but the second run isn't a test that nobody had
+  seen the like of.
+- **A zero that looks like an O.** In some typefaces the two are nearly the same, and nobody could tell "C0" from "CO" alone.
+- **PP-OCRv6 as people use it.** Its recogniser got our lines and could only choose from the characters that ours knows.

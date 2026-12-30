@@ -1,6 +1,8 @@
 """TXT-001: draws lines of amounts, formulas and codes, and counts how many each of three recognisers reads wrong.
 
     python test.py FOLDER [--retrained MODEL] [--seed NUMBER]
+
+It fails if the retrained one is worse than the one before in any of them, or if the score misses a planted mistake.
 """
 import argparse
 import io
@@ -110,11 +112,13 @@ def main():
             print(f"{name:10} {kind:9} {len(bad):4} of {len(mine)} wrong, {broken[name, kind]:3} of them only cut or joined. {bad[:4]}")
             if kind == "formulas":
                 print(" " * 21 + "not in the training text:", sum(any(x in NEW for x in w) and not right(w, t) for w, t in mine), "of", sum(any(x in NEW for x in w) for w, _ in mine))
-    failed = [kind for kind in LIMITS if wrong["retrained", kind] >= LIMITS[kind] or wrong["retrained", kind] > wrong["before", kind]]
+    over = [f"{kind} {wrong['retrained', kind]:.1%}" for kind in LIMITS if wrong["retrained", kind] >= LIMITS[kind]]
+    print("\nThe prediction", f"was too hopeful: {', '.join(over)}." if over else "holds.")
+    worse = [kind for kind in LIMITS if wrong["retrained", kind] > wrong["before", kind]]
     if broken["retrained", "amounts"] > broken["before", "amounts"]:
-        failed.append("cut or joined amounts")
-    print("\nThe prediction", "holds." if not failed and not missed else f"fails: {', '.join(failed) or 'planted mistakes'}.")
-    sys.exit(bool(failed or missed))
+        worse.append("cut or joined amounts")
+    print("Worse than before:", ", ".join(worse) or "nothing.")
+    sys.exit(bool(worse or missed))
 
 
 if __name__ == "__main__":

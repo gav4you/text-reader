@@ -136,15 +136,16 @@ counts only if every character is right.
 
 | Practice lines | PP-OCRv6 small, where it started | Before | Now |
 |---|---|---|---|
-| Photographed receipts (CORD, 497) | 93.6% | 84.3% | 96.4% |
-| Signs and packaging (TextOCR, 2,112) | 78.7% | 64.4% | 76.0% |
-| Drawn receipt print (1,200) | 76.3% | 75.1% | 80.2% |
+| Photographed receipts (CORD, 497) | 93.6% | 84.3% | 96.8% |
+| Signs and packaging (TextOCR, 2,112) | 78.7% | 64.4% | 76.6% |
+| Drawn receipt print (1,200) | 76.3% | 75.1% | 81.9% |
 | Drawn web page lines, clean (1,600) | 53.8% | 89.9% | 90.6% |
-| The same, blurred | 45.9% | 78.7% | 79.0% |
-| The same, out of focus or shaken | 22.0% | 39.4% | 53.2% |
+| The same, blurred | 45.9% | 78.7% | 79.3% |
+| The same, out of focus or shaken | 22.0% | 39.4% | 57.9% |
 
 - **On whole photographs the gain is smaller,** because lines must be found first, and the larger recogniser
-  already mended many of these. Words right with the whole reader, on practice photos it didn't learn from:
+  already mended many of these. Words right with the whole reader, on practice photos it didn't learn from. "Now"
+  is from before its last rounds, on [numbers](#numbers-formulas-and-codes):
 
   | Photographs | Before | Now |
   |---|---|---|
@@ -158,17 +159,38 @@ counts only if every character is right.
 - **Lines with a doubtful answer were left out**, about one in four of the signs and a few of the
   receipts, because many of those answers are wrong. Hard lines went with them, so expect less.
 - **Whole pages with ordinary text change little.** Of 14,049 plain words the whole reader misses 11 clean
-  and 100 blurred, against 12 and 103 before.
-- **Codes and addresses got slightly worse:** 63 of 2,303 words missed when clean instead of 51, and 274 instead
-  of 270 blurred. Most are cut in two or run into the word beside
-  them. Now and then a 1 is read as l, a 0 as O, or a small e as c.
-- **More icons are read as text**, often as a number: 58 of 1,577 on clean pages instead of 44, and 68
+  and 100 blurred, against 12 and 103 before all this.
+- **More icons are read as text**, often as a number: 56 of 1,577 on clean pages instead of 44, and 68
   instead of 44 when blurred.
-- **On receipts and bad print, check the numbers.** On the scanned receipts 16 numbers that were right before are now
-  wrong, such as "DS112" read as "D5112", and 12 that were wrong are right. On faint or coarse dot-matrix print a 9 or a 6 can come out as 0. On 4,000 such lines, drawn in a
-  typeface with slashed zeros that it hadn't seen, digits were swapped in 473 instead of 382. It was sure of itself in 24 of those instead of 13,
-  while all lines it got wrong while sure went from 72 to 64. In 11 other typefaces it hadn't seen, it swapped
-  digits in 250 of 5,500 lines instead of 322.
+- **On receipts and bad print, check the numbers.** On faint or coarse dot-matrix print a 9 or a 6 can come out as 0. On 4,000
+  drawn lines of such print, in a typeface with slashed zeros that it hadn't seen, digits were swapped in 535, and it was sure of itself in 26 of those.
+
+### Numbers, formulas and codes
+
+The last four rounds of the small recogniser were about numbers: prices side by side, formulas, and codes with a zero.
+[An experiment](lab/experiments/TXT-001-numbers-and-formulas) draws 3,000 clean lines in ten typefaces that it hadn't seen, gives them to
+three recognisers, and can be repeated by anyone. It runs every week. Lines read wrong:
+
+| Lines | PP-OCRv6 small | Before these rounds | Now |
+|---|---|---|---|
+| Amounts, one to three side by side (2,000) | 188 | 340 | 11 |
+| Formulas and the like, such as "Fe2O3" (600) | 207 | 344 | 69 |
+| Codes with a zero, such as "T01" (400) | 111 | 91 | 42 |
+
+With the whole reader, on practice pictures:
+
+| Words missed | Before these rounds | Now |
+|---|---|---|
+| Codes, addresses, foreign names, clean (of 3,699) | 88 | 66 |
+| The same, blurred | 375 | 351 |
+
+- **On photographed and scanned receipts it mended 24 numbers and broke 11.** Six of the 11 differ only in a space. The others are "BP0.5" read as
+  "BPO.5", "60.000" as "60,000", "24,000" as "24.000" in a clean and a blurred copy of one photo, and a lost "3/4\"". That was
+  measured with [a version of the reader](https://github.com/gav4you/text-reader/pull/17) that isn't in yet.
+- **One formula in nine and one code with a zero in ten are still read wrong,** nearly always an O for a zero or the other way round. In some
+  typefaces the two look the same. The larger recogniser, which reads unsure lines again, prefers the zero.
+- **The accents of foreign names didn't get better in every word:** "pão" came out as "pāo", and "não" as "nāo".
+- **Signs lost a little:** 160 of 339 words instead of 162.
 
 ## How it works
 
@@ -334,10 +356,11 @@ python -m training.amounts --lines 60000 --out work/amounts/lines.pkl
 python -m training.train --start work/last.pt --rate 2e-4 --minutes 105 --camera 0.4 --out work/next.pt \
     --data work/codes work/emojis work/print2 work/photographs/signs work/photographs/receipts work/photographs/receipts \
     work/slips/slips work/slips/slips work/slips/slips work/amounts work/amounts
-python -m training.blend work/next.pt --with work/before.pt --share 0.8 --out work/better.pt
+python -m training.blend work/next.last.pt --with work/before.pt --share 0.8 --out work/better.pt
 ```
 
-`work/slips/dev` holds lines of other receipts, for practice only.
+The weights from the end of the round, `work/next.last.pt`, did better here than those with the fewest mistakes on
+the practice lines. `work/slips/dev` holds lines of other receipts, for practice only.
 
 CORD has some photos in more than one of its splits. They are skipped now, but the published model
 learned from some of them in its first rounds. So don't test it on photos 25, 28, 29, 31, 33, 44, 50, 67,
