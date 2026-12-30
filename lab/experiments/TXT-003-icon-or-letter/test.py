@@ -56,7 +56,7 @@ def picture(r, middle, font, face, size, blur):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
-    p.add_argument("--seed", type=int, default=20270103)
+    p.add_argument("--seed", type=int, default=20270104)
     p.add_argument("--count", type=int, default=2000)
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
@@ -69,10 +69,11 @@ def main():
         for i in range(2 * a.count):
             icon, size, face = i % 2, r.choice([14, 16, 18, 20, 24, 28]), r.choice(faces)
             text = r.choice(icons) if icon else r.choice(SIGNS) if r.random() < 0.7 else str(r.randint(10, 99))
-            drawn = ImageFont.truetype(BytesIO(font), round(size * r.uniform(1, 1.5))) if icon else ImageFont.truetype(BytesIO(face), size)
+            drawn = ImageFont.truetype(BytesIO(font), round(size * r.uniform(1, 1.5)), layout_engine=ImageFont.Layout.BASIC) if icon else ImageFont.truetype(BytesIO(face), size)
             true.append(icon)
             what.append(text)
-            p_icon.append(float(check.chances(*(lambda seen, box: (seen, [box]))(*picture(r, text, drawn, face, size, blur)))[0]))
+            seen, box = picture(r, text, drawn, face, size, blur)
+            p_icon.append(float(check.chances(seen, [box])[0]))
         true, out = np.array(true, bool), np.array(p_icon) > LIMITS.out
         seen, lost = out[true].mean(), out[~true].mean()
         mixed = out[r.sample(range(len(out)), len(out))][~true].mean()

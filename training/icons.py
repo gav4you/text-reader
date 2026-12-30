@@ -11,6 +11,7 @@ minutes on four cores, and a pass over half of them five.
 """
 import argparse
 import io
+import os
 import pickle
 import random
 import string
@@ -22,7 +23,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from textreader.icons import HIGH, WIDE, look
+from textreader.icons import HIGH, WIDE, look, signs
+from textreader.recognizer import Recognizer
 
 from .lines import icon_sets
 from .words import dictionary
@@ -39,7 +41,7 @@ def draw_masks(icons):
     from playwright.sync_api import sync_playwright
     out, cell, row, many = [], SIDE + 8, 30, 750
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
         view = browser.new_page(viewport=dict(width=row * cell, height=many // row * cell))
         for i in range(0, len(icons), many):
             view.set_content(f"<style>*{{margin:0}}body{{line-height:0;color:#000}}i{{display:inline-block;width:{cell}px;height:{cell}px;padding:4px;box-sizing:border-box;"
@@ -52,6 +54,26 @@ def draw_masks(icons):
                     out.append(m)
         browser.close()
     return np.stack(out)
+
+
+def lettered(masks, tries=4):
+    """Which icons our own recogniser reads as one or two letters or digits more than once: some are letters after
+    all ("G" of a brand), and a plain ring can't be told from an O. Learning them as icons would cost real letters."""
+    read, r, hits = Recognizer(), np.random.default_rng(3), np.zeros(len(masks), int)
+    for turn in range(tries):
+        for i in range(0, len(masks), 200):
+            crops = []
+            for m in masks[i:i + 200]:
+                size = int(r.choice([14, 16, 18, 20, 24]))
+                ink = np.asarray(Image.fromarray(m).resize((size, size), Image.BOX)).astype(np.float32) / 255
+                if turn % 2:
+                    ink = cv2.GaussianBlur(ink, (0, 0), 0.05 * size)
+                pad = int(0.15 * size)
+                crops.append(np.repeat((255 * (1 - np.pad(ink, ((pad, pad), (2 * pad, 2 * pad))))).astype(np.uint8)[:, :, None], 3, 2))
+            for k, (chars, _) in enumerate(read(crops)):
+                text = signs("".join(c[0] for c in chars))
+                hits[i + k] += text.isascii() and 0 < len(text) < 3 and min(c[1] for c in chars) > 0.3
+    return hits > 1
 
 
 def complete(path):
@@ -69,7 +91,7 @@ def short(r):
     if q < 0.58:
         return n
     if q < 0.79:
-        return r.choice(string.ascii_letters) if r.random() < 0.7 else r.choice("0OoIl1i8B")
+        return r.choice(string.ascii_letters) if r.random() < 0.6 else r.choice("0OOooQQqGCeeaacsnmuwzIl1i8B")
     return r.choice(UNITS) if q < 0.96 else r.choice(["$", "€", "#", "-", "+"]) + str(r.randint(0, 9))
 
 
@@ -104,10 +126,11 @@ def scene(r, size, font, words, masks, icon):
         if len(xs) < 8:
             return None
         box = [xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]
-        if r.random() < 0.3:                                       # the line finder often marks a part of it
-            part = r.uniform(0.3, 0.8) * (box[2] - box[0])
-            x = r.uniform(box[0], box[2] - part)
-            box[0], box[2] = x, x + part
+        for i in (0, 1):                                           # the line finder often marks a part of it
+            if r.random() < (0.4, 0.2)[i]:
+                part = r.uniform(0.3 + 0.2 * i, 0.9) * (box[i + 2] - box[i])
+                box[i] = r.uniform(box[i], box[i + 2] - part)
+                box[i + 2] = box[i] + part
         pad = 0.13 * (box[3] - box[1])
         box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad]
     else:
@@ -188,7 +211,8 @@ def draw(a):
     a.out.mkdir(parents=True, exist_ok=True)
     icons = icon_sets()
     random.Random(a.seed).shuffle(icons)
-    np.save(a.out / "masks.npy", draw_masks(icons[:9000]))
+    masks = draw_masks(icons[:9000])
+    np.save(a.out / "masks.npy", masks[~lettered(masks)])
     fonts = [f for f in sorted((a.fonts / "train").rglob("*.woff2")) if complete(f)]
     share = [a.count // a.workers] * a.workers + [max(1000, a.count // 40)]
     with ProcessPoolExecutor(a.workers) as pool:
