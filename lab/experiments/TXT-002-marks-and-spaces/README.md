@@ -68,6 +68,28 @@ gap before a lone one is as wide as the gap that equal-width digits leave, so "1
 
 This one was chosen from five mixes of the old and the new weights by practice lines in other typefaces, before these lines were read.
 
+**Second and third run, 30 December 2026,** with the model of one more round, which saw more litres, lone ones, codes such as "T0" and sums without
+spaces. It was mixed with the weights from before, and practice lines in other typefaces decided how. The second run has 3,000 new lines
+([output](second-run.txt)), the third the lines of the first run again ([output](third-run.txt)):
+
+| Lines read wrong | Before, 2nd | Retrained again, 2nd | PP-OCRv6 small, 2nd | Before, 3rd | Retrained again, 3rd |
+|---|---|---|---|---|---|
+| Sums and signs with spaces (500) | 356 | 77 | 273 | 356 | 83 |
+| The same without spaces (300) | 1 | **2** | 3 | 5 | **7** |
+| Litres (300) | 282 | 133 | 291 | 286 | 126 |
+| A lone one (300) | 187 | 107 | 191 | 179 | 104 |
+| A letter O before a number or sign (400) | 176 | 71 | 107 | 172 | 89 |
+| Postcodes and "No. 5" (400) | 25 | 17 | 62 | 29 | 21 |
+| Points, commas, colons and fractions (800) | 100 | 12 | 43 | 97 | 16 |
+
+**By the rule written above it fails again, by one and by two lines.** So few lines can't tell the two apart. In 3,000 more sums without
+spaces the one before misread 39 and this one 41, with 13 mended and 15 broken. The rule and the program were left as they were, so the program ends with a failure.
+
+In TXT-001, with 3,000 new lines, it is better in every row ([output](second-run-txt-001.txt)): wrong amounts went from 27 to 26 of 2,000, formulas from 94 to 55 of 600 and codes with a zero from 35 to
+20 of 400.
+
+**The prediction fails in four rows:** signs (15 and 17%), litres (44 and 42%), lone ones (36 and 35%) and letters O (18 and 22%).
+
 ## What this doesn't show
 
 … Where was it not tested, and what is a guess?
