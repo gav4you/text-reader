@@ -31,6 +31,11 @@ Written before the first run of `test.py`, after the network was trained: with T
 it sees at least three in four clean icons, half of the blurred and a quarter of the badly blurred ones. It takes at most 2 in 1,000 clean letters and digits
 for icons, 5 in 1,000 blurred and 20 in 1,000 badly blurred ones.
 
+Written before the fourth training, on 30 December. An independent review had found that the check marks 321 of 1,117 right digits and
+letters in rings, badges and keys as unsure, and had taken 14 out. The fourth round learns with 30% of its icons and letters
+in such frames. I expect that fewer than 110 of the 1,117 are marked, that this test passes again with a new seed, and that the
+icons removed or marked on the practice pages drop by no more than ten. If more than 220 are still marked, or this test fails, the third network stays.
+
 ## Test
 
 The network sees the place of each word of one or two letters or digits that the reader gives, with a little of what is around it.

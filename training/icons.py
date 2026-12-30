@@ -108,6 +108,19 @@ def cut(r, lines):
     return np.asarray(Image.open(io.BytesIO(picture)).convert("L")), [x0, y0, x1, y1]
 
 
+def frame(r, size, wide, high, half, icon):
+    """A ring, badge, key or pill around the middle, as steps, counts and buttons have: its ink, whether it's filled, and half its width."""
+    up = size * r.uniform(0.95, 1.5) if icon else size * r.uniform(0.7, 1.3)
+    across, line = max(up, half + 0.25 * size), max(1, round(size * r.uniform(0.04, 0.16)))
+    if r.random() < 0.3:
+        across *= r.uniform(1.1, 1.7)
+    filled, around = r.random() < 0.5, r.choice([1, 1, 1, 0.1, 0.25, 0.4]) * up
+    big = Image.new("L", (4 * wide, 4 * high), 0)
+    place = [4 * (wide / 2 - across), 4 * (high / 2 - up), 4 * (wide / 2 + across), 4 * (high / 2 + up)]
+    ImageDraw.Draw(big).rounded_rectangle(place, 4 * around, fill=255 if filled else None, outline=255, width=4 * line)
+    return np.asarray(big.resize((wide, high), Image.BOX)).astype(np.float32) / 255, filled, across
+
+
 def scene(r, size, font, words, masks, icon):
     """A line with an icon or a short word in the middle: the grey picture and the box of the middle."""
     wide, high = 12 * size, 5 * size
@@ -142,6 +155,8 @@ def scene(r, size, font, words, masks, icon):
         rows = np.nonzero(np.asarray(ink).max(1) > 60)[0]
         if len(rows) and r.random() < 0.5:
             box[1], box[3] = rows[0] - 0.15 * size, rows[-1] + 0.15 * size
+    around, filled, across = frame(r, size, wide, high, half, icon) if r.random() < 0.3 else (None, False, half)
+    half, middle = max(half, across), np.asarray(ink).astype(np.float32) / 255
     for side in (-1, 1):
         q, gap = r.random(), r.choice([0.25, 0.3, 0.4, 0.6, 0.9, 1.4]) * size
         if q >= 0.88:
@@ -157,7 +172,19 @@ def scene(r, size, font, words, masks, icon):
     if abs(front - back) < 60:
         return None
     grey = back + (front - back) * ink
-    if r.random() < 0.15 and abs(255 - back - front) > 60:         # on a badge
+    if around is not None:
+        shade = r.choice([front, r.randint(0, 255)])
+        if abs(shade - back) < (8 if filled else 40):
+            return None
+        grey += (shade - back) * around * (1 - ink)
+        if filled:                                                 # the sign in it is light on dark, or dark on light
+            sign = r.choice([front, 255, 255, 0]) if r.random() < 0.8 else r.randint(0, 255)
+            if abs(sign - shade) < 60:
+                return None
+            grey += (sign - front) * middle * (middle > 0)
+        if r.random() < 0.25:                                      # the line finder can take it for a part of the word
+            box = [cx - across, cy - box[3] / 2 + box[1] / 2 - 0.1 * size, cx + across, cy + box[3] / 2 - box[1] / 2 + 0.1 * size]
+    elif r.random() < 0.15 and abs(255 - back - front) > 60:       # on a badge
         y, x = np.mgrid[:high, :wide]
         grey = np.where(np.hypot(y - cy, x - cx) < size * r.uniform(1.1, 1.6), grey, 255 - back + (front - 255 + back) * ink)
     return grey.astype(np.uint8), box
