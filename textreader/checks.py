@@ -164,6 +164,8 @@ def numbers(words):
                     end = ends[size - 1]
                 if line[m.start() - 1:m.start()].isalnum() or line[end:end + 1].isalnum():
                     continue
+                if kind == "card" and re.search(r"[A-Z]{2}\d\d $", line[:m.start()]):              # the middle of an account number
+                    continue
                 if kind == "book" and " " in m[0] and re.match(r" \d", line[end:]):       # two telephone numbers in a row
                     continue
                 bare = re.sub(r"[ -]", "", line[m.start():end])

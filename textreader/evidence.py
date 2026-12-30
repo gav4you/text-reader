@@ -75,6 +75,12 @@ class Strip:
         p = cv2.perspectiveTransform(corners, self.back)[0] / self.scale
         return (*map(float, p.min(0)), *map(float, p.max(0)))
 
+    def leaves_out(self, text, here, box):
+        """Whether these words of the strip have fewer characters than a text, and the strip has the missing ones in a word that
+        lies mostly outside its box: "A B" for "AB1", where the strip has "A B 12". The 1 would be gone from the page."""
+        x0, x1, _ = self.place(box)
+        return sum(_letters(w[0]) for w in here) < _letters(text) and any(min(x1, w[3]) > max(x0, w[2]) for w in self.words if w not in here)
+
     def reading(self, box):
         """This strip's words at a box, and where the room for them starts and ends. None when it has none."""
         if not _inside(box, self.there[1]):
@@ -109,6 +115,18 @@ def _round(text):
 def _accents(text):
     """How many letters carry an accent or a stroke."""
     return sum(c in "øØłŁıđĐ" or len(unicodedata.normalize("NFD", c)) > 1 for c in text)
+
+
+def _letters(text):
+    """How many letters and digits a text has."""
+    return sum(map(str.isalnum, text))
+
+
+def twice(word, text, box, words):
+    """Whether a longer text for a word also covers the edge of its neighbour: "86RWD" for the "6RWD" after "GT8"."""
+    high = box[3] - box[1]
+    return _letters(text) > _letters(word.text) and any(
+        w is not word and min(box[2], w.box[2]) - max(box[0], w.box[0]) > 0.05 * high and min(box[3], w.box[3]) - max(box[1], w.box[1]) > 0.5 * high for w in words)
 
 
 def in_marks_of(old, new):
@@ -181,7 +199,8 @@ def weigh(words, strips, charset, listed=lambda text: None, skip=lambda text: Fa
         texts = {word.text: None}
         for s, (here, _, _) in seen:
             text, sure = " ".join(w[0] for w in here), min(w[1] for w in here)
-            if text != word.text and sure >= SURE and (text not in texts or sure > texts[text][0]) and may_replace(word.text, text, listed):
+            if (text != word.text and sure >= SURE and (text not in texts or sure > texts[text][0]) and may_replace(word.text, text, listed)
+                    and not s.leaves_out(word.text, here, word.box) and not twice(word, text, s.box(here[0][2], here[-1][3]), words)):
                 texts[text] = sure, s, here
         if len(texts) < 2 or not all(c in index for t in texts for c in t):
             out.append(word)

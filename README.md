@@ -256,6 +256,11 @@ Some look-alikes are settled by their neighbours:
 - "942 PM" becomes "9:42 PM", because a blur often takes the colon. So "Room 215
   PM session" comes out wrong.
 - A number that stands clearly apart from the word before it is parted from it, but not in "819x301" or an e-mail address.
+- A gap as wide as the line is high, and four times as wide as the line's other gaps, parts two columns, whatever stands beside it.
+- Where a gap is too narrow to tell, PP-OCRv6's own recogniser parts lone letters ("A B C D" in the boxes of a form), but never two digits.
+  It also cuts codes: "SW1A2AA" set in wide boxes may come back as "SW 1A 2AA" or letter by letter. The letters are right, the word isn't.
+- A letter that touches the end of its strip and stands a column away from the others is only a guess: it is mostly a sliver of the next
+  column's first letter.
 - A space in a number or an address ("SKU-67 152", "kim @mit.io") goes out when the
   recogniser was unsure of it and it is hardly wider than the widest gap between two
   letters of that line. In "http: //" and in "www.mit. edu" the width alone decides. In "Dec 26 2026" a real space can be just as narrow, so a

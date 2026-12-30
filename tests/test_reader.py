@@ -427,6 +427,15 @@ def test_the_text_that_fits_all_strips_best_wins():
     assert weigh([word], strips, charset, skip=lambda text: True) == [word]
 
 
+@pytest.mark.parametrize("old, neighbour, pieces", [
+    (Word("abx", (0, 0, 27, 16), .96), None, [("a", .03, .07), ("b", .17, .2), ("xy", .3, .4)]),        # x is the end of this word, and mostly outside it
+    (Word("cd", (42, 0, 80, 16), .96), Word("ab", (0, 0, 41, 16), .96), [("bcd", .4, 1)])])              # b is the last letter of the word before
+def test_a_letter_between_two_words_neither_goes_nor_comes_twice(old, neighbour, pieces):
+    strips = [replace(one_word(scale, True, (" ".join(p[0] for p in pieces), .99)), words=[(t, .99, a, b) for t, a, b in pieces]) for scale in (1, 2)]
+    words = [old, neighbour] if neighbour else [old]
+    assert weigh(words, strips, "abcdefghijklmnopqrstuvwxyz@-. ", lambda text: False) == words
+
+
 def test_a_typeset_mark_is_not_held_against_a_word():
     charset, word = "abcdefghijklmnopqrstuvwxyz'’ ", Word("rock’n’roll", (0, 0, 80, 16), .9)
     strips = [one_word(scale, False, ("rock'n'roll", .6), ("rock'n'oll", .3), charset=charset) for scale in (1, 2)]
@@ -798,6 +807,16 @@ def test_a_picture_a_few_pixels_thin_is_not_turned(size):
     assert turns_needed(np.full((*size, 3), 255, np.uint8), None, None) == 0
 
 
+def test_a_tight_column_of_digits_is_not_a_turned_line():
+    """On its side "80808" makes as much sense."""
+    reader = TextReader(scales=(1,), threads=1, second=None, keen=None)
+    column = [Word(c, (12, 10 + 20 * i, 28, 28 + 20 * i), 1.0, "model@2x") for i, c in enumerate("80808")]
+    helper = Reading([Word("80808", (10, 8, 30, 110), 0.99, "third@1x")])
+    helper.turned.append((10, 8, 30, 110))
+    readings = [Reading(column), helper]
+    assert [w.text for w in reader.combine(readings)] == list("80808") and not reader.glimpsed(readings, reader.combine(readings))
+
+
 def test_a_letter_read_across_a_turned_line_goes():
     reader = TextReader(namer=None, second=None, turn=False)
     lead, helper = Reading([Word("T", (12, 40, 28, 60), 0.9), Word("2008", (100, 40, 150, 60), 0.99)]), Reading()
@@ -829,6 +848,7 @@ def test_check_digits_put_a_misread_number_in_doubt():
         words = page_of("Number " + text.replace("1", "7", 1).replace("306", "806"))
         assert [(c.kind, c.holds, len(c.doubtful)) for c in check(words)] == [(kind, False, len(text.split()))]
     assert check(page_of("Order 1234 5678 9012", "Call 555 123 4567")) == []
+    assert [(c.kind, c.holds) for c in check(page_of("DE89 3704 0044 0532 0130 00"))] == [("iban", True)]     # no card number in its middle
     assert [(c.kind, c.holds, len(c.words)) for c in check(page_of("ES91 2100 0418 4502 0005 1332 EUR"))] == [("iban", True, 6)]
     assert check(page_of("Call 978 555 1234 978 555 9876")) == []
 

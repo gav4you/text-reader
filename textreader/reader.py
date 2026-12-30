@@ -54,6 +54,7 @@ DIGITS = set("0123456789")
 UNSURE = 0.95               # a line with a letter below this is read again. Set on the development pages
 GAP = 7                     # columns without ink, in a strip 48 high, that part a word from a number, if its letters stand closer
 APART = 20                  # and that part any two letters or digits: "B A C C" in a form, "1 2 3" over a score table
+STACK = 3                   # so many lone digits above each other are a column, not a line that runs up
 CUT_OFF = 0.4               # how sure to be of a letter that the end of its strip cuts
 COLUMN = 48                 # a gap as wide as the line is high parts columns, whatever stands beside it
 CLOSE = 3                   # a space in a number or an address is a mistake if it is at most this much wider than between letters
@@ -853,10 +854,21 @@ class TextReader:
             out.append(self.read_tesseract(image))
         return out
 
+    def turned(self, readings):
+        """The places of lines that run up or down, and those that only look so: a column of lone digits set tight, of which
+        each has been read by itself. "80808808" makes as much sense lying on its side."""
+        places, stacks = [t for r in readings for t in getattr(r, "turned", ())], []
+        for t in places:
+            alone = [w for w in readings[0] if len(w.text) == 1 and w.text.isalnum() and w.confidence >= self.rules.fill and _inside(w.box, t) > 0.7]
+            if len(alone) >= STACK and sum(w.box[3] - w.box[1] for w in alone) > 0.5 * (t[3] - t[1]):
+                stacks.append(t)
+        return [t for t in places if t not in stacks], stacks
+
     def combine(self, readings, rules=None):
         lead, *helpers = readings
         rules = rules or self.rules
-        turned = [t for r in readings for t in getattr(r, "turned", ())]           # read across, an 8 in such a line looks like "∞", a 1 like "T"
+        turned, stacks = self.turned(readings)                                     # read across, an 8 in such a line looks like "∞", a 1 like "T"
+        helpers = [[w for w in h if not any(_inside(w.box, t) > 0.7 for t in stacks) or len(w.text) == 1] for h in helpers] if stacks else helpers
         lead = [w for w in lead if len(w.text) > 1 and any(map(str.isalnum, w.text)) or not any(_inside(w.box, t) > 0.7 for t in turned)]
         for helper in helpers:
             lead = merge(lead, helper, rules, self.listed)
@@ -881,10 +893,10 @@ class TextReader:
 
     def glimpsed(self, readings, words):
         """The words below the limit, and those that only another reading saw, where `words` has nothing."""
-        turned = [t for r in readings for t in getattr(r, "turned", ())]
+        turned, stacks = self.turned(readings)
         more = [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
         more += sorted((w for r in readings[1:] for w in r if w.confidence >= self.rules.glimpse
-                        and not any(_inside(w.box, t) > 0.7 for t in turned)), key=lambda w: -w.confidence)
+                        and not any(_inside(w.box, t) > 0.7 for t in turned + stacks)), key=lambda w: -w.confidence)
         out = []
         for w in more:
             if w.unsure and not _has_emoji(w.text) and not any(touches(w.box, v.box) for v in [*words, *out]):
