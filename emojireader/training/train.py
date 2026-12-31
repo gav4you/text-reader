@@ -17,6 +17,16 @@ that the first blend took half of the donor's share from that one, and that the 
 and icons than the first. The larger network is the average of its second and third round, each moved back
 three tenths first; the third brought next to nothing.
 
+Both then had two more rounds, of 95 to 105 minutes, when Twemoji, Sensa Emoji and
+drawings in black and white were added and more of the pictures were small and blurred.
+After the first each was blended with what it was before (--share 0.7). After the
+second the smaller one was blended at 0.9 and the larger one at 0.5, which did best on
+practice pictures of Apple's, Samsung's and Toss Face's emojis.
+
+One last round, of 80 and 90 minutes at `--rate 1e-4`, taught them signs, letters, digits and
+labels on buttons as "not an emoji". The smaller one was kept as it came out. The larger
+one got worse at blurred emojis of Apple's, so it was moved back (--share 0.4).
+
 The recogniser reads whole lines and has few numbers to spare for 1,306 coloured
 pictures. This network sees one emoji at a time, in colour, and may also answer
 "not an emoji", which is what keeps icons quiet.
@@ -24,11 +34,13 @@ pictures. This network sees one emoji at a time, in colour, and may also answer
 It starts from OpenCLIP's ConvNeXt, which learned from two billion web pictures
 with their captions. Everyone draws a "tiger" emoji differently, and a network
 that already knows tigers copes far better with a style it was never taught.
-We never show it Twemoji, so the benchmark can use that; but nobody can say
-which emojis were among those web pictures.
+We never show it OpenMoji, Toss Face or the drawings of Apple, Samsung and
+Meta, so they can test it; but nobody can say which emojis were among those
+web pictures.
 """
 import argparse
 import base64
+import html
 import json
 import math
 import os
@@ -66,6 +78,55 @@ SIDED = """left right clock thirty moon arrow button sign pointing speech quarte
 gemini cancer leo virgo libra scorpi sagittarius capricorn aquarius pisces ophiuchus keycap number calendar hundred abc om wheel yin
 play rewind forward reverse squared japanese link letter currency dollar euro pound yen atm wc chart question new free soon top end
 back on- bubble trade copyright register fleur peace fist menorah star-and cross hammer-and-sickle pencil magnifying""".split()
+
+
+def outlined(tile, r):
+    """A coloured drawing (RGBA, 0 to 1) as a pen would draw it: a line where the colour changes, and the darkest parts filled. How
+    much ink is where, 0 to 1. `r`: NumPy's random numbers."""
+    colour, a = tile[..., :3], tile[..., 3:]
+    n = int(r.choice([2, 3, 3, 4, 5]))
+    x = cv2.GaussianBlur(np.concatenate([colour * a, a], 2), (0, 0), 0.7)
+    edge = (cv2.dilate(x, np.ones((n, n), np.uint8)) - cv2.erode(x, np.ones((n, n), np.uint8))).max(2)
+    ink = np.clip((edge - r.uniform(0.08, 0.25)) / 0.12, 0, 1)
+    if r.random() < 0.75:
+        ink = np.maximum(ink, (colour @ np.float32([0.3, 0.59, 0.11]) < r.uniform(0.15, 0.4)) * a[..., 0])
+    return ink.astype(np.float32)
+
+
+TYPED = ("- - – – — + + × ÷ = ? ! ?! !! * / | ~ # @ & % ° © ® ™ ✓ ✗ ★ ☆ → ← ↑ ↓ ▶ ◀ ▲ ▼ ◆ ◇ ♪ … ( ) [ ] ^ _ < > : ; , ' \" { } $ € £ ¥ § ¶ † ∞ ≈ ≠ ≤ ≥ √ "
+         "0 1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z a b d e g i k l o p q r t v x z").split()
+# Dots, circles and squares are left out: cut out alone and in colour, they are 🔴 and its like.
+LABELS = ("OK NEW FREE COOL UP NG ID SOS VS ABC abc abcd ABCD 123 1234 WC ATM TOP END BACK ON SOON P A B AB O CL M i 10 18 100 AI PRO HOT SALE HD 4K 5G 24 7 "
+          "1 2 3 4 5 6 8 9 0 12 17 31 99 99+ 24/7 GO NO YES OFF IN OUT EN FR DE ES IT X XL S L JS TS C R T K N V W F G ? ! + - × % $ € # & @").split()
+
+
+def signs(page, faces, folder, rng, many=1400):
+    """Typed signs, letters and digits, each as large as its square: how much ink is where. The namer sees them so when they are taken for an emoji."""
+    out = []
+    while len(out) < many:
+        some = rng.sample(faces, 3)
+        cells = [f'<span style="font:{rng.choice(f["weights"])} 60px \'{f["family"]}\',sans-serif">{html.escape(rng.choice(TYPED))}</span>' for f in some for _ in range(48)]
+        for tile in sheet(page, cells, ART, ART, face_css(folder, some))[..., 3]:
+            ys, xs = np.nonzero(tile > 40)
+            if len(ys):
+                x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+                n, x, y = max(x1 - x0, y1 - y0, 6), (x0 + x1) // 2, (y0 + y1) // 2
+                part = cv2.copyMakeBorder(tile, n, n, n, n, cv2.BORDER_CONSTANT, value=0)[y + n - n // 2:y + 2 * n - n // 2, x + n - n // 2:x + 2 * n - n // 2]
+                out.append(cv2.resize(part, (ART, ART), interpolation=cv2.INTER_CUBIC))
+    return np.stack(out[:many])
+
+
+def button(rng, size, face):
+    """A letter, a number or a short word on a coloured button or circle, as HTML: text, though some emojis look so."""
+    text = rng.choice(LABELS) if rng.random() < 0.7 else str(rng.randint(0, 120))
+    fill = f"hsl({rng.randint(0, 359)},{rng.randint(35, 95)}%,{rng.randint(25, 60)}%)"
+    paint = f"background:{fill};color:{rng.choice(['#fff', '#fff', '#fff', '#111'])}" if rng.random() < 0.75 else f"border:{max(1, size // 14)}px solid {fill};color:{fill}"
+    round_ = len(text) < 3 and rng.random() < 0.6
+    shape = (f"width:{size}px;height:{size}px;line-height:{size}px;border-radius:50%;font-size:{size * rng.uniform(0.45, 0.65):.1f}px" if round_ else
+             f"height:{size}px;line-height:{size}px;padding:0 {size * rng.uniform(0.15, 0.5):.1f}px;border-radius:{size * rng.choice([0, 0.15, 0.25, 0.5]):.1f}px;"
+             f"font-size:{size * rng.uniform(0.45, 0.8):.1f}px")
+    return (f'<span style="display:inline-block;box-sizing:content-box;text-align:center;font-family:\'{face["family"]}\',sans-serif;font-weight:{rng.choice([400, 700, 700])};'
+            f'white-space:nowrap;{shape};{paint}">{html.escape(text)}</span>')
 
 
 def sheet(page, items, w, h, css=""):
@@ -110,6 +171,11 @@ def draw(a):
             print(style, int(seen.sum()), "of", len(EMOJI), flush=True)
             art.append(tiles[seen])
             label += [EMOJI.index(e) + 1 for e, ok in zip(keep, seen) if ok]
+        mono, ink_of = [], []
+        for pictures in styles.load(styles.MONO).values():
+            keep = [e for e in EMOJI if e in pictures]
+            mono.append(sheet(page, [f'<img src="{pictures[e]}" style="width:{ART}px;height:{ART}px;object-fit:contain">' for e in keep], ART, ART)[..., 3])
+            ink_of += [EMOJI.index(e) + 1 for e in keep]
         size = f"svg{{width:{ART - 12}px;height:{ART - 12}px}}"
         icons = sheet(page, icon_sets() + more_icons(rng), ART, ART, size)[..., 3]
         text = []
@@ -118,11 +184,17 @@ def draw(a):
             rows = [f'<span style="font:{rng.choice(f["weights"])} {rng.randint(57, 75)}px \'{f["family"]}\';white-space:nowrap">'
                     f'{words.line().replace("&", "+").replace("<", "")[:12]}</span>' for f in some for _ in range(12)]
             text.append(sheet(page, rows, WORD, ART, face_css(a.fonts, some))[..., 3])
+        plain = signs(page, faces, a.fonts, rng)
+        labels = []
+        for _ in range(12):
+            some = rng.sample(faces, 3)
+            labels.append(sheet(page, [button(rng, rng.randint(34, 88), rng.choice(some)) for _ in range(96)], ART, ART, face_css(a.fonts, some)))
         browser.close()
     photos = [cv2.imdecode(np.frombuffer(base64.b64decode(snapshot(rng).split(",")[1]), np.uint8), 1)[:, :, ::-1] for _ in range(60)]
     a.data.parent.mkdir(parents=True, exist_ok=True)
     a.data.write_bytes(pickle.dumps(dict(art=np.concatenate(art), label=np.array(label), icons=icons,
-                                         text=np.concatenate(text), photos=np.stack(photos))))
+                                         mono=np.concatenate(mono), mono_label=np.array(ink_of),
+                                         text=np.concatenate(text), signs=plain, labels=np.concatenate(labels), photos=np.stack(photos))))
 
 
 def mirrors():
@@ -149,6 +221,9 @@ class Views(torch.utils.data.IterableDataset):
         for i, k in enumerate(self.d["label"]):
             self.of.setdefault(int(k), []).append(i)
         self.have = sorted(self.of)
+        self.inked = {}
+        for i, k in enumerate(self.d["mono_label"]):
+            self.inked.setdefault(int(k), []).append(i)
         while True:
             views = [self.one(r) for _ in range(self.batch)]
             yield torch.from_numpy(np.stack([v for v, _ in views]).transpose(0, 3, 1, 2).copy()), torch.tensor([k for _, k in views])
@@ -177,7 +252,15 @@ class Views(torch.utils.data.IterableDataset):
         return view
 
     def tile(self, r, what, ink):
-        """An emoji's number, -1 for an icon or -2 for a word, as a square of RGBA with the colours already multiplied by A."""
+        """An emoji's number, -1 for an icon, -2 for a word, -3 for a sign or -4 for a label, as a square of RGBA with the colours already multiplied by A."""
+        if what > 0 and r.random() < 0.18:              # in black and white, or whatever colour the text has
+            if what in self.inked and r.random() < 0.5:
+                mask = self.d["mono"][r.choice(self.inked[what])].astype(np.float32) / 255
+            else:
+                mask = outlined(self.d["art"][r.choice(self.of[what])].astype(np.float32) / 255, r)
+            if self.mirror[what] and r.random() < 0.35:
+                mask = mask[:, ::-1]
+            return np.concatenate([mask[..., None] * ink, mask[..., None]], 2).astype(np.float32)
         if what > 0:
             t = self.d["art"][r.choice(self.of[what])].astype(np.float32) / 255
             colour, a = t[..., :3], t[..., 3:]
@@ -198,7 +281,14 @@ class Views(torch.utils.data.IterableDataset):
             if r.random() < 0.1:
                 a = a * r.uniform(0.55, 1)
             return np.concatenate([colour * a, a], 2).astype(np.float32)
-        if what == -1:
+        if what == -4:
+            t = self.d["labels"][r.integers(len(self.d["labels"]))].astype(np.float32) / 255
+            return np.concatenate([t[..., :3] * t[..., 3:], t[..., 3:]], 2)
+        if what == -3:
+            mask = self.d["signs"][r.integers(len(self.d["signs"]))]
+            if r.random() < 0.85:                       # a coloured ! is more often an emoji
+                ink = np.full(3, ink.mean())
+        elif what == -1:
             mask = self.d["icons"][r.integers(len(self.d["icons"]))]
         else:
             x = r.integers(WORD - ART)
@@ -220,7 +310,7 @@ class Views(torch.utils.data.IterableDataset):
     def one(self, r):
         view, kind = self.back(r), r.random()
         light = view.mean()
-        what = int(r.choice(self.have)) if kind < 0.71 else -1 if kind < 0.86 else -2 if kind < 0.96 else -3
+        what = int(r.choice(self.have)) if kind < 0.68 else -1 if kind < 0.79 else -2 if kind < 0.86 else -3 if kind < 0.915 else -4 if kind < 0.97 else -5
         ink = np.full(3, r.random()) if r.random() < 0.5 else r.random(3)
         if abs(ink.mean() - light) < 0.3:
             ink = np.full(3, (light + 0.5) % 1)
@@ -229,20 +319,20 @@ class Views(torch.utils.data.IterableDataset):
             if r.random() < 0.45:
                 other = int(r.choice(self.have)) if r.random() < 0.5 else -2
                 view = self.lay(view, self.tile(r, other, ink), x + side * size * r.uniform(1, 1.35), y, size, size)
-        if what > -3:
+        if what > -5:
             wide = size * r.uniform(0.88, 1.12)
             corners = r.normal(0, 0.03 * wide, (4, 2)) if r.random() < 0.5 else 0
             view = self.lay(view, self.tile(r, what, ink), x, y, wide, size, r.normal(0, 0.09), corners)
-        n = int(round(np.exp(r.uniform(np.log(16), np.log(48)))))          # its height on the page
+        n = int(round(np.exp(r.uniform(np.log(14), np.log(48)))))          # its height on the page
         view = cv2.resize(np.clip(view, 0, 1), (n, n), interpolation=cv2.INTER_AREA)
-        if r.random() < 0.4:
+        if r.random() < 0.55:
             less = max(8, int(n * r.uniform(0.5, 0.85)))
             view = cv2.resize(cv2.resize(view, (less, less), interpolation=cv2.INTER_AREA), (n, n),
                               interpolation=cv2.INTER_LINEAR if r.random() < 0.5 else cv2.INTER_CUBIC)
         if r.random() < 0.2:
             view = view + r.normal(0, r.uniform(0, 0.03), view.shape)
         view = (np.clip(view, 0, 1) * 255).astype(np.uint8)
-        if r.random() < 0.35:
+        if r.random() < 0.5:
             view = cv2.imdecode(cv2.imencode(".jpg", view[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, int(r.integers(35, 95))])[1], 1)[..., ::-1]
         if n < 40 and r.random() < 0.5:                                    # the reader also looks at twice the size
             view = cv2.resize(view, (2 * n, 2 * n), interpolation=cv2.INTER_CUBIC)

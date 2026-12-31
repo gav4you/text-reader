@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from emojireader import EMOJIS, EmojiReader
+from emojireader.benchmark.alike import mixed
 from emojireader.benchmark.pages import png, style_font
 from emojireader.reader import boxes_of, rgb, square
 
@@ -100,3 +101,20 @@ def test_a_long_page_is_searched_in_parts(reader):
     for y in (60, 1910, 2036, 4400):
         page[y:y + 24, 90:114] = heart(24)
     assert sorted(round(b[1] / 10) for b, _ in reader.find(page)) == [6, 191, 204, 440]
+
+
+def test_mix_ups_of_text_and_emojis_are_counted_both_ways():
+    def thing(kind, text, x):
+        return dict(kind=kind, text=text, box=(x, 0, x + 20, 20))
+
+    page = dict(words=[thing("sign", "–", 0), thing("emoji like text", "🔜", 100), thing("other emoji", "🦊", 200), thing("letter", "O", 300),
+                       thing("beside", "word", 400), thing("other emoji", "+", 500)], icons=[(600, 0, 620, 20)])
+
+    def verdicts(*read):
+        return [(kind, verdict) for kind, _, _, verdict in mixed(page, [(text, (x, 0, x + 20, 20)) for text, x in read])]
+
+    kinds = ["sign", "emoji like text", "other emoji", "letter", "text", "text", "icon"]
+    right = (("–", 0), ("🔜", 100), ("🦊", 200), ("O", 300), ("word", 400), ("+", 500))
+    assert verdicts(*right) == [(k, "right") for k in kinds]
+    assert [v for _, v in verdicts(("➖", 0), ("SOON", 100), ("🐺", 200), ("0", 300), ("8", 600))] == [
+        "taken for an emoji", "taken for text", "another emoji", "read wrong", "not read", "not read", "taken for text"]

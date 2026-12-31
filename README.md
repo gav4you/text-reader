@@ -98,18 +98,25 @@ What the tables do not show:
   and lines with emojis.
 - **Emojis have got better since, but are far from done.** The emoji reader (below) was
   replaced after that test, and now finds emojis by itself. How well it does depends on who
-  drew them. On pages that hold every emoji once it names these shares right:
+  drew them. On pages that nobody had looked at, with every emoji once, it names these shares right:
 
   | Drawn by | Clean | Blurred |
   |---|---|---|
-  | Microsoft and Google, which it learned from | 99.1% to 99.2% | 93.9% to 96.6% |
-  | Samsung | 94.5% | 79.8% |
-  | Twemoji (X, Discord) | 92.3% | 82.2% |
-  | Apple | 90.6% | 74.3% |
-  | WhatsApp, Facebook, Messenger | 87.6% to 90.2% | 72.9% to 74.7% |
+  | **Learned from:** Microsoft and Google, in colour | 99.0% to 99.5% | 95.8% to 98.0% |
+  | Twemoji (X, Discord) | 98.5% | 95.1% |
+  | Google, black outlines | 88.3% | 78.4% |
+  | **Never learned from:** Google's newest, Noto 3D | 98.8% | 93.0% |
+  | Samsung | 95.2% | 84.5% |
+  | Apple | 92.0% | 78.7% |
+  | WhatsApp, Facebook, Messenger | 88.6% to 91.2% | 74.1% to 77.7% |
+  | Toss Face | 83.7% | 73.5% |
+  | Mona | 81.7% | 78.0% |
+  | OpenMoji | 77.8% | 63.4% |
 
-  It is weaker on Toss Face and OpenMoji, and reads only a quarter of the emojis drawn as a black
-  outline. [Its own page](emojireader/README.md#how-well-it-reads) has every style, what these
+  The made-up pages above draw Twemoji. The emoji reader had never seen that style when they were scored, but has
+  learned from it since, so a new emoji score on such pages says nothing about unseen styles.
+  Now and then it also takes signs and icons for emojis, such as ◆ or an outlined music note.
+  [Its own page](emojireader/README.md#how-well-it-reads) has what these
   numbers leave out and what it still gets wrong.
 - **What is still missed on real pages.** Of the 22 plain words missed when clean, more than
   half are only cut in another place than the answer has them, such as "ago[2]" or "[edit]".
