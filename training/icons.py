@@ -110,11 +110,11 @@ def cut(r, lines):
 
 def frame(r, size, wide, high, half, icon):
     """A ring, badge, key or pill around the middle, as steps, counts and buttons have: its ink, whether it's filled, and half its width."""
-    up = size * r.uniform(0.95, 1.5) if icon else size * r.uniform(0.7, 1.3)
-    across, line = max(up, half + 0.25 * size), max(1, round(size * r.uniform(0.04, 0.16)))
+    up = size * r.uniform(0.95, 1.5) if icon else size * r.uniform(0.52, 1.25)
+    across, line = max(up, half + r.uniform(0.08, 0.3) * size), max(1, round(size * r.uniform(0.04, 0.16)))
     if r.random() < 0.3:
         across *= r.uniform(1.1, 1.7)
-    filled, around = r.random() < 0.5, r.choice([1, 1, 1, 0.1, 0.25, 0.4]) * up
+    filled, around = r.random() < 0.6, r.choice([1, 1, 1, 0.1, 0.25, 0.4]) * up
     big = Image.new("L", (4 * wide, 4 * high), 0)
     place = [4 * (wide / 2 - across), 4 * (high / 2 - up), 4 * (wide / 2 + across), 4 * (high / 2 + up)]
     ImageDraw.Draw(big).rounded_rectangle(place, 4 * around, fill=255 if filled else None, outline=255, width=4 * line)
@@ -133,6 +133,7 @@ def scene(r, size, font, words, masks, icon):
         ink.paste(Image.fromarray(masks[r.randrange(len(masks))]).resize((s, s), Image.BOX if s < SIDE else Image.BILINEAR), (int(x - s / 2), int(cy - s / 2)))
         return s
 
+    framed = r.random() < 0.3
     if icon:
         half = put(cx, size * r.uniform(0.7, 1.9)) / 2
         ys, xs = np.nonzero(np.asarray(ink) > 60)
@@ -147,7 +148,7 @@ def scene(r, size, font, words, masks, icon):
         pad = 0.13 * (box[3] - box[1])
         box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad]
     else:
-        text = short(r)
+        text = r.choice(string.ascii_letters) if framed and r.random() < 0.4 else short(r)
         x0, _, x1, _ = d.textbbox((0, 0), text, font)
         y, half = cy - 0.62 * size, (x1 - x0) / 2
         d.text((cx - (x0 + x1) / 2, y), text, 255, font)
@@ -155,7 +156,7 @@ def scene(r, size, font, words, masks, icon):
         rows = np.nonzero(np.asarray(ink).max(1) > 60)[0]
         if len(rows) and r.random() < 0.5:
             box[1], box[3] = rows[0] - 0.15 * size, rows[-1] + 0.15 * size
-    around, filled, across = frame(r, size, wide, high, half, icon) if r.random() < 0.3 else (None, False, half)
+    around, filled, across = frame(r, size, wide, high, half, icon) if framed else (None, False, half)
     half, middle = max(half, across), np.asarray(ink).astype(np.float32) / 255
     for side in (-1, 1):
         q, gap = r.random(), r.choice([0.25, 0.3, 0.4, 0.6, 0.9, 1.4]) * size

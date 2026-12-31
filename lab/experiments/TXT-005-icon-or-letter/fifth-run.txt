@@ -1,0 +1,9 @@
+Tabler 3.65.0
+3506 icons, 20 faces, limit 0.9
+
+clean          icons seen as icons 96.8%, letters and digits taken for icons 1 of 2000: ['Q'], above the limit for unsure 10. In another order 48.1%
+blurred        icons seen as icons 94.2%, letters and digits taken for icons 3 of 2000: ['m', 'x', 'm'], above the limit for unsure 20. In another order 47.2%
+badly blurred  icons seen as icons 92.3%, letters and digits taken for icons 14 of 2000: ['o', 'e', 'o', 'x', 'o', '18', 'e', 'v', 'e', 'o', 'a', 'z'], above the limit for unsure 98. In another order 46.4%
+in a frame     icons seen as icons 92.8%, letters and digits taken for icons 20 of 2000: ['C', 'K', 'E', 'N', 'I', 'F', 'C', 'R', 'N', 'C', 'R', 'f'], above the limit for unsure 120. In another order 47.9%
+
+Failed: in a frame: too many letters; in a frame: too many letters marked

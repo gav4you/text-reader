@@ -64,7 +64,7 @@ def picture(r, middle, font, face, size, blur, framed=False):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
-    p.add_argument("--seed", type=int, default=20270120)
+    p.add_argument("--seed", type=int, default=20270131)
     p.add_argument("--count", type=int, default=2000)
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)

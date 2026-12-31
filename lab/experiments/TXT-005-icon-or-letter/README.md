@@ -39,6 +39,10 @@ icons removed or marked on the practice pages drop by no more than ten. If more 
 Written after the fourth training and before its first run in `test.py`, which now also puts icons and letters in rings, badges and keys: there it sees at
 least half of the icons, takes at most 10 of 2,000 letters and digits for icons, and marks at most 100 as unsure. The third network, which never learned frames, has to fail that.
 
+Written before the fifth training had ended. The fourth network failed the new part of the test: 20 of 2,000 letters in frames were taken for icons and 120 marked,
+mostly capitals in tight, filled badges. The fifth round learns with tighter frames and more lone letters in them. With new places drawn (another seed) it passes every part.
+If it doesn't, the fourth stays and the record says that it failed.
+
 ## Test
 
 The network sees the place of each word of one or two letters or digits that the reader gives, with a little of what is around it.
