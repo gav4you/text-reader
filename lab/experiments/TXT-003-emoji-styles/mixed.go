@@ -1,4 +1,4 @@
-// Counts the mix-ups between text and emojis in mixed.json, both ways.
+// Counts the mix-ups between text and emojis in mixed.json and again.json, both ways, and what became of everything else.
 package main
 
 import (
@@ -25,8 +25,8 @@ var alike = []struct {
 	{"alike-openmoji", "OpenMoji", false},
 }
 
-func mixUps(page string) ([]string, error) {
-	data, err := os.ReadFile("mixed.json")
+func mixUps(page, file string) ([]string, error) {
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
@@ -45,10 +45,11 @@ func mixUps(page string) ([]string, error) {
 	known := func(r rune) bool { return set[r] }
 	var problems []string
 	if len(answers) != len(alike) {
-		problems = append(problems, fmt.Sprintf("%d styles in mixed.json, not %d", len(answers), len(alike)))
+		problems = append(problems, fmt.Sprintf("%d styles in %s, not %d", len(answers), file, len(alike)))
 	}
 	planted, noticed := 0, 0
-	total := map[string]int{}
+	total, became := map[string]int{}, map[string]int{}
+	fmt.Println(file)
 	for _, s := range alike {
 		for _, way := range ways {
 			all := len(only(answers[s.file].Readers[kinds[0]], way))
@@ -60,6 +61,9 @@ func mixUps(page string) ([]string, error) {
 				}
 				n := mixedUp(things, known)
 				total[kind+way] += n
+				for _, x := range things {
+					became[kind+way+outcome(x, known)]++
+				}
 				row += fmt.Sprintf(" %d |", n)
 
 				// Reading a thing as the other kind has to count as one more mix-up.
@@ -76,6 +80,9 @@ func mixUps(page string) ([]string, error) {
 					things[k][2] = was
 				}
 			}
+			if file != "mixed.json" {
+				continue // only the first reading is listed for each style
+			}
 			fmt.Println(row)
 			if !strings.Contains(page, row) {
 				problems = append(problems, "README.md doesn't have this row: "+row)
@@ -86,8 +93,25 @@ func mixUps(page string) ([]string, error) {
 	if noticed != planted {
 		problems = append(problems, fmt.Sprintf("the count missed %d planted mix-ups", planted-noticed))
 	}
-	for _, way := range ways {
+	for i, way := range ways {
+		for _, o := range outcomes {
+			row, some := fmt.Sprintf("| %s | %s |", []string{"Text", "Emoji", "Icon"}[i], o), 0
+			for _, kind := range kinds {
+				some += became[kind+way+o]
+				row += fmt.Sprintf(" %d |", became[kind+way+o])
+			}
+			if some == 0 {
+				continue
+			}
+			fmt.Println(row)
+			if !strings.Contains(page, row) {
+				problems = append(problems, "README.md doesn't have this row: "+row)
+			}
+		}
 		for _, k := range []string{"clean", "blurred"} {
+			if now, was := became["new, "+k+way+"right"], became["before, "+k+way+"right"]; i == 0 && (was-now)*200 > was {
+				problems = append(problems, fmt.Sprintf("%s, %s: %d texts right, %d before", file, k, now, was))
+			}
 			now, was := total["new, "+k+way], total["before, "+k+way]
 			fmt.Printf("%s, %s, all six styles: %d before, %d now\n", way, k, was, now)
 			if now > was && k == "clean" && way == ways[0] {
@@ -100,6 +124,28 @@ func mixUps(page string) ([]string, error) {
 
 // The mix-ups that are counted.
 var ways = []string{"Text taken for an emoji", "Emoji taken for text", "Icon taken for either"}
+
+// What can become of a thing. For an icon, right means that nothing was read there.
+var outcomes = []string{"right", "taken for an emoji", "taken for text", "another emoji", "read wrong", "not read"}
+
+func outcome(x thing, known func(rune) bool) string {
+	read, way := strings.TrimSpace(x[2]), wayOf(x)
+	emoji := strings.ContainsFunc(read, known)
+	switch {
+	case way == ways[2] && read == "", way == ways[1] && strings.Contains(read, x[1]),
+		way == ways[0] && slices.Contains(strings.FieldsFunc(read, func(r rune) bool { return r == ' ' || known(r) }), x[1]):
+		return "right"
+	case read == "":
+		return "not read"
+	case way == ways[1] && emoji:
+		return "another emoji"
+	case emoji:
+		return "taken for an emoji"
+	case way == ways[0]:
+		return "read wrong"
+	}
+	return "taken for text"
+}
 
 func wayOf(x thing) string {
 	switch {

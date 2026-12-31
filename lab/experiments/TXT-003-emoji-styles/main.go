@@ -1,7 +1,7 @@
 // Counts what read.py wrote down in answers.json: for each drawing style, how many emojis were named right. It fails if
 // the table in README.md says something else, if a planted mistake doesn't change the count, or if the new emoji reader
 // names more than one in a hundred fewer than the one before in any style. mixed.go does the same for text taken for emojis
-// and the other way round, and fails if the new one takes more text for emojis on clean pages.
+// and the other way round, and fails if the new one takes more text for emojis on clean pages, or reads clearly less of it right.
 package main
 
 import (
@@ -112,11 +112,13 @@ func run() error {
 	if noticed != planted {
 		wrong("the count missed %d planted mistakes", planted-noticed)
 	}
-	more, err := mixUps(string(page))
-	if err != nil {
-		return err
+	for _, file := range []string{"mixed.json", "again.json"} {
+		more, err := mixUps(string(page), file)
+		if err != nil {
+			return err
+		}
+		problems = append(problems, more...)
 	}
-	problems = append(problems, more...)
 	if problems != nil {
 		return fmt.Errorf("%s", strings.Join(problems, "\n"))
 	}

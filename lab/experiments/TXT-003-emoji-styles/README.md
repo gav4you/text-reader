@@ -15,7 +15,7 @@
 Written after the last change to the networks and rules, and before either reader had read any of these pages.
 
 Both naming networks were trained further with Twemoji, Google's black outlines and more small and blurred pictures, and with signs,
-letters and labels that are no emojis. The finder was trained further with black-and-white emojis and such signs. On practice pages
+letters and labels that are no emojis. The finder was trained further with black-and-white emojis and such signs. On practice pages, among them Apple's, Samsung's and Toss Face's emojis,
 that helped most with black outlines and blur. We expect these shares of emojis to be named right:
 
 | Style | Learned from it? | Clean | Blurred |
@@ -93,8 +93,8 @@ pass on. Whoever has them can give a folder of pictures instead of a name.
 | Mona, never tested before | No | 1302 | 79.6% | 81.7% | 75.2% | 78.0% |
 
 The new one is better in 27 of 28 comparisons. In Fluent's flat style it named one emoji fewer on clean pages, 1,257 instead of 1,258. Of the 23,815 ordinary
-words beside the emojis both missed the same number, 14 clean and 15 blurred. The new one reported fewer wrong or extra words: 1,581 instead of 1,754 clean, and 2,252 instead of 2,541
-blurred. The count noticed every planted mistake.
+words beside the emojis, mostly the same 1,770 drawn 14 times, both missed the same number, 14 clean and 15 blurred. The new one reported fewer wrong or extra words, 1,581 instead of 1,754 clean and 2,252 instead of 2,541
+blurred, but more of them in 5 of the 28 comparisons. The count noticed every planted mistake.
 
 **Mix-ups,** as numbers of things:
 
@@ -123,9 +123,29 @@ All six together: text taken for an emoji went from 91 to 54 clean and from 67 t
 24 to 30 clean and from 37 to 53 blurred. The new ones are icons of a ribbon, a music note, a wine glass or a flying saucer, drawn as outlines like the
 black emojis it has now learned: it calls them 🎗, 🎵, 🍷 and 🛸. The six sets show the same texts and icons, only the emojis differ, so a single icon can count six times.
 
+What became of everything on those pages, all six sets together:
+
+| What | Became | Before, clean | New, clean | Before, blurred | New, blurred |
+|---|---|---|---|---|---|
+| Text | right | 7364 | 7363 | 7182 | 7193 |
+| Text | taken for an emoji | 91 | 54 | 67 | 38 |
+| Text | read wrong | 1102 | 1116 | 1295 | 1299 |
+| Text | not read | 347 | 371 | 360 | 374 |
+| Emoji | right | 1565 | 1702 | 1429 | 1609 |
+| Emoji | taken for text | 125 | 102 | 90 | 73 |
+| Emoji | another emoji | 115 | 118 | 197 | 181 |
+| Emoji | not read | 235 | 118 | 324 | 177 |
+| Icon | right | 372 | 366 | 359 | 343 |
+| Icon | taken for an emoji | 1 | 7 | 20 | 36 |
+| Icon | taken for text | 23 | 23 | 17 | 17 |
+
+**So less text is taken for emojis, but no more text is read right.** Most of what is no longer taken for an emoji isn't read at all now, or is read as something else, such as ● as •.
+
+**Emojis that look like signs got worse too.** ➕, ✖, ❕, ➖ and the like were named right 199 times of 258 before and 186 times now when clean, and 189 and 181 times when blurred. The networks have learned that such signs are no emojis.
+
 What is still taken for an emoji is mostly ◆ for 🔷, ■ for 🔳, ÷ for ➗, and ? and ! for ❔ and ❕. What is still taken for text looks like it, such as 💲, ❔, ✖ and 🔺.
-About a third are numbers, 29 of 102 clean: a number that is read surely stays, even on 💯 or 🔟. That is on purpose, because a lost number is worse than a lost emoji. But a few of
-those numbers were never there, such as a "3" on ♿.
+About a third are numbers, 29 of 102 clean: a number that is read surely stays, even on 💯 or 🔟. That is on purpose, because a lost number is worse than a lost emoji. But 17 of
+those 29 were never there, such as a "3" for ♿, a "0" for 🗝 and an "8" for ♾, and once "💤 1" was read as "21". The reader before made about 20 such mistakes of 34, so this is an old fault, and a dangerous one.
 
 **Where the prediction was wrong:** Messenger's emojis got 74.1% when blurred and we expected at least 75%. Noto 3D (98.8% and 93.0%) and Mona when blurred (78.0%)
 are better than we guessed. On blurred look-alikes we expected no gain and there was one, and we didn't expect the icons to get worse.
@@ -135,8 +155,26 @@ and fails where the prediction says that we would change our mind: more than one
 pages. The drawn pages list every icon twice, as its frame and its drawing. We noticed this in the first count, which had 48, 60, 74 and 106 icons, and took the
 second ones out of `mixed.json`. What either reader read was not changed or read again.
 
+## Second reading, after a review
+
+A review of the first reading found that a sign that was read clearly could still be replaced by an emoji that was hardly sure: "@" (100% sure) became 🔃 (36% sure), and "✓" became ✅. The reader before had the
+same hole. It also found that the new rule for words written on emojis was too loose: "bank" could have become 🔙. So two rules were changed. The networks weren't.
+
+- A single sign that was read at least 80% surely always stays, whatever emoji is found there.
+- A word speaks for an emoji only if it is exactly what is written on it.
+
+On practice pages this cost 3 of 1,420 emojis on look-alike pages and 1 of 4,200 in seven styles. The table of 14 styles above is from before this change and wasn't read again.
+But the change is about look-alikes, so both readers read six new sets of those, drawn with `--seed 400`, that nobody had looked at.
+
+**Prediction,** written before that: as many texts read right as before, give or take one in 200. At most two thirds as many texts taken for emojis when clean, and fewer when blurred. At least 100 more emojis
+right, clean and blurred. Fewer emojis taken for text, but by less than in the first reading. More icons taken for emojis, as in the first reading. We don't ship it if it takes more text for emojis when
+clean, or reads more than one text in 200 fewer right. The program checks both.
+
+RESULT2
+
 ## What this doesn't show
 
+- **The 14 styles with the final rules.** Those pages were read before the last change of two rules, see the second reading.
 - **Real screenshots and photos.** All pages are drawn by us, with Chromium.
 - **Icons.** There are only 66 different ones here, so the numbers for them are rough.
 - **How it compares with others.** Only our own two readers were measured.

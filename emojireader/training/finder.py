@@ -7,8 +7,8 @@
     python -m emojireader.training.empty                                           # photos and receipts without emojis
     cp work/emoji-finder.pt work/before.pt
     python -m emojireader.training.finder train --start work/before.pt --empty work/no-emojis --minutes 70 --rate 4e-4
-    python -m emojireader.training.finder draw --pages 300 --calm 0.7 --seed 3 --ink      # the same with emojis in black and white, for one more round
-    python -m emojireader.training.finder draw --pages 300 --calm 1 --seed 4 --alike 0.6      # the same with signs, letters and labels, for the last one
+    python -m emojireader.training.finder draw --pages 300 --calm 0.7 --seed 3 --ink      # the same with emojis in black and white, for one more round of train
+    python -m emojireader.training.finder draw --pages 300 --calm 1 --seed 4 --alike 0.6      # the same with signs, letters and labels, for the last one, also train
     python -m emojireader.training.finder export
 
 For each point of a grid of 4 by 4 pixels it says whether the middle of an
