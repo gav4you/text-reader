@@ -951,6 +951,7 @@ class TextReader:
         if self.icons and image is not None:
             along = {i for i, w in enumerate(lead) if any(_inside(w.box, t) > 0.7 for t in turned)}       # the check knows no line that runs up or down
             drop, doubt = self.icons(image, lead, readings, along)
+            drop = drop if len(self.scales) > 1 else ()                    # at one size, that only one reading has a word says little
             readings[0].taken = [replace(w, confidence=min(w.confidence, self.rules.keep - 0.01)) for i, w in enumerate(lead) if i in drop]
             lead = [replace(w, confidence=min(w.confidence, DOUBT[0] - 0.01)) if i in doubt else w for i, w in enumerate(lead) if i not in drop]
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]

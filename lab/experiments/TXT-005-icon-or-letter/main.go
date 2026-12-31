@@ -16,7 +16,7 @@ func main() {
 }
 
 func run() error {
-	dir, err := os.MkdirTemp("", "txt-003-")
+	dir, err := os.MkdirTemp("", "txt-005-")
 	if err != nil {
 		return err
 	}

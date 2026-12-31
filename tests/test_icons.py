@@ -9,7 +9,7 @@ from textreader.reader import Reading
 
 @pytest.fixture(scope="module")
 def reader():
-    return TextReader(scales=(1,), keen=None)
+    return TextReader(keen=None)
 
 
 def bed(d, x, y, ink):
@@ -63,6 +63,14 @@ def test_only_an_unsure_icon_that_one_reading_saw_as_a_digit_goes(reader):
     assert {w.box: w.unsure for w in reader.combine(twice)} == {BED: True, EIGHT: False}
     sure = [lead_of(Word("8", BED, 0.99, "model@2x"), eight), Reading()]
     assert {w.box: w.unsure for w in reader.combine(sure)} == {BED: True, EIGHT: False}                 # never lost, only marked
+
+
+def test_a_reader_with_one_size_takes_nothing_out(reader):
+    reader.scales, scales = (1,), reader.scales
+    try:
+        assert [w.text for w in reader.combine([lead_of(Word("8", BED, 0.9, "model@1x")), Reading()])] == ["8"]
+    finally:
+        reader.scales = scales
 
 
 def test_a_word_taken_out_comes_back_though_something_fainter_lies_there(reader):

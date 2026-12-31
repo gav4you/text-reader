@@ -2,7 +2,7 @@
 
 A small network sees the place of a short word with what stands around it. By itself it would now and then take a real
 digit on a blurred page or in a badge for an icon. So a word goes only if the reader was unsure of it anyway and just
-one of its readings has it, and is otherwise marked as unsure. Trained by training/icons.py.
+one of its readings has it, and is otherwise marked as unsure. A reader with one size only marks. Trained by training/icons.py.
 """
 from dataclasses import dataclass
 from pathlib import Path

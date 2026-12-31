@@ -240,9 +240,9 @@ Eleven networks and a word list, all run on the processor:
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
 7. **The icon check** looks at the place of every word of one or two letters or digits and says how likely an icon
-   stands there. If it's more than 90% sure and only one of the readings has the word, the word goes. From 50% on it
-   becomes unsure. On practice pages it takes out 40 of 160 icons that were read as text and no right word. On shrunk tables of single digits it took out
-   2 of 3,934 real ones; `unsure=True` gives them back
+   stands there. From 50% on the word becomes unsure. If the reader was unsure of it anyway, only one of the readings has it and
+   the check is more than 90% sure, the word goes. On practice pages 28 of 143 icons that were read as text go and 25 become unsure, and no right word
+   of 10,129 goes. On tables of single digits, most of them blurred or shrunk, 2 of 3,934 did; `unsure=True` gives them back
    ([icons.py](textreader/icons.py), [how it was tested](lab/experiments/TXT-005-icon-or-letter)).
    `TextReader(icons=False)` does without it.
 
@@ -476,8 +476,8 @@ python -m training.finder train --minutes 60 && python -m training.finder export
 The one for blurred lines, about two hours. The commands are at the top of `training/finder.py`. The words
 of some lines are drawn far apart, or it learns to join the cells of a table when they are blurred.
 
-The network that tells icons from letters, about an hour. The one in the repository had three rounds, the first two with earlier versions of
-this program: 135,000 places for eight passes, 144,000 for five, and 120,000 for five with `--start` and `--rate 1e-3`:
+The network that tells icons from letters, about two and a half hours. The one in the repository had five rounds, the first four with earlier versions of
+this program: 135,000 places for eight passes, 144,000 for five, 120,000 for five and 280,000 for six and four, the last three with `--start` and `--rate 1e-3`:
 
 ```
 python -m training.icons draw --out work/icons --photos work/photographs/receipts/lines.pkl work/photographs/signs/lines.pkl
