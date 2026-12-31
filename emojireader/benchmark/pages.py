@@ -3,11 +3,13 @@
     python -m emojireader.benchmark.pages twemoji --out work/bench/emojis-twemoji.pkl
     python -m emojireader.benchmark.pages folder/of/pictures --out work/bench/emojis-mine.pkl
     python -m benchmark.run work/bench/emojis-mine.pkl --readers ours
+    python -m emojireader.benchmark.pages apple/ --group test --seed 300 --out work/bench/last.pkl    # for a last test only
 
 A style is one of `STYLES`, one that `emojireader.training.styles` can load, a font file, or a folder of pictures named after
 the emoji's number, such as 1f600.png. Some makers don't let their emojis be
 passed on: measure on your own copy, and don't commit it or train on it.
-Fonts, words and photos are the ones for practice.
+Fonts and words are the ones for practice, or with `--group test` those kept for a last
+test. Another `--seed` gives other pages: sizes, colours, order and neighbours.
 """
 import argparse
 import base64
@@ -126,9 +128,9 @@ def rows(maker, emojis):
 
 
 def draw(job):
-    parts, seed, folder, font = job
+    parts, seed, group, folder, font = job
     from playwright.sync_api import sync_playwright
-    faces, half = load(folder, "dev"), [w for i, w in enumerate(sorted(set(dictionary(held=True)))) if i % 2 == 0]
+    faces, half = load(folder, group), [w for i, w in enumerate(sorted(set(dictionary(held=True)))) if i % 2 == (group == "test")]
     out = []
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--disable-lcd-text"], executable_path=os.environ.get("CHROMIUM"))
@@ -157,6 +159,7 @@ def main():
     p.add_argument("style")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--out", type=Path)
+    p.add_argument("--group", choices=["dev", "test"], default="dev")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--workers", type=int, default=3)
     a = p.parse_args()
@@ -164,7 +167,7 @@ def main():
     random.Random(a.seed).shuffle(have)
     parts = list(enumerate(have[i:i + 50] for i in range(0, len(have), 50)))
     with ProcessPoolExecutor(a.workers) as pool:
-        pages = [x for part in pool.map(draw, [(parts[i::a.workers], a.seed, a.fonts, font) for i in range(a.workers)]) for x in part]
+        pages = [x for part in pool.map(draw, [(parts[i::a.workers], a.seed, a.group, a.fonts, font) for i in range(a.workers)]) for x in part]
     pages.sort(key=lambda x: x["name"])
     out = a.out or Path("work/bench") / f"emojis-{Path(a.style).stem}.pkl"
     out.parent.mkdir(parents=True, exist_ok=True)

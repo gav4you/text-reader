@@ -1,6 +1,6 @@
 # Donors and licences
 
-Checked 24 to 27 December 2026.
+Checked 24 to 29 December 2026.
 
 ## Used
 
@@ -35,7 +35,11 @@ Used only to draw training and test pictures, never included here:
 | [Streamline emojis](https://www.npmjs.com/package/@iconify-json/streamline-emojis), by Streamline | Training | CC-BY-4.0 |
 | [Xero Emoji](https://github.com/maximusmaximus/xeroemoji), by Max Infeld | Training | CC-BY-4.0 |
 | [With Icons](https://github.com/withevergrow/withicons), three coloured sets, and [Iconito](https://www.npmjs.com/package/@iconify-json/iconito) | Training, where an icon has an emoji's name | MIT |
+| [Twemoji](https://github.com/jdecked/twemoji), its drawings from [Iconify](https://www.npmjs.com/package/@iconify-json/twemoji) | Training the emoji reader. The recogniser never learned from it | CC-BY-4.0 |
 | [Twemoji font](https://www.npmjs.com/package/twemoji-colr-font) | Testing | OFL-1.1 as published; the drawings are CC-BY-4.0 |
+| [Sensa Emoji](https://github.com/sensadesign/sensaemoji), by Sensa | Training the emoji reader | MIT |
+| [Fluent Emoji High Contrast](https://www.npmjs.com/package/@iconify-json/fluent-emoji-high-contrast) | Training the emoji reader | MIT |
+| [EmojiOne in one colour](https://www.npmjs.com/package/@iconify-json/emojione-monotone) | Training the emoji reader | CC-BY-4.0 |
 | [Lucide icons](https://lucide.dev) | Training | ISC |
 | [Phosphor](https://phosphoricons.com) and [Bootstrap](https://icons.getbootstrap.com) icons | Training | MIT |
 | [Material Design Icons](https://pictogrammers.com/library/mdi/) | Training | Apache-2.0 |
@@ -46,7 +50,7 @@ Used only to draw training and test pictures, never included here:
 | [Logos](https://www.npmjs.com/package/@iconify-json/logos) and [Cryptocurrency icons](https://www.npmjs.com/package/@iconify-json/cryptocurrency-color), so the emoji reader learns what is no emoji | Training | CC0-1.0; the logos are the marks of their owners |
 | [Flag Icons](https://github.com/lipis/flag-icons), [Circle Flags](https://github.com/HatScripts/circle-flags), [VSCode Icons](https://github.com/vscode-icons/vscode-icons), [Devicon](https://github.com/devicons/devicon), [Skill Icons](https://github.com/tandpfun/skill-icons), for the same | Training | MIT; the logos are the marks of their owners |
 | [OpenMoji](https://openmoji.org) | Testing | CC-BY-SA-4.0 |
-| [Noto Emoji](https://www.npmjs.com/package/@fontsource/noto-emoji), Google's black outlines | Testing | OFL-1.1 |
+| [Noto Emoji](https://www.npmjs.com/package/@fontsource/noto-emoji), Google's black outlines | Training and testing the emoji reader | OFL-1.1 |
 | [Toss Face](https://github.com/toss/tossface) | Testing | Its own free licence |
 | [Tabler icons](https://tabler.io/icons) | Testing | MIT |
 | [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2), train split: 800 photographed receipts, by Park et al. | Training the recogniser and, with 250 of them, the emoji finder, no photo shared | CC-BY-4.0 |
@@ -63,7 +67,8 @@ in-house). The licence lets us use and change the weights. Nobody outside can
 check what the pictures behind them were.
 
 The two donors of the emoji reader's namer learned from two billion pictures found on the web (LAION-2B)
-with their captions. We never train on Twemoji, OpenMoji or Toss Face, but
+with their captions. We never train on OpenMoji, Toss Face or the emojis
+of Apple, Samsung and Meta, but
 nobody can say whether some of their drawings were among those pictures. So
 the scores on "unseen" styles may flatter it, by how much we can't know.
 

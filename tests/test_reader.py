@@ -179,12 +179,23 @@ def test_a_clear_word_is_not_taken_for_an_emoji():
     assert put("0", 0.68, "🗝", 0.93) == ["🗝"]                             # a scrap of it
     assert put("X", 0.97, "✖", 0.64) == ["X"]
     assert put("BACK", 0.97, "🔙", 0.98) == ["🔙"]
+    assert put("BACK", 0.99, "🔙", 0.92) == ["🔙"]                          # written on it, so it speaks for it
+    assert put("BACK", 0.99, "🔙", 0.85) == ["BACK"]
+    for text, emoji in (("BEAN", "🔙"), ("bank", "🔙"), ("Send", "🔚"), ("and", "🔚"), ("tip", "🔝"), ("news", "🆕"), ("moon", "🔜"), ("A1C", "🔤"), ("NO", "🔛")):
+        assert put(text, 0.99, emoji, 0.92) == [text]                       # only like what is written on it
+    for sign, emoji in (("@", "🔃"), ("✓", "✅"), ("■", "🔳"), ("×", "✖")):
+        assert put(sign, 0.88, emoji, 0.36) == put(sign, 0.88, emoji, 0.99) == [sign] and put(sign, 0.5, emoji, 0.99) == [sign if emoji == "✖" else emoji]
+    assert put("A", 0.99, "🅰", 0.92) == ["🅰"] and put("A", 0.99, "🅱", 0.92) == ["A"]
     assert put("O", 0.4, "🔴", 0.6) == ["🔴"]
+    assert put("½", 0.99, "🔆", 0.99) == ["½"]
+    assert put("+", 0.92, "⛑", 0.97, (12, 12, 26, 26)) == ["⛑"]              # too small for a sign that is all there is
     three = [Word(t, (10, y, 60, y + 20), 0.9) for t, y in (("one", 10), ("two", 40), ("3", 70))]
     assert place(three, [Emoji("🧿", 0.8, (0, 0, 100, 100))], lambda *w: Word(*w), _is_emoji) == three
     for text, sure, chance, left in (("›", 0.89, 0.92, "›"), ("a", 0.4, 0.92, "a"), ("1", 0.4, 0.99, "1"), ("·", 0.4, 0.85, "🦿")):
         faint = Emoji("🦿", chance, (0, 0, 40, 40), True)
         assert [w.text for w in place([Word(text, (5, 5, 35, 25), sure)], [faint], lambda *w: Word(*w), _is_emoji)] == [left]
+    for chance, left in ((0.92, "🔜"), (0.88, "SOON")):
+        assert [w.text for w in place([Word("SOON", (5, 5, 35, 25), 1.0)], [Emoji("🔜", chance, (0, 0, 40, 40), True)], lambda *w: Word(*w), _is_emoji)] == [left]
 
 
 def test_a_question_mark_can_be_an_emoji():

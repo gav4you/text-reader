@@ -52,6 +52,10 @@ trained further on drawn emojis, icons and words, and most are stored with 4
 bits. The derived model is part of emojireader/model.onnx and the model-*.data
 files beside it.
 
+Among those drawn emojis are, under CC BY 4.0, Twemoji (https://github.com/jdecked/twemoji), Copyright Twitter,
+Inc and other contributors, EmojiOne 2 (https://github.com/joypixels/emojione), EmojiTwo, Streamline emojis
+and Xero Emoji. None is included. DONORS.md lists every set with its licence.
+
 The other part of those files is derived in the same way, with the same
 changes, from the image half of OpenCLIP's
 CLIP-convnext_large_d.laion2B-s26B-b102K-augreg

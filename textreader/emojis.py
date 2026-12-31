@@ -4,21 +4,27 @@ from dataclasses import replace
 
 import numpy as np
 
+from emojireader.reader import EMOJIS
+
 STROKES = frozenset("➕➖➗✖✔❌❗❕❓❔〰➰🟰")          # drawn like signs: where the line's reading has a sign, it stays
 TYPED = {"❓": "?", "❔": "?", "❗": "!", "❕": "!"}     # what the line's reading takes for an emoji beside one, as in "🎉?"
 BUTTONS = frozenset("⚪⭕🔲\ufe0f")                    # what the line's reading makes of empty buttons to choose from
 DRAWN = 0.9          # so they must be named this surely
-CLEAR = 0.8          # a word with letters read at least this surely is not taken for an emoji, nor is one with a digit. The scraps
+CLEAR = 0.8          # a word with letters read at least this surely is not taken for an emoji, nor is one with a digit or a single sign. The scraps
                      # of emojis that read as a number are less sure than this
-SURER = 0.95         # unless it has no digit and the emoji is at least this sure, as with 🔙, which reads BACK
+SURER = 0.95         # unless it has letters only and the emoji is at least this sure
 SHAPES = frozenset("🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜◼◻◾◽▪▫🔶🔷🔸🔹🔺🔻⭕🔘")      # a number may be written on one, so it stays, however unsure
+SHOWS = {"🔜": "soon", "🔚": "end", "🔙": "back", "🔛": "on", "🔝": "top", "🆗": "ok", "🆕": "new", "🆓": "free", "🆒": "cool", "🆙": "up", "🆖": "ng", "🆘": "sos",
+         "🆔": "id", "🆚": "vs", "🅰": "a", "🅱": "b", "🆎": "ab", "🅾": "o", "🅿": "p", "Ⓜ": "m", "🏧": "atm", "🚾": "wc", "🔤": "abc", "🔡": "abcd", "🔠": "abcd",
+         "💤": "zz"}
+# What is written on an emoji: there, the same word speaks for it, not against. 💯 and 🔢 are left out: a number read clearly stays, whatever it is on.
 APART = 0.2          # emojis side by side are one word unless this share of their height lies between them. Styles differ: 0.1 suits
                      # Twemoji and 0.27 OpenMoji, and this errs least over nine of them
 
 
 def _amount(text):
     """Whether it has a digit, a percent sign or a sign for money."""
-    return any(c.isdigit() or c == "%" or unicodedata.category(c) == "Sc" for c in text)
+    return any(c.isnumeric() or c == "%" or unicodedata.category(c) == "Sc" for c in text)
 
 
 def _middle_in(a, b):
@@ -83,6 +89,10 @@ def place(words, found, word, is_emoji):
     def read(w):
         return not any(map(is_emoji, w.text)) and (w.confidence >= CLEAR or _amount(w.text) or any(map(str.isalnum, w.text)))
 
+    def shows(w, e):
+        """Whether the word is what this emoji, surely named, has written on it."""
+        return e.confidence >= DRAWN and w.text.lower() == SHOWS.get(e.text)
+
     def near(w, e):
         return _middle_in(w.box, e.box) or _middle_in(e.box, w.box)
 
@@ -93,17 +103,20 @@ def place(words, found, word, is_emoji):
             return True
         return e.confidence >= DRAWN and (not e.faint or all(any(c in TYPED for c in w.text) for w in there))
     words = [w for w in words if not (w.text and BUTTONS.issuperset(w.text) and w.confidence < CLEAR and not any(near(w, e) for e in found))]
-    found = [e for e in found if not (e.faint and any(read(w) and near(w, e) for w in words))]
+    found = [e for e in found if not (e.faint and any(read(w) and near(w, e) and not shows(w, e) for w in words))]
     found = [e for e in found if e.text not in TYPED or mark(e)]
     words, found = _within([_typed(w, found) if any(is_emoji(c) and c not in TYPED for c in w.text) else w for w in words], found, is_emoji)
 
     def stays(w, e):
+        large = w.box[3] - w.box[1] >= (e.box[3] - e.box[1]) / 2           # a smaller "sign" is a piece of the emoji's drawing
+        if len(w.text) == 1 and w.confidence >= CLEAR and w.text not in EMOJIS and not w.text.isalnum() and large and _middle_in(w.box, e.box):
+            return True                                                   # also a sign such as ◆, which is_emoji takes for one
         if any(map(is_emoji, w.text)) or not _middle_in(w.box, e.box):
             return False
         if _amount(w.text):
             return w.confidence >= CLEAR or e.text in SHAPES
         if any(c.isalnum() for c in w.text):
-            return w.confidence >= CLEAR and e.confidence < SURER
+            return w.confidence >= CLEAR and e.confidence < SURER and not shows(w, e)
         return len(w.text) == 1 and e.text in STROKES
 
     def part(w, e):
