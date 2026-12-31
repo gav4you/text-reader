@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Question** | Does the new emoji reader name more emojis than the one before, in styles it learned from and in others, and does it mix up fewer of them with text? |
-| **Answer** | Open |
-| **Evidence** | Level 0: not run yet |
-| **Decision** | Open |
+| **Answer** | Yes for emojis, most of all black outlines (28% to 88%) and blur. Text is taken for emojis less often. But plain icons are taken for emojis more often, and no style is at 100% |
+| **Evidence** | Level 2: one run on Linux, with 17,602 emojis in 14 styles and six sets of look-alikes, each clean and blurred |
+| **Decision** | The new emoji reader is kept. Icons need a check of their own |
 | **Repeat it** | `go run .` on Linux, Windows and Mac. It only counts the recorded answers again. Reading the pages again is under Test |
-| **Date** | 30 December 2026 |
+| **Date** | 31 December 2026 |
 | **Next** | Q-09 and Q-13 |
 
 ## Prediction
@@ -73,9 +73,74 @@ pass on. Whoever has them can give a folder of pictures instead of a name.
 
 ## Result
 
-Not run yet.
+**Emojis named right**, one run, 30 and 31 December 2026:
+
+| Style | Learned from it? | Emojis | Before, clean | New, clean | Before, blurred | New, blurred |
+|---|---|---|---|---|---|---|
+| Noto (Google, older Android) | Yes | 1306 | 99.2% | 99.5% | 97.2% | 98.0% |
+| Fluent, 3D (Microsoft) | Yes | 1295 | 99.0% | 99.4% | 92.1% | 95.8% |
+| Fluent, flat (Microsoft) | Yes | 1270 | 99.1% | 99.0% | 93.9% | 96.1% |
+| Twemoji (X, Discord) | Yes | 1299 | 92.5% | 98.5% | 82.8% | 95.1% |
+| Noto Emoji, black outlines (Google) | Yes | 1299 | 28.3% | 88.3% | 29.7% | 78.4% |
+| Samsung | No | 1302 | 94.6% | 95.2% | 81.2% | 84.5% |
+| Apple | No | 1302 | 91.1% | 92.0% | 75.1% | 78.7% |
+| WhatsApp | No | 1302 | 91.0% | 91.2% | 73.7% | 77.1% |
+| Facebook | No | 1302 | 89.0% | 89.3% | 74.8% | 77.7% |
+| Messenger | No | 726 | 86.4% | 88.6% | 72.6% | 74.1% |
+| Toss Face | No | 1299 | 82.1% | 83.7% | 68.7% | 73.5% |
+| OpenMoji | No | 1299 | 71.2% | 77.8% | 54.0% | 63.4% |
+| Noto 3D (Google, newest Android), never tested before | No | 1299 | 98.4% | 98.8% | 90.1% | 93.0% |
+| Mona, never tested before | No | 1302 | 79.6% | 81.7% | 75.2% | 78.0% |
+
+The new one is better in 27 of 28 comparisons. In Fluent's flat style it named one emoji fewer on clean pages, 1,257 instead of 1,258. Of the 23,815 ordinary
+words beside the emojis both missed the same number, 14 clean and 15 blurred. The new one reported fewer wrong or extra words: 1,581 instead of 1,754 clean, and 2,252 instead of 2,541
+blurred. The count noticed every planted mistake.
+
+**Mix-ups,** as numbers of things:
+
+| Style of the emojis | Learned from it? | What | Things | Before, clean | New, clean | Before, blurred | New, blurred |
+|---|---|---|---|---|---|---|---|
+| Twemoji | Yes | Text taken for an emoji | 1494 | 14 | 6 | 10 | 6 |
+| Twemoji | Yes | Emoji taken for text | 344 | 16 | 10 | 10 | 8 |
+| Twemoji | Yes | Icon taken for either | 66 | 4 | 5 | 4 | 9 |
+| Noto | Yes | Text taken for an emoji | 1475 | 14 | 11 | 13 | 6 |
+| Noto | Yes | Emoji taken for text | 340 | 10 | 10 | 9 | 7 |
+| Noto | Yes | Icon taken for either | 66 | 4 | 5 | 6 | 8 |
+| Noto Emoji, black outlines | Yes | Text taken for an emoji | 1488 | 16 | 9 | 8 | 4 |
+| Noto Emoji, black outlines | Yes | Emoji taken for text | 341 | 38 | 31 | 27 | 21 |
+| Noto Emoji, black outlines | Yes | Icon taken for either | 66 | 4 | 5 | 6 | 10 |
+| Apple | No | Text taken for an emoji | 1489 | 16 | 10 | 10 | 5 |
+| Apple | No | Emoji taken for text | 341 | 24 | 19 | 15 | 11 |
+| Apple | No | Icon taken for either | 66 | 4 | 5 | 6 | 9 |
+| Toss Face | No | Text taken for an emoji | 1480 | 15 | 7 | 12 | 6 |
+| Toss Face | No | Emoji taken for text | 339 | 15 | 12 | 10 | 9 |
+| Toss Face | No | Icon taken for either | 66 | 3 | 4 | 7 | 9 |
+| OpenMoji | No | Text taken for an emoji | 1478 | 16 | 11 | 14 | 11 |
+| OpenMoji | No | Emoji taken for text | 335 | 22 | 20 | 19 | 17 |
+| OpenMoji | No | Icon taken for either | 66 | 5 | 6 | 8 | 8 |
+
+All six together: text taken for an emoji went from 91 to 54 clean and from 67 to 38 blurred, and emojis taken for text from 125 to 102 and from 90 to 73. **Icons got worse,** from
+24 to 30 clean and from 37 to 53 blurred. The new ones are icons of a ribbon, a music note, a wine glass or a flying saucer, drawn as outlines like the
+black emojis it has now learned: it calls them 🎗, 🎵, 🍷 and 🛸. The six sets show the same texts and icons, only the emojis differ, so a single icon can count six times.
+
+What is still taken for an emoji is mostly ◆ for 🔷, ■ for 🔳, ÷ for ➗, and ? and ! for ❔ and ❕. What is still taken for text looks like it, such as 💲, ❔, ✖ and 🔺.
+About a third are numbers, 29 of 102 clean: a number that is read surely stays, even on 💯 or 🔟. That is on purpose, because a lost number is worse than a lost emoji. But a few of
+those numbers were never there, such as a "3" on ♿.
+
+**Where the prediction was wrong:** Messenger's emojis got 74.1% when blurred and we expected at least 75%. Noto 3D (98.8% and 93.0%) and Mona when blurred (78.0%)
+are better than we guessed. On blurred look-alikes we expected no gain and there was one, and we didn't expect the icons to get worse.
+
+**Changed after the run:** the program failed at first, as it was meant to, because of the one emoji in Fluent's flat style and the icons. Now it prints those
+and fails where the prediction says that we would change our mind: more than one emoji in a hundred fewer in a style, or more text taken for emojis on clean
+pages. The drawn pages list every icon twice, as its frame and its drawing. We noticed this in the first count, which had 48, 60, 74 and 106 icons, and took the
+second ones out of `mixed.json`. What either reader read was not changed or read again.
 
 ## What this doesn't show
 
 - **Real screenshots and photos.** All pages are drawn by us, with Chromium.
+- **Icons.** There are only 66 different ones here, so the numbers for them are rough.
+- **How it compares with others.** Only our own two readers were measured.
+- **Whether it never saw those styles.** Its donors learned from pictures found on the web, and nobody knows which emojis were among them. Noto 3D also looks much like the older Noto, which
+  it learned from.
+- **The space between two emojis.** Two emojis side by side count as right here, whether they were read as one word or two.
 - **Styles nobody tried,** such as the emojis of Windows 10 and JoyPixels.

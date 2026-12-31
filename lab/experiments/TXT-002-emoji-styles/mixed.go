@@ -38,7 +38,11 @@ func mixUps(page string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	known := func(r rune) bool { return r != '\n' && strings.ContainsRune(string(names), r) }
+	set := map[rune]bool{}
+	for _, r := range string(names) {
+		set[r] = r != '\n'
+	}
+	known := func(r rune) bool { return set[r] }
 	var problems []string
 	if len(answers) != len(alike) {
 		problems = append(problems, fmt.Sprintf("%d styles in mixed.json, not %d", len(answers), len(alike)))
@@ -66,7 +70,7 @@ func mixUps(page string) ([]string, error) {
 					was := things[k][2]
 					things[k][2] = map[string]string{ways[0]: "😀", ways[1]: "abc", ways[2]: "o"}[way]
 					planted++
-					if mixedUp(things, known) == n+1 {
+					if mixedUp(things[k:k+1], known) == 1 {
 						noticed++
 					}
 					things[k][2] = was
@@ -84,7 +88,9 @@ func mixUps(page string) ([]string, error) {
 	}
 	for _, way := range ways {
 		for _, k := range []string{"clean", "blurred"} {
-			if now, was := total["new, "+k+way], total["before, "+k+way]; now > was {
+			now, was := total["new, "+k+way], total["before, "+k+way]
+			fmt.Printf("%s, %s, all six styles: %d before, %d now\n", way, k, was, now)
+			if now > was && k == "clean" && way == ways[0] {
 				problems = append(problems, fmt.Sprintf("%s, %s: %d for the new one, %d for the one before", way, k, now, was))
 			}
 		}

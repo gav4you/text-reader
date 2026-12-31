@@ -134,7 +134,7 @@ def mixed(page, words, known=frozenset(EMOJIS)):
                 out.append((kind, e, read, "right" if e in named else "another emoji" if named else "taken for text" if there else "not read"))
         else:
             out.append((kind, want, read, "right" if want in there or want in rest else "taken for an emoji" if any(c in known for c in read) else "read wrong" if there else "not read"))
-    for box in page["icons"]:
+    for box in dict.fromkeys(map(tuple, page["icons"])):                                         # the page lists each icon twice, as its frame and its drawing
         read = " ".join(t for t, b in words if centre_in(b, box, 0) and b[2] - b[0] < 2 * (box[2] - box[0]))
         out.append(("icon", "", read, "right" if not read else "taken for an emoji" if any(c in known for c in read) else "taken for text"))
     return out

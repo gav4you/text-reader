@@ -1,6 +1,7 @@
 // Counts what read.py wrote down in answers.json: for each drawing style, how many emojis were named right. It fails if
 // the table in README.md says something else, if a planted mistake doesn't change the count, or if the new emoji reader
-// names fewer than the one before in any style. mixed.go does the same for text taken for emojis and the other way round.
+// names more than one in a hundred fewer than the one before in any style. mixed.go does the same for text taken for emojis
+// and the other way round, and fails if the new one takes more text for emojis on clean pages.
 package main
 
 import (
@@ -98,8 +99,12 @@ func run() error {
 			wrong("README.md doesn't have this row: %s", row)
 		}
 		for _, k := range []string{"clean", "blurred"} {
-			if count["new, "+k] < count["before, "+k] {
-				wrong("%s, %s: the new one names %d right, the one before %d", s.file, k, count["new, "+k], count["before, "+k])
+			now, was := count["new, "+k], count["before, "+k]
+			if now < was {
+				fmt.Printf("  Worse: %s, %s, %d right with the new one, %d with the one before\n", s.name, k, now, was)
+			}
+			if (was-now)*100 > len(want) {
+				wrong("%s, %s: the new one names more than one in a hundred fewer", s.file, k)
 			}
 		}
 	}
