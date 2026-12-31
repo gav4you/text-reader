@@ -17,7 +17,7 @@ MANY = 256                    # looked at together, or a page full of numbers ta
 
 @dataclass(frozen=True)
 class Limits:
-    """Set on the development pages and on tables of lone digits, see lab/experiments/TXT-003-icon-or-letter."""
+    """Set on the development pages and on tables of lone digits, see lab/experiments/TXT-005-icon-or-letter."""
     signs: int = 2            # longer words are not looked at
     out: float = 0.9          # how surely an icon, for an unsure word that one reading has to go
     doubt: float = 0.5        # and for any to become unsure

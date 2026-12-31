@@ -243,7 +243,7 @@ Eleven networks and a word list, all run on the processor:
    stands there. If it's more than 90% sure and only one of the readings has the word, the word goes. From 50% on it
    becomes unsure. On practice pages it takes out 40 of 160 icons that were read as text and no right word. On shrunk tables of single digits it took out
    2 of 3,934 real ones; `unsure=True` gives them back
-   ([icons.py](textreader/icons.py), [how it was tested](lab/experiments/TXT-003-icon-or-letter)).
+   ([icons.py](textreader/icons.py), [how it was tested](lab/experiments/TXT-005-icon-or-letter)).
    `TextReader(icons=False)` does without it.
 
 [checks.py](textreader/checks.py) can go over the words afterwards. `check(words)` adds up a

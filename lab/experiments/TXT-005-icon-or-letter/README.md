@@ -1,4 +1,4 @@
-# TXT-003 Can a look at the picture tell an icon from a letter or digit?
+# TXT-005 Can a look at the picture tell an icon from a letter or digit?
 
 | | |
 |---|---|
@@ -8,7 +8,7 @@
 | **Decision** | It goes into the reader. A word that it takes out comes back, as unsure, with `unsure=True` |
 | **Repeat it** | `go run .` in this folder, on Linux, about one minute. The counts on whole pages have no program here |
 | **Date** | 30 December 2026 |
-| **Next** | Q-13 |
+| **Next** | Q-14 |
 
 ## Prediction
 

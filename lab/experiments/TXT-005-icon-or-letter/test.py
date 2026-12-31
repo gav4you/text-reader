@@ -1,4 +1,4 @@
-"""TXT-003: draws icons, letters and digits that the check was not trained on, and counts how often it takes one for the other.
+"""TXT-005: draws icons, letters and digits that the check was not trained on, and counts how often it takes one for the other.
 
     python test.py FOLDER [--seed NUMBER]
 
