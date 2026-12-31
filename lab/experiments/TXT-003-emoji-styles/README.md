@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Question** | Does the new emoji reader name more emojis than the one before, in styles it learned from and in others, and does it mix up fewer of them with text? |
-| **Answer** | Yes for emojis, most of all black outlines (28% to 88%) and blur. Text is taken for emojis less often. But plain icons are taken for emojis more often, and no style is at 100% |
-| **Evidence** | Level 2: one run on Linux, with 17,602 emojis in 14 styles and six sets of look-alikes, each clean and blurred |
+| **Answer** | Yes for emojis, most of all black outlines (28% to 88%) and blur. Text is taken for emojis less often, but no more of it is read right. Plain icons are taken for emojis more often, emojis that look like signs are missed more often on clean pages, and no style is at 100% |
+| **Evidence** | Level 2: one run on Linux, with 17,602 emojis in 14 styles and twice six sets of look-alikes, each clean and blurred |
 | **Decision** | The new emoji reader is kept. Icons need a check of their own |
 | **Repeat it** | `go run .` on Linux, Windows and Mac. It only counts the recorded answers again. Reading the pages again is under Test |
 | **Date** | 31 December 2026 |
@@ -68,7 +68,7 @@ python lab/experiments/TXT-003-emoji-styles/read.py answers.json new twemoji.pkl
 python lab/experiments/TXT-003-emoji-styles/read.py mixed.json new alike-twemoji.pkl --alike
 ```
 
-and the same with `before` and `--reader` for a checkout of the earlier commit. The drawings of Samsung, Apple, WhatsApp, Facebook, Messenger, Noto 3D and Mona aren't ours to
+For the second reading it was `--seed 400` and `again.json`. Do the same with `before` and `--reader` for a checkout of the earlier commit. The drawings of Samsung, Apple, WhatsApp, Facebook, Messenger, Noto 3D and Mona aren't ours to
 pass on. Whoever has them can give a folder of pictures instead of a name.
 
 ## Result
@@ -170,7 +170,29 @@ But the change is about look-alikes, so both readers read six new sets of those,
 right, clean and blurred. Fewer emojis taken for text, but by less than in the first reading. More icons taken for emojis, as in the first reading. We don't ship it if it takes more text for emojis when
 clean, or reads more than one text in 200 fewer right. The program checks both.
 
-RESULT2
+**Result,** one run, 31 December 2026:
+
+| What | Became | Before, clean | New, clean | Before, blurred | New, blurred |
+|---|---|---|---|---|---|
+| Text | right | 7566 | 7567 | 7476 | 7480 |
+| Text | taken for an emoji | 39 | 15 | 50 | 37 |
+| Text | read wrong | 975 | 975 | 1079 | 1082 |
+| Text | not read | 358 | 381 | 333 | 339 |
+| Emoji | right | 1507 | 1677 | 1429 | 1580 |
+| Emoji | taken for text | 172 | 142 | 160 | 137 |
+| Emoji | another emoji | 102 | 117 | 161 | 163 |
+| Emoji | not read | 288 | 133 | 319 | 189 |
+| Icon | right | 371 | 366 | 352 | 346 |
+| Icon | taken for an emoji | 1 | 6 | 0 | 6 |
+| Icon | taken for text | 24 | 24 | 44 | 44 |
+
+On clean pages the new reader lost no text that the one before had read right. When blurred it lost four signs of 7,476 texts, each a sign with a wrong emoji joined to it, such as "%" as "➗%".
+As in the first reading, most text that is no longer taken for an emoji isn't read at all, so there is hardly more text right.
+
+Still worse than before: emojis that look like signs were named right 146 times of 238 instead of 158 when clean (151 and 150 when blurred), and one icon is now taken for 🏗, another for 🕑 when blurred.
+A number was read in the place of an emoji 48 times clean and 64 times blurred, 49 and 69 before. Some of those numbers stood beside the emoji or on it, others were never there.
+
+**Where the prediction was wrong:** we expected a smaller gain in emojis taken for text than in the first reading. It was larger, 30 and 23 fewer instead of 23 and 17. The rest came out as expected.
 
 ## What this doesn't show
 

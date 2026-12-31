@@ -93,19 +93,24 @@ and emojis that look like text, in six styles:
 
 | | Things | Before, clean | Clean | Before, blurred | Blurred |
 |---|---|---|---|---|---|
-| Text taken for an emoji | 8,904 | 91 | 54 | 67 | 38 |
-| Emoji taken for text | 2,040 | 125 | 102 | 90 | 73 |
-| Plain icon taken for an emoji or text | 396 | 24 | 30 | 37 | 53 |
+| Text read right | 8,938 | 7,566 | 7,567 | 7,476 | 7,480 |
+| Text taken for an emoji | 8,938 | 39 | 15 | 50 | 37 |
+| Emoji taken for text | 2,069 | 172 | 142 | 160 | 137 |
+| Plain icon taken for an emoji | 396 | 1 | 6 | 0 | 6 |
+| Plain icon taken for text | 396 | 24 | 24 | 44 | 44 |
 
-The six sets show the same texts and 66 icons, so one icon can count six times.
+So less text becomes an emoji, but most of that isn't read at all now, and no more text is right. The six sets show
+the same texts and 66 icons, so one icon can count six times. These pages were read after two rules for signs and words had changed.
+The table of styles is from before that; on practice pages the change cost 1 of 4,200 emojis.
 
 What to know about these numbers:
 
-- **A clearly read number, $ or % stays,** even where an emoji such as 💯 looks
+- **A clearly read number or single sign stays,** even where an emoji such as 💯 looks
   likely, so 💯, 🔟 and 🔞 are often read as their number. A clearly read word stays unless the emoji is at least 95% sure, or
-  90% if the word is what is written on it, such as "SOON" on 🔜.
+  90% if the word is exactly what is written on it, such as "SOON" on 🔜.
   On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
-  then a scrap of an emoji is read as a number, such as a "3" on ♿.
+  then a scrap of an emoji is read as a number that was never there, such as a "3" for ♿ or an "8" for ♾.
+- **Emojis that look like signs,** such as ➕, ✖ and ❕, are missed a little more often than before on clean pages: 146 of 238 named right instead of 158.
 - **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
   typed ones unless they were found with a sure name. Elsewhere about one in five
   is still read wrongly.
