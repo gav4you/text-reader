@@ -9,6 +9,7 @@
     python -m emojireader.training.finder train --start work/before.pt --empty work/no-emojis --minutes 70 --rate 4e-4
     python -m emojireader.training.finder draw --pages 300 --calm 0.7 --seed 3 --ink      # the same with emojis in black and white, for one more round of train
     python -m emojireader.training.finder draw --pages 300 --calm 1 --seed 4 --alike 0.6      # the same with signs, letters and labels, for the last one, also train
+    python -m emojireader.training.finder draw --pages 400 --apps 1 --seed 5       # app windows and large emojis
     python -m emojireader.training.finder export
 
 For each point of a grid of 4 by 4 pixels it says whether the middle of an
@@ -38,14 +39,17 @@ from training.lines import colours, css, icon_sets, page, samples, snapshot
 from training.words import Text, dictionary
 
 from ..reader import EMOJIS, FINDER, STEP
-from . import others, styles
+from . import others, styles, windows
 
 DONOR = "resnet18.a1_in1k"
 SIZE = 384
 PLACES = """known => {
   const out = [], cut = (b, e) => {
-    const p = e.closest('div').getBoundingClientRect();
-    if (b.left >= p.left - 1 && b.right <= p.right + 1 && b.top >= p.top - 1 && b.bottom <= p.bottom + 1 && b.width > 3) out.push([b.left, b.top, b.right, b.bottom]);
+    for (let q = e.closest('div'); q; q = q.parentElement.closest('div')) {          // whole, also in the window around it
+      const p = q.getBoundingClientRect();
+      if (b.left < p.left - 1 || b.right > p.right + 1 || b.top < p.top - 1 || b.bottom > p.bottom + 1) return;
+    }
+    if (b.width > 3) out.push([b.left, b.top, b.right, b.bottom]);
   };
   for (const i of document.images) if (!i.dataset.no) cut(i.getBoundingClientRect(), i);
   const all = new Set(known), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -137,7 +141,7 @@ def calm_page(rng, text, fonts, icons, art, files, plain, w=1920, h=1000, alike=
 
 
 def draw_some(job):
-    seed, pages, group, folder, icons, art, files, plain, calm, alike = job
+    seed, pages, group, folder, icons, art, files, plain, calm, alike, apps = job
     from playwright.sync_api import sync_playwright
     rng, fonts, out = random.Random(seed), load(folder, group), []
     text = Text(dictionary(held=group != "train"), LATIN, seed, EMOJIS, 0.45)
@@ -146,7 +150,11 @@ def draw_some(job):
         view = browser.new_page(viewport={"width": 1920, "height": 1000})
         for _ in range(pages):
             some = rng.sample(fonts, min(8, len(fonts)))
-            if rng.random() < calm:
+            if rng.random() < apps:
+                photos = [snapshot(rng, files, 160, 160) for _ in range(6)]
+                draw_page = windows.desk if rng.random() < 0.6 else windows.large
+                body, height = draw_page(rng, text, some, icons, art, [snapshot(rng, files, 960, 500)], plain, photos, set(EMOJIS))
+            elif rng.random() < calm:
                 body, height = calm_page(rng, text, some, icons, art, files, plain, alike=alike)
             else:
                 body, _, height = page(rng, text, some, icons, art, 0.16, files)
@@ -165,7 +173,7 @@ def draw(a):
         art = dict(random.Random(a.seed).sample(sorted(art.items()), 4)) | in_ink(random.Random(a.seed))
     plain = others.coloured(random.Random(3))
     a.out.mkdir(parents=True, exist_ok=True)
-    jobs = [(a.seed * 1000 + i, 5, a.group, a.fonts, icons, art, files, plain, a.calm, a.alike) for i in range(math.ceil(a.pages / 5))]
+    jobs = [(a.seed * 1000 + i, 5, a.group, a.fonts, icons, art, files, plain, a.calm, a.alike, a.apps) for i in range(math.ceil(a.pages / 5))]
     count = 0
     with ProcessPoolExecutor(a.workers) as pool:
         for i, pages in enumerate(pool.map(draw_some, jobs)):
@@ -380,6 +388,7 @@ def main():
     p.add_argument("--calm", type=float, default=0.6, help="the share of pages with much room on them")
     p.add_argument("--ink", action="store_true", help="mostly emojis in black and white, in the colour of the text")
     p.add_argument("--alike", type=float, default=0, help="the share of lines with signs, single letters and labels, on pages with room")
+    p.add_argument("--apps", type=float, default=0, help="the share of pages that show app windows or large emojis")
     p.add_argument("--group", default="train")
     p.add_argument("--fonts", default="work/fonts")
     p.add_argument("--photos", default="work/photos")

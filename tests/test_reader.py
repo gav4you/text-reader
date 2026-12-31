@@ -167,6 +167,20 @@ def test_an_emoji_keeps_the_punctuation_beside_it():
     assert put([Word("🐝!", (10, 0, 36, 20), 0.9)], [party, Emoji("🦊", 0.9, (36, 0, 56, 20))]) == ["🎉!", "🦊"]
 
 
+def test_a_caption_and_its_large_emoji_both_stay():
+    def put(text, sure, box, emoji="🎨", chance=0.9, faint=False):
+        return [w.text for w in place([Word(text, box, sure)], [Emoji(emoji, chance, (0, 0, 80, 90), faint)], lambda *w: Word(*w), _is_emoji)]
+
+    below, above, inside = (20, 74, 60, 90), (20, 0, 60, 16), (20, 36, 60, 52)
+    for box in (below, above):
+        assert put("Paint", 0.99, box) == put("Paint", 0.99, box, chance=0.99) == put("Paint", 0.99, box, faint=True) == ["Paint", "🎨"]
+    assert put("7", 0.99, below) == ["7", "🎨"]
+    assert put("Paint", 0.5, below, chance=0.99) == ["🎨"]                    # not clear: a scrap of the emoji
+    assert put("l", 0.99, below, chance=0.99) == ["🎨"]                       # as is a lone letter
+    assert put("Paint", 0.99, inside, chance=0.99) == ["🎨"]                  # written on it
+    assert put("SOON", 0.99, below, "🔜", 0.95) == ["🔜"]
+
+
 def test_a_clear_word_is_not_taken_for_an_emoji():
     def put(word, sure, emoji, chance, box=(5, 5, 35, 25)):
         out = place([Word(word, box, sure)], [Emoji(emoji, chance, (0, 0, 40, 40))], lambda *w: Word(*w), _is_emoji)
