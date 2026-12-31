@@ -36,6 +36,9 @@ letters in rings, badges and keys as unsure, and had taken 14 out. The fourth ro
 in such frames. I expect that fewer than 110 of the 1,117 are marked, that this test passes again with a new seed, and that the
 icons removed or marked on the practice pages drop by no more than ten. If more than 220 are still marked, or this test fails, the third network stays.
 
+Written after the fourth training and before its first run in `test.py`, which now also puts icons and letters in rings, badges and keys: there it sees at
+least half of the icons, takes at most 10 of 2,000 letters and digits for icons, and marks at most 100 as unsure. The third network, which never learned frames, has to fail that.
+
 ## Test
 
 The network sees the place of each word of one or two letters or digits that the reader gives, with a little of what is around it.
