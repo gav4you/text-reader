@@ -65,28 +65,39 @@ has is named here too ([namer.py](../textreader/namer.py)).
 
 Each page set holds every emoji that the style has a drawing of once (726 for
 Messenger, 1,270 to 1,306 for the others), among ordinary words, some alone, some
-two together. "Named" counts the emojis reported as the right one in the right
-place. "Exact" also asks that two emojis are one word when nothing is between
-them and two words when a space is. Blurred is shrunk to 70% and saved as a
-poor JPEG. Measured through the text reader, 27 December 2026.
+two together. The numbers are the emojis reported as the right one in the right
+place. Blurred is shrunk to 70% and saved as a
+poor JPEG. Measured once through the text reader, on pages nobody had looked at, 30 and 31 December
+2026. "Before" is the emoji reader of 27 December on the same pages, which hadn't learned from Twemoji or
+black outlines. Every answer is in [TXT-003](../lab/experiments/TXT-003-emoji-styles).
 
-| Style | Named, clean | Named, blurred | Exact, clean | Exact, blurred | Learned from it? |
+| Style | Learned from it? | Clean | Blurred | Before, clean | Before, blurred |
 |---|---|---|---|---|---|
-| Fluent, 3D (Microsoft) | 99.2% | 95.0% | 94.3% | 91.7% | Yes |
-| Fluent, flat (Microsoft) | 99.1% | 93.9% | 93.6% | 90.6% | Yes |
-| Noto (Google, Android) | 99.2% | 96.6% | 94.1% | 90.8% | Yes |
-| Samsung | 94.5% | 79.8% | 92.1% | 76.5% | No |
-| Twemoji (X, Discord) | 92.3% | 82.2% | 80.7% | 70.7% | No |
-| Apple | 90.6% | 74.3% | 88.8% | 71.3% | No |
-| WhatsApp | 90.2% | 72.9% | 87.9% | 70.2% | No |
-| Facebook | 89.2% | 74.7% | 86.9% | 72.3% | No |
-| Messenger (726 emojis) | 87.6% | 74.0% | 85.2% | 70.3% | No |
-| Toss Face | 81.3% | 68.9% | 77.5% | 64.8% | No |
-| OpenMoji | 70.9% | 55.0% | 65.8% | 50.7% | No |
-| Noto Emoji, black outlines (Google) | 25.0% | 28.1% | 22.9% | 25.3% | No |
+| Noto (Google, older Android) | Yes | 99.5% | 98.0% | 99.2% | 97.2% |
+| Fluent, 3D (Microsoft) | Yes | 99.4% | 95.8% | 99.0% | 92.1% |
+| Fluent, flat (Microsoft) | Yes | 99.0% | 96.1% | 99.1% | 93.9% |
+| Twemoji (X, Discord) | Yes | 98.5% | 95.1% | 92.5% | 82.8% |
+| Noto Emoji, black outlines (Google) | Yes | 88.3% | 78.4% | 28.3% | 29.7% |
+| Samsung | No | 95.2% | 84.5% | 94.6% | 81.2% |
+| Apple | No | 92.0% | 78.7% | 91.1% | 75.1% |
+| WhatsApp | No | 91.2% | 77.1% | 91.0% | 73.7% |
+| Facebook | No | 89.3% | 77.7% | 89.0% | 74.8% |
+| Messenger (726 emojis) | No | 88.6% | 74.1% | 86.4% | 72.6% |
+| Toss Face | No | 83.7% | 73.5% | 82.1% | 68.7% |
+| OpenMoji | No | 77.8% | 63.4% | 71.2% | 54.0% |
+| Noto 3D (Google, newest Android) | No | 98.8% | 93.0% | 98.4% | 90.1% |
+| Mona | No | 81.7% | 78.0% | 79.6% | 75.2% |
 
-Before, with one network for naming, it got about 2 to 6 points less in the styles
-it never learned from, such as 87.6% and 71.8% for Apple's.
+**Text or emoji?** On other new pages, with signs, single letters, digits and labels that look like emojis
+and emojis that look like text, in six styles:
+
+| | Things | Before, clean | Clean | Before, blurred | Blurred |
+|---|---|---|---|---|---|
+| Text taken for an emoji | 8,904 | 91 | 54 | 67 | 38 |
+| Emoji taken for text | 2,040 | 125 | 102 | 90 | 73 |
+| Plain icon taken for an emoji or text | 396 | 24 | 30 | 37 | 53 |
+
+The six sets show the same texts and 66 icons, so one icon can count six times.
 
 What to know about these numbers:
 
@@ -94,17 +105,16 @@ What to know about these numbers:
   likely, so 💯, 🔟 and 🔞 are often read as their number. A clearly read word stays unless the emoji is at least 95% sure, or
   90% if the word is what is written on it, such as "SOON" on 🔜.
   On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
-  then a scrap of an emoji is read as a number: 39 times on these pages when
-  clean, among 15,000 emojis.
+  then a scrap of an emoji is read as a number, such as a "3" on ♿.
 - **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
   typed ones unless they were found with a sure name. Elsewhere about one in five
   is still read wrongly.
 - **An empty round or square button** that only the line's reading takes for an
   emoji is left out, which also loses a few real ⚪, ⭕ and 🔲.
-- **These pages were looked at along the way.** The limits for finding and
-  reporting were tried on Apple's and Twemoji's, the networks were chosen on those,
-  Samsung's and Toss Face, and the space between emojis was set on nine
-  of these styles. Expect a little less on a style of your own.
+- **The styles were used to choose.** These pages are new, but the networks were chosen and the limits set on other
+  pages in most of these styles. Only Noto 3D and Mona had never been tried. Expect a little less on a style of your own.
+- **Plain icons drawn as outlines** are now taken for emojis more often, such as an outlined music note for 🎵: it
+  has learned that emojis can look like that.
 - **Styles it learned from are easy for it.** The other rows say how it does on
   a drawing it was never shown. The namer's donors learned from pictures found on
   the web, so nobody can rule out that it had seen some of them.
@@ -114,15 +124,15 @@ What to know about these numbers:
 - **Two emojis with a space between them** are often taken for one word in
   styles that fill their whole space, such as Twemoji, and the other way round
   in styles with room around the drawing. One limit has to fit all.
-- **It still sees some that aren't there:** 16 on 80 photos and scans without
+- **It still sees some that aren't there:** 9 on 80 practice photos and scans without
   emojis, and one or two on a real web page, for a thumbnail or a tick. No word was
-  lost to that there. On 30 blurred practice pages 245 words are wrong or extra, many of
+  lost to that there. On 30 blurred practice pages 201 words are wrong or extra, many of
   them wrong emojis.
 - Not tested: the emojis of Windows 10, which come only with Windows, and
   JoyPixels, whose licence covers personal use only.
 
-Apple's, Samsung's, WhatsApp's, Facebook's and Messenger's drawings belong to
-those companies. They were used only to measure, not to train, and are not in
+Apple's, Samsung's, WhatsApp's, Facebook's and Messenger's drawings, Noto 3D and Mona belong to
+their makers. They were used only to measure, not to train, and are not in
 this repository.
 
 ## Test it on a style

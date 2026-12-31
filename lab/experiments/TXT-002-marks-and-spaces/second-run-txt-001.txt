@@ -1,0 +1,18 @@
+3000 lines in 20 faces. The score missed 0 of 3000 planted mistakes.
+
+before     amounts    153 of 2000 wrong, 143 of them only cut or joined. [('826,264.61 9096 955', '826,264.61 90%6 955'), ('$81.63 £7 €7', '$8163 £7 €7'), ('£1,287.34 95,021 £3,543.98', '£1,287.3495,021£3,543.98'), ('£5166 88,131.82 £4', '£5166 88,131.82£4')]
+before     formulas   338 of 600 wrong,   6 of them only cut or joined. [('Rb2O sensor', 'Rb20 sensor'), ('H2O', 'H20'), ('Total Na2SO4', 'Total Na2S04'), ('O2 53%', '02 53%')]
+                     not in the training text: 119 of 180
+before     zeros       50 of 400 wrong,  17 of them only cut or joined. [('Room H0', 'Room HO'), ('R0', 'Ro'), ('L0', 'LO'), ('Room L05', 'Room Lo5')]
+retrained  amounts     26 of 2000 wrong,  18 of them only cut or joined. [('$65,950 3,762', '$65.950 3,762'), ('$551607 254 £42.29', '$551607254 £42.29'), ('$95,456 £78,523', '$95.456 £78,523'), ('$96531 $41,672 65.43', '$96531$41,672 65.43')]
+retrained  formulas    55 of 600 wrong,   2 of them only cut or joined. [('Rb2O sensor', 'Rb20 sensor'), ('HNO3 level', 'HNO3 Ievel'), ('WO3 level', 'W03 level'), ('K2O level', 'K20 level')]
+                     not in the training text: 18 of 180
+retrained  zeros       20 of 400 wrong,   5 of them only cut or joined. [('Room H0', 'Room HO'), ('F07 28', 'F0728'), ('Room S02', 'Room SO2'), ('R50 1', 'R501')]
+PP-OCRv6   amounts    117 of 2000 wrong,  90 of them only cut or joined. [('9,556.09 660,735 $159,038.93', '9,556.09660,735$159,038.93'), ('$10 $139785 $9', '$10 $139785$9'), ('$247,789.90 9 55', '$247;789.90 9 55'), ('$551607 254 £42.29', '$551607254 E42.29')]
+PP-OCRv6   formulas   245 of 600 wrong,   5 of them only cut or joined. [('Rb2O sensor', 'Rb20 sensor'), ('H2O', 'H20'), ('Total Na2SO4', 'TotalNa2S04'), ('O2 53%', '02 53%')]
+                     not in the training text: 87 of 180
+PP-OCRv6   zeros      111 of 400 wrong,   7 of them only cut or joined. [('Room H0', 'Room HO'), ('R0', 'RO'), ('L0', 'LO'), ('F0', 'FO')]
+
+The prediction was too hopeful: zeros 5.0%.
+Worse than before: nothing.
+Worse than when it was recorded: nothing.

@@ -1,0 +1,26 @@
+3000 lines in 20 faces. The score missed 0 of 3000 planted mistakes.
+
+before     signs      356 of 500 wrong, 355 of them only by a space. [('y + 23', 'y+23'), ('n + 5', 'n+5'), ('55 - 39 = 16', '55-39 = 16'), ('y2 + 30y + 3 = 0', 'y2+30y+3=0')]
+before     tight        1 of 300 wrong,   0 of them only by a space. [('17/11', '17/1')]
+before     litres     282 of 300 wrong,  17 of them only by a space. [('7.0 l', '7.0 I'), ('25 l water', '25 I water'), ('1.2 l', '1.2l'), ('Milk 2 l', 'Milk 2 1')]
+before     ones       187 of 300 wrong, 187 of them only by a space. [('29 1 10', '29110'), ('3.9 1', '3.91'), ('5.0 1', '5.01'), ('15 1', '151')]
+before     letters O  176 of 400 wrong,  19 of them only by a space. [('Blood type O-', 'Blood type 0-'), ('GO 2', 'G02'), ('PO 10', 'PO10'), ('Blood type O-', 'Blood type 0-')]
+before     spaces      25 of 400 wrong,  24 of them only by a space. [('SW9A 6JU', 'SW9A6JU'), ('14 of 25', '14 of25'), ('Rp. 24', 'Rp.24'), ('L18 7SD', 'L187SD')]
+before     marks      100 of 800 wrong,  55 of them only by a space. [('5" x 36"', '5"x36"'), ('.1 mg', '.1mg'), ('4" x 6"', '4° x6"'), ('39" x 1"', '39"x1"')]
+retrained  signs       77 of 500 wrong,  77 of them only by a space. [('n + 5', 'n +5'), ('b + 1', 'b+1'), ('66 - 39 = 27', '66-39=27'), ('a2 + 17a + 21 = 0', 'a2 +17a + 21 = 0')]
+retrained  tight        2 of 300 wrong,   1 of them only by a space. [('31-21=10', '31–21=10'), ('a=7', 'a= 7')]
+retrained  litres     133 of 300 wrong,  19 of them only by a space. [('25 l water', '25 I water'), ('Milk 3 l', 'Milk 31'), ('Milk 3 l', 'Milk 31'), ('Milk 1 l', 'Milk 11')]
+retrained  ones       107 of 300 wrong, 107 of them only by a space. [('20 1 7', '20 17'), ('1.1 1', '1.11'), ('1 1 26', '1126'), ('4 1 35', '4135')]
+retrained  letters O   71 of 400 wrong,   8 of them only by a space. [('GO 2', 'G0 2'), ('PO 10', 'PO10'), ('Blood type O-', 'Blood type 0-'), ('O+ 10', '0+ 10')]
+retrained  spaces      17 of 400 wrong,  16 of them only by a space. [('SW9A 6JU', 'SW9A6JU'), ('14 of 25', '14 of25'), ('L18 7SD', 'L187SD'), ('Rp. 12', 'Rp.12')]
+retrained  marks       12 of 800 wrong,   8 of them only by a space. [('.1 mg', '.1mg'), ('.6 mg', '.6 m'), ('35" x 6"', '35"x6"'), ('.8 mg', '.8mg')]
+PP-OCRv6   signs      273 of 500 wrong, 264 of them only by a space. [('n + 5', 'n+5'), ('55 - 39 = 16', '55-39 = 16'), ('y2 + 30y + 3 = 0', 'y2+30y+3=0'), ('16 + 23 = 39', '16+ 23 = 39')]
+PP-OCRv6   tight        3 of 300 wrong,   0 of them only by a space. [('x+33', 'X+33'), ('12/1', '12/'), ('x=6', 'X=6')]
+PP-OCRv6   litres     291 of 300 wrong,  12 of them only by a space. [('7.0 l', '7.0 1'), ('25 l water', '25 I water'), ('1.2 l', '1.21'), ('Milk 2 l', 'Milk 2 1')]
+PP-OCRv6   ones       191 of 300 wrong, 190 of them only by a space. [('29 1 10', '29 110'), ('3.9 1', '3.91'), ('15 1', '151'), ('5.6 1', '5.61')]
+PP-OCRv6   letters O  107 of 400 wrong,  22 of them only by a space. [('Blood type O-', 'Blood type 0-'), ('GO 2', 'G02'), ('PO 10', 'PO10'), ('Blood type O-', 'Blood type 0-')]
+PP-OCRv6   spaces      62 of 400 wrong,  57 of them only by a space. [('No. 6', 'No.6'), ('SW9A 6JU', 'SWgA6JU'), ('No. 23', 'No.23'), ('14 of 25', '14 of25')]
+PP-OCRv6   marks       43 of 800 wrong,  32 of them only by a space. [('5" x 36"', '5"x 36"'), ('3/4"', '3|4"'), ('.1 mg', '.1mg'), ('.9 mg', '.9mg')]
+
+The prediction was too hopeful: signs 15.4%, litres 44.3%, ones 35.7%, letters O 17.8%.
+Worse than before: tight

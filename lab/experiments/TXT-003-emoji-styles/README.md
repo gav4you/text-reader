@@ -1,4 +1,4 @@
-# TXT-002 Does the new emoji reader name more emojis, in styles it learned from and in others, and does it mix up fewer of them with text?
+# TXT-003 Does the new emoji reader name more emojis, in styles it learned from and in others, and does it mix up fewer of them with text?
 
 | | |
 |---|---|
@@ -64,8 +64,8 @@ To read again takes about nine hours on four processor cores:
 ```
 python -m emojireader.benchmark.pages twemoji --group test --seed 300 --out twemoji.pkl
 python -m emojireader.benchmark.alike draw twemoji --group test --seed 300 --out alike-twemoji.pkl
-python lab/experiments/TXT-002-emoji-styles/read.py answers.json new twemoji.pkl
-python lab/experiments/TXT-002-emoji-styles/read.py mixed.json new alike-twemoji.pkl --alike
+python lab/experiments/TXT-003-emoji-styles/read.py answers.json new twemoji.pkl
+python lab/experiments/TXT-003-emoji-styles/read.py mixed.json new alike-twemoji.pkl --alike
 ```
 
 and the same with `before` and `--reader` for a checkout of the earlier commit. The drawings of Samsung, Apple, WhatsApp, Facebook, Messenger, Noto 3D and Mona aren't ours to
@@ -130,7 +130,7 @@ those numbers were never there, such as a "3" on ♿.
 **Where the prediction was wrong:** Messenger's emojis got 74.1% when blurred and we expected at least 75%. Noto 3D (98.8% and 93.0%) and Mona when blurred (78.0%)
 are better than we guessed. On blurred look-alikes we expected no gain and there was one, and we didn't expect the icons to get worse.
 
-**Changed after the run:** the program failed at first, as it was meant to, because of the one emoji in Fluent's flat style and the icons. Now it prints those
+**Changed after the run:** this record was called TXT-002 until another one took that number. The program failed at first, as it was meant to, because of the one emoji in Fluent's flat style and the icons. Now it prints those
 and fails where the prediction says that we would change our mind: more than one emoji in a hundred fewer in a style, or more text taken for emojis on clean
 pages. The drawn pages list every icon twice, as its frame and its drawing. We noticed this in the first count, which had 48, 60, 74 and 106 icons, and took the
 second ones out of `mixed.json`. What either reader read was not changed or read again.

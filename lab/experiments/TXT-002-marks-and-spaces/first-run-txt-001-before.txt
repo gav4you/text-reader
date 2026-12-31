@@ -1,0 +1,18 @@
+3000 lines in 20 faces. The score missed 0 of 3000 planted mistakes.
+
+before     amounts    160 of 2000 wrong, 151 of them only cut or joined. [('$36,067.88 £84239 $544', '$36,067.88£84239 $544'), ('€684.91 $917,945 43,951.14', '€684.91$917,94543,951.14'), ('€8,750.85 191 774671', '€8,750.85191 774671'), ('51,610.74 £12 3.97', '51,610.74£12 3.97')]
+before     formulas   335 of 600 wrong,   2 of them only cut or joined. [('Total Ga2O3', 'Total Ga203'), ('Water CO2', 'Water C02'), ('Total H2O', 'Total H20'), ('N2O5 sensor', 'N205 sensor')]
+                     not in the training text: 147 of 203
+before     zeros       54 of 400 wrong,  15 of them only cut or joined. [('H0 93', 'HO 93'), ('E0 54', 'E054'), ('Room N0', 'Room NO'), ('H0 87', 'HO 87')]
+retrained  amounts     22 of 2000 wrong,  18 of them only cut or joined. [('7 4,710.92 647,793.57', '74,710.92 647,793.57'), ('5 £9040', '5£9040'), ('3,293 38 €89840', '3,29338 €89840'), ('€54,729.60 £4 £9,681', '€54,729.60 £4£9,681')]
+retrained  formulas    81 of 600 wrong,   0 of them only cut or joined. [('Total Ga2O3', 'Total Ga203'), ('Fe2O3', 'Fe203'), ('O2', '02'), ('K2O 2%', 'K20 2%')]
+                     not in the training text: 39 of 203
+retrained  zeros       35 of 400 wrong,   5 of them only cut or joined. [('H0 93', 'HO 93'), ('K02', 'KO2'), ('Room N0', 'Room NO'), ('H0 87', 'HO 87')]
+PP-OCRv6   amounts    105 of 2000 wrong,  86 of them only cut or joined. [('51,610.74 £12 3.97', '51,610.74£12 3.97'), ('9 £228,414.93', '9£228,414.93'), ('€9,029.46 $6,638.60', '€9,029.46$6,638.60'), ('$20,540 £4 £2,716', '$20,540 £4£2,716')]
+PP-OCRv6   formulas   238 of 600 wrong,   2 of them only cut or joined. [('Total Ga2O3', 'TotalGa203'), ('Water CO2', 'Water C02'), ('Total H2O', 'Total H20'), ('Fe2O3', 'Fe203')]
+                     not in the training text: 104 of 203
+PP-OCRv6   zeros      105 of 400 wrong,   5 of them only cut or joined. [('Room P0', 'Room PO'), ('H0 93', 'HO 93'), ('L0', 'LO'), ('B0', 'BO')]
+
+The prediction was too hopeful: zeros 8.8%.
+Worse than before: nothing.
+Worse than when it was recorded: nothing.
