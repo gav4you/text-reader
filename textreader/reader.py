@@ -25,6 +25,7 @@ from emojireader.reader import rgb
 from .emojis import place
 from .evidence import INNER, Strip, disputed, weigh
 from .finder import LARGE, find
+from .icons import IconCheck
 from .image import crop_quad, strip, turn
 from .namer import Namer
 from .recognizer import MODEL, Recognizer
@@ -714,16 +715,18 @@ class Reading(list):
         self.emojis = list(emojis)
         self.strips = list(strips)
         self.turned = list(turned)                      # where lines run up or down
+        self.image, self.taken = None, []               # on the first reading of a page: the picture, and the words that `combine` took for icons
 
 
 class TextReader:
     def __init__(self, model=MODEL, scales=(1, 2), tesseract=False, rules=Rules(), threads=0,
-                 finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND, keen=KEEN, turn=True):
+                 finders=FINDERS, namer=EMOJI_MODEL, language="en", second=SECOND, keen=KEEN, turn=True, icons=True):
         """`tesseract`: True, False, or None to use it when it is installed. `finders`: a line finder for each
         size, None for PP-OCRv6's own. `namer`: None to do without the emoji reader. `language`: the word list
         that settles unsure letters, None for no list. `second`: the larger recogniser, None to do without. `keen`: the
         larger line finder of an extra reading, which PP-OCRv6's own recogniser does; None to do without it.
-        `turn`: whether to turn a picture that lies on its side or stands on its head before reading it."""
+        `turn`: whether to turn a picture that lies on its side or stands on its head before reading it.
+        `icons`: whether a look at the picture decides if a lone letter or digit is an icon."""
         import rapidocr
         from rapidocr import RapidOCR
         self.recognize = Recognizer(model, threads)
@@ -751,6 +754,7 @@ class TextReader:
         self.helper = finder(None) if finders.get(max(scales)) == LEAD else None
         self.scales = scales
         self.turn = turn
+        self.icons = IconCheck(threads=threads) if icons else None
         self.rules = rules
         found = shutil.which("tesseract") is not None
         if tesseract and not found:
@@ -897,6 +901,7 @@ class TextReader:
                   and min(np.linalg.norm(q[0] - q[3]) for q in quads) >= CLEAR)
         out = [self.read_once(image, 1, quads) if single else self.read_once(image, first)]
         out += [self.read_once(image, s) for s in others]
+        out[0].image = image
         if self.emojis:
             out[0].emojis = self.emojis.read(image)
         if self.third:
@@ -943,12 +948,22 @@ class TextReader:
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         lead = place(plainer(gather(lead, self.listed), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
                      lambda *w: Word(*w, "emojis"), _is_emoji)
+        image = readings[0].image if isinstance(readings[0], Reading) else None
+        if self.icons and image is not None:
+            along = {i for i, w in enumerate(lead) if any(_inside(w.box, t) > 0.7 for t in turned)}       # the check knows no line that runs up or down
+            drop, doubt = self.icons(image, lead, readings, along)
+            drop = drop if len(self.scales) > 1 else ()                    # at one size, that only one reading has a word says little
+            readings[0].taken = [replace(w, confidence=min(w.confidence, self.rules.keep - 0.01)) for i, w in enumerate(lead) if i in drop]
+            lead = [replace(w, confidence=min(w.confidence, DOUBT[0] - 0.01)) if i in doubt else w for i, w in enumerate(lead) if i not in drop]
         return [replace(w, confidence=round(w.confidence, 4)) for w in lead]
 
     def glimpsed(self, readings, words):
         """The words below the limit, and those that only another reading saw, where `words` has nothing."""
         turned, stacks = self.turned(readings)
-        more = [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
+        lead = readings[0] if isinstance(readings[0], Reading) else Reading()
+        more = list(lead.taken)                                    # taken for icons
+        more += [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
+        more += lead.taken                                                                # and the fainter ones that the line above took out
         more += sorted((w for r in readings[1:] for w in r if w.confidence >= self.rules.glimpse
                         and not any(_inside(w.box, t) > 0.7 for t in turned + stacks)), key=lambda w: -w.confidence)
         out = []

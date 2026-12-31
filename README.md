@@ -212,7 +212,7 @@ photographed on its side was read as nothing at all. The way up was right for 13
 practice pictures, among them all 36 that were upright. One in which it finds fewer than 40 letters is left as it is. It takes about
 two seconds on one processor core. `TextReader(turn=False)` does without it.
 
-Ten networks and a word list, all run on the processor:
+Eleven networks and a word list, all run on the processor:
 
 1. **The line finder** marks where lines are, at double size. PP-OCRv6's own leads, because it
    parts the cells of a table best. A copy trained to still see lines that a camera has
@@ -246,6 +246,12 @@ Ten networks and a word list, all run on the processor:
    `TextReader(language=None)` to read letters only. It leaves alone words
    with an apostrophe or hyphen, mixed capitals ("iPhone") and short words in
    capitals ("API").
+7. **The icon check** looks at the place of every word of one or two letters or digits and says how likely an icon
+   stands there. From 50% on the word becomes unsure. If the reader was unsure of it anyway, only one of the readings has it and
+   the check is more than 90% sure, the word goes. On practice pages 28 of 143 icons that were read as text go and 25 become unsure, and no right word
+   of 10,129 goes. On tables of single digits, most of them blurred or shrunk, 2 of 3,934 did; `unsure=True` gives them back
+   ([icons.py](textreader/icons.py), [how it was tested](lab/experiments/TXT-005-icon-or-letter)).
+   `TextReader(icons=False)` does without it.
 
 [checks.py](textreader/checks.py) can go over the words afterwards. `check(words)` adds up a
 receipt and tries the check digits of card, book and bank account numbers. It confirms the
@@ -254,7 +260,7 @@ numbers that agree and points at those that may be misread, also at a price with
 
 `reader.read(picture, unsure=True)`, or `--unsure`, also gives the words that are otherwise
 dropped, and `word.unsure` tells which ones a person should look at. Without it a word below 0.5 is
-left out without a sign. Words must reach 0.95 to count as sure and numbers 0.98. A missing
+left out without a sign, and so is one that the icon check takes out. Words must reach 0.95 to count as sure and numbers 0.98. A missing
 full stop is a mistake that can still pass as sure: "2.5" read as "25". `hard_to_read(words)` in checks.py
 tells when a third or more are unsure, so that a sharper picture can be asked for. With several photos
 of one page, `best_of(readings)` picks the one that was read best. On six practice pages, each blurred
@@ -476,6 +482,15 @@ python -m training.finder train --minutes 60 && python -m training.finder export
 
 The one for blurred lines, about two hours. The commands are at the top of `training/finder.py`. The words
 of some lines are drawn far apart, or it learns to join the cells of a table when they are blurred.
+
+The network that tells icons from letters, about two and a half hours. The one in the repository had five rounds, the first four with earlier versions of
+this program: 135,000 places for eight passes, 144,000 for five, 120,000 for five and 280,000 for six and four, the last three with `--start` and `--rate 1e-3`:
+
+```
+python -m training.icons draw --out work/icons --photos work/photographs/receipts/lines.pkl work/photographs/signs/lines.pkl
+python -m training.icons train --data work/icons --passes 13
+python -m training.icons export --out textreader/models/icons.onnx
+```
 
 The emoji reader is trained separately: see [emojireader/README.md](emojireader/README.md).
 

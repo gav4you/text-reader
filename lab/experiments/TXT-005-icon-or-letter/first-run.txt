@@ -1,0 +1,8 @@
+Tabler 3.64.0
+3489 icons, 20 faces, limit 0.8
+
+clean          icons seen as icons 97.0%, letters and digits taken for icons 10 of 2000: ['Q', 'O', 'Q', 'G', 'Q', 'm', 'q', 'Q', 'G', 'Y']. In another order 47.9%
+blurred        icons seen as icons 95.7%, letters and digits taken for icons 14 of 2000: ['Q', 'Q', 'm', 'Q', 'Q', 'e', 'Q', 'Q', 'e', 'Q', 'Q', 'e']. In another order 47.4%
+badly blurred  icons seen as icons 92.2%, letters and digits taken for icons 57 of 2000: ['z', 'n', 'o', 'o', 'Q', 'w', 'e', 'a', 'n', 'e', 'a', 'e']. In another order 47.4%
+
+Failed: clean: too many letters; blurred: too many letters; badly blurred: too many letters
