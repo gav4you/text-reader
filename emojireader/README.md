@@ -101,15 +101,17 @@ and emojis that look like text, in six styles:
 
 So less text becomes an emoji, but most of that isn't read at all now, and no more text is right. The six sets show
 the same texts and 66 icons, so one icon can count six times. These pages were read after two rules for signs and words had changed.
-The table of styles is from before that; on practice pages the change cost 1 of 4,200 emojis.
+The table of styles is from before that; on practice pages the change cost 2 of 4,200 emojis. On the first such pages, before it, more icons were
+taken for emojis when blurred: 36, and 20 before.
 
 What to know about these numbers:
 
-- **A clearly read number or single sign stays,** even where an emoji such as 💯 looks
+- **A clearly read number or single sign stays,** if the sign is at least half as high as the emoji, even where an emoji such as 💯 looks
   likely, so 💯, 🔟 and 🔞 are often read as their number. A clearly read word stays unless the emoji is at least 95% sure, or
   90% if the word is exactly what is written on it, such as "SOON" on 🔜.
   On a plain shape such as 🔴 a number stays however unsurely it was read. Now and
   then a scrap of an emoji is read as a number that was never there, such as a "3" for ♿ or an "8" for ♾.
+- **A word right below a large emoji** can get lost when the emoji is at least 95% sure: 4 of 48 such captions in one check.
 - **Emojis that look like signs,** such as ➕, ✖ and ❕, are missed a little more often than before on clean pages: 146 of 238 named right instead of 158.
 - **❓ and ❗ look like typed signs.** Beside another emoji they are taken for
   typed ones unless they were found with a sure name. Elsewhere about one in five

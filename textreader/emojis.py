@@ -12,7 +12,7 @@ BUTTONS = frozenset("⚪⭕🔲\ufe0f")                    # what the line's rea
 DRAWN = 0.9          # so they must be named this surely
 CLEAR = 0.8          # a word with letters read at least this surely is not taken for an emoji, nor is one with a digit or a single sign. The scraps
                      # of emojis that read as a number are less sure than this
-SURER = 0.95         # unless it has letters only and the emoji is at least this sure, as with 🔙, which reads BACK
+SURER = 0.95         # unless it has letters only and the emoji is at least this sure
 SHAPES = frozenset("🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜◼◻◾◽▪▫🔶🔷🔸🔹🔺🔻⭕🔘")      # a number may be written on one, so it stays, however unsure
 SHOWS = {"🔜": "soon", "🔚": "end", "🔙": "back", "🔛": "on", "🔝": "top", "🆗": "ok", "🆕": "new", "🆓": "free", "🆒": "cool", "🆙": "up", "🆖": "ng", "🆘": "sos",
          "🆔": "id", "🆚": "vs", "🅰": "a", "🅱": "b", "🆎": "ab", "🅾": "o", "🅿": "p", "Ⓜ": "m", "🏧": "atm", "🚾": "wc", "🔤": "abc", "🔡": "abcd", "🔠": "abcd",
@@ -24,7 +24,7 @@ APART = 0.2          # emojis side by side are one word unless this share of the
 
 def _amount(text):
     """Whether it has a digit, a percent sign or a sign for money."""
-    return any(c.isdigit() or c == "%" or unicodedata.category(c) == "Sc" for c in text)
+    return any(c.isnumeric() or c == "%" or unicodedata.category(c) == "Sc" for c in text)
 
 
 def _middle_in(a, b):
@@ -108,8 +108,9 @@ def place(words, found, word, is_emoji):
     words, found = _within([_typed(w, found) if any(is_emoji(c) and c not in TYPED for c in w.text) else w for w in words], found, is_emoji)
 
     def stays(w, e):
-        if len(w.text) == 1 and w.confidence >= CLEAR and w.text not in EMOJIS and not w.text.isalnum() and _middle_in(w.box, e.box):
-            return True                                         # also a sign such as ◆, which is_emoji takes for one
+        large = w.box[3] - w.box[1] >= (e.box[3] - e.box[1]) / 2           # a smaller "sign" is a piece of the emoji's drawing
+        if len(w.text) == 1 and w.confidence >= CLEAR and w.text not in EMOJIS and not w.text.isalnum() and large and _middle_in(w.box, e.box):
+            return True                                                   # also a sign such as ◆, which is_emoji takes for one
         if any(map(is_emoji, w.text)) or not _middle_in(w.box, e.box):
             return False
         if _amount(w.text):

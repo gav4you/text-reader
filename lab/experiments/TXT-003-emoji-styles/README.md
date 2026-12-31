@@ -153,7 +153,7 @@ are better than we guessed. On blurred look-alikes we expected no gain and there
 **Changed after the run:** this record was called TXT-002 until another one took that number. The program failed at first, as it was meant to, because of the one emoji in Fluent's flat style and the icons. Now it prints those
 and fails where the prediction says that we would change our mind: more than one emoji in a hundred fewer in a style, or more text taken for emojis on clean
 pages. The drawn pages list every icon twice, as its frame and its drawing. We noticed this in the first count, which had 48, 60, 74 and 106 icons, and took the
-second ones out of `mixed.json`. What either reader read was not changed or read again.
+second ones out of `mixed.json`. The prediction now also names three of the styles that the practice pages showed; its numbers are as they were. What either reader read was not changed or read again.
 
 ## Second reading, after a review
 
@@ -163,7 +163,7 @@ same hole. It also found that the new rule for words written on emojis was too l
 - A single sign that was read at least 80% surely always stays, whatever emoji is found there.
 - A word speaks for an emoji only if it is exactly what is written on it.
 
-On practice pages this cost 3 of 1,420 emojis on look-alike pages and 1 of 4,200 in seven styles. The table of 14 styles above is from before this change and wasn't read again.
+On practice pages this cost 4 of 1,578 emojis on clean look-alike pages, none on blurred ones, and 2 of 4,200 in seven styles. The table of 14 styles above is from before this change and wasn't read again.
 But the change is about look-alikes, so both readers read six new sets of those, drawn with `--seed 400`, that nobody had looked at.
 
 **Prediction,** written before that: as many texts read right as before, give or take one in 200. At most two thirds as many texts taken for emojis when clean, and fewer when blurred. At least 100 more emojis
@@ -190,13 +190,17 @@ On clean pages the new reader lost no text that the one before had read right. W
 As in the first reading, most text that is no longer taken for an emoji isn't read at all, so there is hardly more text right.
 
 Still worse than before: emojis that look like signs were named right 146 times of 238 instead of 158 when clean (151 and 150 when blurred), and one icon is now taken for 🏗, another for 🕑 when blurred.
-A number was read in the place of an emoji 48 times clean and 64 times blurred, 49 and 69 before. Some of those numbers stood beside the emoji or on it, others were never there.
+A number was read in the place of an emoji 48 times clean and 64 times blurred, 49 and 69 before. Of those numbers, 19 clean and 34 blurred were never there, 21 and 40 before. The others stood beside the emoji or on it.
 
 **Where the prediction was wrong:** we expected a smaller gain in emojis taken for text than in the first reading. It was larger, 30 and 23 fewer instead of 23 and 17. The rest came out as expected.
+
+**Changed after the second reading:** a second look by the reviewer found two new mistakes on large emojis: 🙌 became "▲ ▲" and ⛑ became "+", because pieces of the drawing were read as signs. So a sign now stays only if it is at
+least half as high as the emoji. Fractions such as ½ now count as numbers. On all practice pages, the look-alikes and the seven styles, nothing changed in the counts. The pages above were not read again.
 
 ## What this doesn't show
 
 - **The 14 styles with the final rules.** Those pages were read before the last change of two rules, see the second reading.
+- **Captions under large emojis.** In a check with 48 large emojis, each with a word right below it, the new reader lost four clearly read words such as "Paint" and "Bread" to the emoji above, and the one before lost three.
 - **Real screenshots and photos.** All pages are drawn by us, with Chromium.
 - **Icons.** There are only 66 different ones here, so the numbers for them are rough.
 - **How it compares with others.** Only our own two readers were measured.
