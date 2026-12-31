@@ -78,7 +78,7 @@ It took a word out if only one of the reader's readings had it. But labels that 
 - **With `scales=(1,)`** nothing is taken out. There it still took out 7 of 1,344 right words, all in badges, rings or struck through.
 - **`unsure=True`** gives back every word that was taken out. Before, it missed 2 of 173.
 
-**In the reader now**, on 543 pictures, each read once. Only words of one or two letters or digits are looked at:
+**In the reader**, on 543 pictures, each read once, with the emoji reader from before [TXT-003](../TXT-003-emoji-styles). Only words of one or two letters or digits are looked at:
 
 | | Short words | Could be taken out | Taken out | Marked |
 |---|---|---|---|---|
@@ -97,11 +97,18 @@ Its second condition was a limit that spares all real digits. There is none: 2 d
 the icons that it takes out are numbers that nobody wrote. The network is 1.9 MB instead of under 1. The limit was set on all practice pictures, not on one half.
 The one for the fourth network held on the pages: 26 of 1,117 marked, and 51 icons removed or marked instead of 56. It failed the test. The one for the fifth held.
 
+**A second independent review** drew 148 new pictures in 52 typefaces that the project never used: forms, seat maps, displays, highlighted and handwritten-looking signs, chart labels. Of 14,251 right short words 200 could be taken out and
+3 were: a 9 in a ruled cell on a photographed page, the C of a blurred "°C" and a D on a page shrunk to half. `unsure=True` gave them back. 194 more became unsure, 1.4%, three times the share in the table above.
+Of 102 icons from six other sets that were read as text, 13 went and 14 became unsure; those that stood as sure text fell from 32 to 18. On 13 pages with 655 right words in sideways lines none was touched; without the rule for these lines 617 would be marked, and no test had noticed that. Now one does.
+The review also found that `unsure=True` didn't give back a taken word of less than 0.5, 1 of 14,678. It does now. Its idea for the losses that are left, to look at five places and take the mean, spared all 5 lost words of both reviews but was found on the same words, so it waits for new pages.
+
 ## What this doesn't show
 
 - **Unseen pages.** The limits were chosen on the practice pages, whose icons are Tabler's like the test's, and with typefaces that the test has too. No network learned from either. The reviewer's pages led to the last two
   rounds, so they aren't unseen either. Expect less elsewhere.
-- **Most misread icons.** 90 of 143 stay as letters or digits without a mark, because two readings agree or the network isn't sure.
+- **Every misread icon.** 21 of 143 still stand as sure text, 46 before the check. Another 69 that it leaves alone were unsure already.
+- **Unusual print.** Asked alone, the network takes 20% of the digits of a seven-segment display for icons, 24% of a pixel typeface, 5% of highlighted digits and 4 to 9% of days that are
+  crossed out in a calendar, against 0.1% in ordinary typefaces. Only the rule that the reader must be unsure and one reading alone protects these.
 - **Longer words, and icons taken for emojis.** They aren't looked at.
 - **Whether every digit is safe.** Two weren't. Where a lone digit in a small picture matters, read with `unsure=True`.
 - **Icons that show a letter.** Whether a W in a logo is text is a matter of taste. The network was taught neither way.

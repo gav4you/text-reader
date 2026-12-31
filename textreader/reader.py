@@ -715,6 +715,7 @@ class Reading(list):
         self.emojis = list(emojis)
         self.strips = list(strips)
         self.turned = list(turned)                      # where lines run up or down
+        self.image, self.taken = None, []               # on the first reading of a page: the picture, and the words that `combine` took for icons
 
 
 class TextReader:
@@ -947,7 +948,7 @@ class TextReader:
         lead = weigh(lead, strips, self.recognize.charset, self.listed, _has_emoji)
         lead = place(plainer(gather(lead, self.listed), self.listed), [e for r in readings for e in getattr(r, "emojis", ())],
                      lambda *w: Word(*w, "emojis"), _is_emoji)
-        image = getattr(readings[0], "image", None)
+        image = readings[0].image if isinstance(readings[0], Reading) else None
         if self.icons and image is not None:
             along = {i for i, w in enumerate(lead) if any(_inside(w.box, t) > 0.7 for t in turned)}       # the check knows no line that runs up or down
             drop, doubt = self.icons(image, lead, readings, along)
@@ -959,8 +960,10 @@ class TextReader:
     def glimpsed(self, readings, words):
         """The words below the limit, and those that only another reading saw, where `words` has nothing."""
         turned, stacks = self.turned(readings)
-        more = list(getattr(readings[0], "taken", ()))                                    # taken for icons
+        lead = readings[0] if isinstance(readings[0], Reading) else Reading()
+        more = list(lead.taken)                                    # taken for icons
         more += [w for w in self.combine(readings, replace(self.rules, keep=self.rules.glimpse)) if w.confidence < self.rules.keep]
+        more += lead.taken                                                                # and the fainter ones that the line above took out
         more += sorted((w for r in readings[1:] for w in r if w.confidence >= self.rules.glimpse
                         and not any(_inside(w.box, t) > 0.7 for t in turned + stacks)), key=lambda w: -w.confidence)
         out = []

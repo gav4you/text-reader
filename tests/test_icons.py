@@ -150,3 +150,32 @@ def test_marks_are_no_letters_or_digits():
 
 def test_the_limits_are_those_that_were_tested():
     assert (LIMITS.signs, LIMITS.out, LIMITS.doubt, LIMITS.small) == (2, 0.9, 0.5, 14)
+
+
+@pytest.mark.parametrize("sure", [0.9, 0.49, 0.3, 0.11])
+def test_unsure_gives_back_whatever_was_taken_out(reader, sure):
+    readings = [lead_of(Word("8", BED, sure, "model@2x")), Reading()]
+    words = reader.combine(readings)
+    assert words == [] and [w.text for w in reader.glimpsed(readings, words)] == ["8"] == [w.text for w in reader.glimpsed(readings, words)]
+
+
+def test_the_whole_rule_leaves_a_line_that_runs_up_alone(reader):
+    lead = lead_of(Word("kg", BED, 0.99, "model@2x"), Word("17", EIGHT, 0.9, "model@2x"))
+    lead.turned = [BED, EIGHT]
+    check, reader.icons = reader.icons, reader.icons
+    try:
+        reader.icons = IconCheck()
+        reader.icons.chances = lambda image, boxes: np.full(len(boxes), 0.99)
+        assert [(w.text, w.confidence) for w in reader.combine([lead, Reading()])] == [("kg", 0.99), ("17", 0.9)]
+    finally:
+        reader.icons = check
+
+
+@pytest.mark.parametrize("p, sure, high, more, want", [
+    (0.91, 0.9, 20, False, "drop"), (0.89, 0.9, 20, False, "doubt"), (0.91, 0.99, 20, False, "doubt"), (0.91, 0.9, 13, False, "doubt"),
+    (0.91, 0.9, 20, True, "doubt"), (0.51, 0.99, 20, False, "doubt"), (0.49, 0.99, 20, False, ""), (0.49, 0.5, 20, False, "")])
+def test_the_rule_at_its_limits(p, sure, high, more, want):
+    check, word = IconCheck(), Word("8", (20, 20, 32, 20 + high), sure)
+    check.chances = lambda image, boxes: np.full(len(boxes), p)
+    drop, doubt = check(None, [word], [[word], [word] if more else []])
+    assert ("drop" if drop else "doubt" if doubt else "") == want
